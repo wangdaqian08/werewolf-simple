@@ -71,6 +71,8 @@ Term: the picked player is the 混血兒's **榜樣** (zh) / **role model** (en)
 | M10 | The post-game review shows 「混血兒 N號 選擇 M號（〈身份〉）為榜樣」. The public 游戏记录 never shows it. | owner, 2026-11-29 (sources silent) |
 | M11 | It takes one villager seat. No minimum player count, and it is not a special wolf or a god for the setup limits. | M1 |
 
+The 首夜免死 perk is voided only for `isWolf` roles (`PerkService.kt:145`), so a wolf-side 混血兒 keeps it. This follows approach A.
+
 What the other roles do with it needs no new code: the witch saves or poisons it, the guard protects it, the
 hunter and 黑狼王 can shoot it, 白狼王 can take it, 狼美人 can charm it (it is not a pack wolf), and any player,
 wolves included, can be its 榜樣.
@@ -82,10 +84,10 @@ wolves included, can be its 榜樣.
 | D1 | **点将卡**: a new option **点将卡·混血兒** buys the 混血兒 seat. The existing **点将卡·村民 never gives the 混血兒** (only plain `VILLAGER`). |
 | D2 | No 混血兒 单局任务 now. Ask the owner again when 混血兒 is complete. |
 | D3 | Stats: a 混血兒 game counts as a 狼人局 or 好人局 by its 榜樣's camp. |
+| D4 | UI as in the prototype: 🧬, the 「村民」 group in room setup, no skip button, a confirm card after the pick (no result sub-phase), a 「我的榜樣」 section in the in-game role sheet, a 「你的結果」 card on the result page. |
 | D5 | Tasks: only the camp-free shared tasks (`SURVIVE_TO_DAY3`, `HOLD_BADGE`). |
 | D6 | 点将卡·混血兒 costs 30. |
 | D7 | A 混血兒 that never picked (declared out by the host during `ROLE_REVEAL`, so dead when night 1 starts; its night-1 turn plays like any dead role's) counts as **good** for its personal result. `onWolfSide` returns false when `mentor_user_id` is null. |
-| D4 | UI as in the prototype: 🧬, the 「村民」 group in room setup, no skip button, a confirm card after the pick (no result sub-phase), a 「我的榜樣」 section in the in-game role sheet, a 「你的結果」 card on the result page. |
 
 ## Role text ([[role-text-layers]]: every rule in `rules`, short `desc` / `descShort`)
 
@@ -116,12 +118,13 @@ Existing roles whose `rules` become false: none found. The builder checks `VILLA
 | Room flag | `rooms.has_mixed_blood` / `Room.hasMixedBlood`; set through the room's `roles` list like the other roles. |
 | Sub-phase | `NightSubPhase.MIXED_BLOOD_PICK`, night 1 only. |
 | Action | `MIXED_BLOOD_PICK` (target required) in `MIXED_BLOOD_PICK`; it ends the turn. There is no skip action. |
-| Stored pick | `game_players.mentor_user_id` on the 混血兒's row (null for everyone else). One source for the review, the result and the stats. |
+| Stored pick | `game_players.mentor_user_id` on the 混血兒's row (null for everyone else). Source for the review, the result page and the settlement. |
+| Stored personal side | Written once at settlement (`RewardSettlementService.settle`, which already writes `scoreEarned`): a nullable `game_players` boolean, e.g. `wolf_side`, for the 混血兒 only. Both stats queries (`findFinishedResultsFor`, `findRankedRecords`, `repository/Repositories.kt:140,151`) read it instead of `role` when it is set. D7's null rule then lives in one place. |
 | Personal side | One server helper, e.g. `RoleRules.onWolfSide(player, players)`: for `MIXED_BLOOD` the 榜樣's `role.isWolf`, else `player.role.isWolf`. Every personal-result site uses it (list below). The win check and the seer/gravekeeper/knight checks keep using `role.isWolf`. |
-| Private state (the 混血兒 only) | During night 1: who can be picked, and the pick once made (for the confirm card). During the whole game: `mentor = { userId, seatIndex, nickname }` for the 「我的榜樣」 section. After the game ends: also `mentorRole`, the camp, and `won` for the 「你的結果」 card. Nobody else gets any of it. |
+| Private state (the 混血兒 only) | During night 1: who can be picked, and the pick once made (for the confirm card). During the whole game: `mentor = { userId, seatIndex, nickname }` for the 「我的榜樣」 section. After the game ends: also `mentorRole`, the camp, and `won` for the 「你的結果」 card. Nobody else gets any of it before GAME_OVER. At GAME_OVER every viewer gets the 混血兒's `mentorSeatIndex` on its `players[]` entry (roles are public then), so every result page shows 「→ M號」. |
 | Narration | `mixed_blood_open_eyes.mp3` (「混血兒請睜眼，請選擇你的榜樣」), `mixed_blood_close_eyes.mp3` (「混血兒請閉眼」). Commit 0-byte placeholders; the owner records them (ttsmaker, voice 「1506-AI 阿乐」, then loudnorm). The client already skips a cue it cannot decode. |
 | 点将卡 | `RolePickChoice.MIXED_BLOOD("ROLE_PICK_MIXED_BLOOD")`. `campOf(MIXED_BLOOD) = MIXED_BLOOD`, so `VILLAGER.matches(MIXED_BLOOD)` is false (D1). New `perks` row. Offered only when the room has 混血兒. Same draw, charge-on-effect and refund rules as the other cards. Price **30** (owner, 2026-11-29). |
-| Migration | `V45__mixed_blood.sql`: room flag, `game_players.mentor_user_id`, role CHECK constraints re-created with the complete role set (V33/V37 pattern), the sub-phase CHECK with `MIXED_BLOOD_PICK`, the action CHECK if one exists, the perk row, and the role-pick choice CHECK. `room_players.role_pick` is `VARCHAR(10)` (V31) and `'MIXED_BLOOD'` has 11 characters: widen the column. Never edit an older V file. |
+| Migration | `V45__mixed_blood.sql`: room flag, `game_players.mentor_user_id`, role CHECK constraints re-created with the complete role set (V33/V37 pattern), the sub-phase CHECK with `MIXED_BLOOD_PICK`, the action CHECK if one exists, the perk row, and the role-pick choice CHECK (inline in V31, so drop it by its generated name `room_players_role_pick_check`). No action CHECK exists. `room_players.role_pick` is `VARCHAR(10)` (V31) and `'MIXED_BLOOD'` has 11 characters: widen the column **and** `model/RoomPlayer.kt:45` (`length = 10`), because tests build the schema from the entity. Never edit an older V file. |
 | Perk settlement | `service/PerkSettlementService.kt:57` lists each role-pick perk code by hand: add `ROLE_PICK_MIXED_BLOOD`, or the card is never marked used. Also `config/E2ePerkSeeder.kt`. |
 
 ## Personal-result sites (must use the helper)
@@ -130,10 +133,10 @@ Found by grep on main 266aa79; the builder re-greps for `isWolf` and `winner` be
 
 | File | Today | Change |
 |---|---|---|
-| `service/RewardBreakdown.kt` `itemsFor` | `won` from `role.isWolf`; losing wolf gets `WOLF_SURVIVAL`, losing good gets `PARTICIPATION` | Use the personal side for `won` and for the losing branch. |
+| `service/RewardBreakdown.kt` `itemsFor` | `won` from `role.isWolf`; losing wolf gets `WOLF_SURVIVAL`, losing good gets `PARTICIPATION` | Use the personal side for `won` and for the losing branch. `itemsFor` has no player list: add the wolf-side user ids to `RewardBreakdown.Facts`, built in `RewardSettlementService.facts` (`:139`), which also feeds `GameReviewService.getPlayerReview`. |
 | `service/RewardBreakdown.kt` `wolfVoteDays` | Voter must be `!isWolf` | Builder's call, my proposal: voter's personal side must be good (a wolf-side 混血兒 gets no 投出狼人 bonus). |
-| `service/UserStatsService.kt` `FinishedResult.won`, wolf/good split, `findRankedRecords` (JPQL) | `role.isWolf` | Use the 榜樣's camp (D3). The JPQL needs the mentor's role (join on `mentor_user_id`) or an equivalent. |
-| `service/PlayerReviewBuilder.kt`, `service/GameReviewBuilder.kt` | outcome by camp | The 混血兒's line and result show its personal side. |
+| `service/UserStatsService.kt` `FinishedResult.won`, wolf/good split; `findFinishedResultsFor` and `findRankedRecords` (JPQL) | `role.isWolf` | Use the stored personal side (D3, row "Stored personal side"). |
+| `service/PlayerReviewBuilder.kt`, `service/GameReviewBuilder.kt` | DTOs carry only `winner` (`GameReviewDtos.kt:14`, `PlayerReviewDtos.kt:19`) | New DTO fields: the M10 pick line, and the 混血兒's personal side and result. The 榜樣's own PlayerReview does not say it was picked (it did not know). |
 | `service/GameTasks.kt` | Every role gets `SURVIVE_TO_DAY3` (+ `HOLD_BADGE` with a sheriff); every non-wolf also gets `VOTE_WOLF_TWICE`, `NEVER_VOTE_GOOD` (`GameTasks.kt:51-79`). Tasks are dealt at game start, before the pick. | No 混血兒-specific task (D2). It gets only the camp-free shared tasks `SURVIVE_TO_DAY3` and `HOLD_BADGE` (D5), never the good-camp voting tasks. Test it on `GameTasks.eligible(MIXED_BLOOD, …)`; the `GameTasksTest` guard table maps task → roles, so add the 混血兒 to each shared task it may get. |
 | `service/RoleHistoryBuilder.kt` | per-role history | Builder checks; show the pick like other night actions if this view lists them. |
 
@@ -146,10 +149,12 @@ Backend
 - `model/Enums.kt`: role, `isGod`, sub-phase, action, `RolePickChoice.MIXED_BLOOD`.
 - `model/Room.kt`, `model/GamePlayer.kt`, `V45__mixed_blood.sql`, `FlywayMigrationsIntegrationTest`.
 - `game/role/MixedBloodHandler.kt`: ordered before `GargoyleHandler` (`@Order(0)` today). Validates: night 1, actor is the living 混血兒, target alive, target ≠ self, no earlier pick.
-- `game/night/NightOrchestrator.kt`: `activeNightRoles` adds 混血兒 **on night 1 only** (today it depends on the room, not the night).
-- `game/action/GameActionDispatcher.kt`, `game/RoleDealer.kt` (role list; deal loop and `campSeats` include the new card).
+- `game/night/NightOrchestrator.kt`: `activeNightRoles` adds 混血兒 **on night 1 only**. Give `activeNightRoles` / `nightSequence` / `firstSubPhase` an explicit `nightNumber` parameter: pass `newDayNumber` from `initNightInternal` and `dayNumber` from `nightRoleLoop`. **Never read `context.game.dayNumber` for this**: `initNightInternal` calls `firstSubPhase` and the `onNightInit` filter (`:819`, `:827`) before it sets `game.dayNumber` (`:833`), so night 2 would still read 1.
+- `MixedBloodHandler` gets `@Order(-1)` (the gargoyle is `@Order(0)`).
+- `game/action/GameActionDispatcher.kt`, `game/RoleDealer.kt`: `roleList` adds the 混血兒 **before** the villager-fill loop; the deal loop and `campSeats` include the new card.
 - `game/phase/WinConditionChecker.kt`: villager wipe counts `VILLAGER` and `MIXED_BLOOD` (M1).
-- `service/RoomService.kt`: role mapping, `validateRoleComposition` exclusion, god count must not count it.
+- `service/RoomService.kt`: role mapping, `validateRoleComposition` exclusion; the god count must not count it, but the seat check must: `wolfCount + godCount + (MIXED_BLOOD in roles ? 1 : 0) ≤ totalPlayers`, else `roleList` returns one role too many and `deal` silently drops a random one. `buildGameConfig` role delays (`:549-559`) add `MIXED_BLOOD to timing.applyTo(MIXED_BLOOD)`, so E2E timings apply to it.
+- `service/RolePickService.kt` (`seats()` uses `roleList`), `service/RewardSettlementService.kt`, `model/RoomPlayer.kt`.
 - `service/GameService.kt`: start check for the exclusion, private state.
 - `service/PerkService.kt` / role-pick code: new card, offered only with the role in the room.
 - Audio: `audio/impl/MixedBloodAudioConfig.kt`, `RoleAudioConfiguration.kt`, `AudioService.kt`, `RoleDelayConfig.kt`.
@@ -157,15 +162,17 @@ Backend
 
 Frontend
 - `types/index.ts`, `utils/roleDefinitions.ts` (🧬, `BLOCKED_WITH` both ways), i18n zh/en.
-- `RoomSetupPanel.vue`: card in the 「村民」 group; the villager count drops by one when it is on; it is not a god.
+- `RoomSetupPanel.vue`: today `GOD_IDS` = every optional non-wolf role (`:247`), so the 混血兒 would become a god in `enabledGodCount`, `godRange`, `canAddWolf`, `canToggle`, `fitRolesToBoard`, `cardClass`, `ROLE_GROUPS`. Add a camp flag (e.g. `villager: true`) in `roleDefinitions.ts`, keep it out of `GOD_IDS`, put it in the 「村民」 group, and compute `villagerCount = total − wolves − gods − (混血兒 on ? 1 : 0)`. It can be turned on only while at least 1 plain 村民 remains (my call), and the backend enforces the same.
+- `RoleComposition.vue` (`:44-57`, fixed `GOD_IDS`): a 混血兒 chip, and the villager chip without it.
+- `views/GameView.vue` (`:614-636`) `NIGHT_TURN_ACTIONS` adds `MIXED_BLOOD_PICK`.
 - `components/MixedBloodTurn.vue` (pick grid, own seat disabled, one confirm button) and `NightPhase.vue`; the confirm card stays in the 混血兒's night view until night 1 ends.
 - `RoleCardSheet.vue`: 「我的榜樣」 section. Its label class must show it as 村民-side (green), not god (gold).
 - `views/ResultView.vue`: 「你的結果」 card from the server's fields, and 「→ M號」 on the 混血兒's reveal card.
-- `RolePickPanel.vue`: the new option.
+- `RolePickPanel.vue`: the new option, **hidden** when the room has no 混血兒 (the `cards` list is fixed today, `:77-82`). Its i18n key must not come from `cap('MIXED_BLOOD')` (gives `campMixed_blood`). Type unions: `types/index.ts:162` `RolePickChoice`, `PaidRolePick`, `:459`.
 - `RoleRevealCard.vue`, `RoleComposition.vue`, `GameReview.vue`, `PlayerReview.vue`, narration mapping (`services/audioService.ts`, `composables/useAudioService.ts`, `utils/nightNarration.ts`), mocks, `DemoView.vue`.
 
 E2E and CI
-- `frontend/e2e/real/helpers/` (audio manifest, multi-browser, role-leak, shell-runner), `frontend/e2e/real/mixed-blood-flow.spec.ts`, and a shard for it in `.github/workflows/ci.yml` (a grep-free shard; check the `--list` output).
+- `frontend/e2e/real/helpers/`: audio manifest (`audio-manifest.ts:73-75` assumes every role plays every night; the 混血兒 files play on night 1 only), `invariants.ts` (`NIGHT_SUBS` adds `MIXED_BLOOD_PICK`), `state-polling.ts`, multi-browser, shell-runner, role-leak (`role-leak.ts` only flags `*Id` + `*role` pairs: add `MIXED_BLOOD` to `PLAYER_ROLES`, exempt the 混血兒's own mentor block, and add a scan that fails any other page carrying a mentor key before GAME_OVER), `frontend/e2e/real/mixed-blood-flow.spec.ts`, and a shard for it in `.github/workflows/ci.yml` (a grep-free shard; check the `--list` output).
 
 Docs
 - This spec; `docs/new-role.md` status table; `docs/narration-scripts.md`; `docs/adr/audio.md` night order.
@@ -174,7 +181,7 @@ Docs
 
 | Layer | Rule coverage |
 |---|---|
-| Backend unit | M1 `isGod` false, villager wipe needs 混血兒 dead too, HARD_MODE counts it as human; M2 night-1-only turn, first in order, self rejected, dead target rejected, second pick rejected, no skip action accepted, wrong night rejected; M3 camp fixed after the 榜樣 dies; M7 seer and gravekeeper see good, medium and gargoyle see `MIXED_BLOOD`; M8 knight dies; M9 pair rejected (room create/update and game start); M11 setup limits; D1 村民 card never deals it, 混血兒 card deals it, two buyers → one wins, the other is refunded, card not offered without the role; D2 no task dealt; rewards and stats follow the personal side for both camps; private state never in another player's view. |
+| Backend unit | M1 `isGod` false, villager wipe needs 混血兒 dead too, HARD_MODE counts it as human; M2 night-1-only turn, first in order, self rejected, dead target rejected, second pick rejected, no skip action accepted, wrong night rejected; M3 camp fixed after the 榜樣 dies; M7 seer and gravekeeper see good, medium and gargoyle see `MIXED_BLOOD`; M8 knight dies; M9 pair rejected (room create/update and game start); M11 setup limits; D1 村民 card never deals it, 混血兒 card deals it, two buyers → one wins, the other is refunded, card not offered without the role; D5 it is dealt only `SURVIVE_TO_DAY3` / `HOLD_BADGE`, never a voting task; rewards and stats follow the personal side for both camps; private state never in another player's view. |
 | Backend integration | Full night 1 order with the 混血兒 first; night 2 has no 混血兒 step; a game won by wolves with a wolf-side 混血兒 (its win and rewards) and one won by good; M10 review contents; the public event log has no pick. |
 | Frontend unit | Turn UI (own seat disabled, no skip, confirm card), setup card and exclusion, villager count, role sheet section, result card from server fields, role-pick option, i18n texts, review rendering. |
 | Real-backend E2E `mixed-blood-flow.spec.ts` | From the 混血兒's browser: night 1 pick (own seat disabled, no skip) → role sheet shows the 榜樣 → game ends → 「你的結果」 matches the server → review shows the pick. Another player's browser never shows the pick. Runs with 0-byte audio; the night does not stall. |
