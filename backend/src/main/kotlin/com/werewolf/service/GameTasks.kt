@@ -52,6 +52,8 @@ object GameTasks {
         add(SURVIVE_TO_DAY3)
         if (hasSheriff) add(HOLD_BADGE)
         // Never a task beyond the role's own skills: a villager is never asked to check a wolf.
+        // The 混血兒's side is only known at settlement, so it draws only the shared tasks.
+        if (role == PlayerRole.MIXED_BLOOD) return@buildList
         if (role.isWolf) {
             addAll(listOf(WOLF_NEVER_EXILED, WOLF_WIN_ALIVE))
             // The lone wolves (mechanical wolf, gargoyle) never knife on night 1: the pack does (RoleRules.wolfKillers).

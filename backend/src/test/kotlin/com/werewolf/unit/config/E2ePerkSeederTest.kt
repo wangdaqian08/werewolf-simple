@@ -16,7 +16,7 @@ import org.springframework.boot.DefaultApplicationArguments
 class E2ePerkSeederTest {
 
     @Test
-    fun `inserts only the missing catalog rows, with the production prices (V19, V36)`() {
+    fun `inserts only the missing catalog rows, with the production prices (V19, V36, V45)`() {
         val repo = mock<PerkRepository> {
             on { existsById(any()) } doReturn false
             on { existsById("NIGHT1_IMMUNITY") } doReturn true
@@ -25,9 +25,9 @@ class E2ePerkSeederTest {
         E2ePerkSeeder(repo).run(DefaultApplicationArguments())
 
         val saved = argumentCaptor<Perk>()
-        verify(repo, times(3)).save(saved.capture())
+        verify(repo, times(4)).save(saved.capture())
         assertThat(saved.allValues.associate { it.perkCode to it.priceCredits }).isEqualTo(
-            mapOf("ROLE_PICK_WOLF" to 30, "ROLE_PICK_GOD" to 25, "ROLE_PICK_VILLAGER" to 10),
+            mapOf("ROLE_PICK_WOLF" to 30, "ROLE_PICK_GOD" to 25, "ROLE_PICK_VILLAGER" to 10, "ROLE_PICK_MIXED_BLOOD" to 30),
         )
     }
 }

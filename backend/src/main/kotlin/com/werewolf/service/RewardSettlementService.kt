@@ -2,6 +2,8 @@ package com.werewolf.service
 
 import com.werewolf.config.RewardProperties
 import com.werewolf.game.DomainEvent
+import com.werewolf.game.role.RoleRules
+import com.werewolf.model.PlayerRole
 import com.werewolf.model.CreditTxType
 import com.werewolf.model.VoteContext
 import com.werewolf.model.WinnerSide
@@ -65,6 +67,8 @@ class RewardSettlementService(
 
         val game = gameRepository.findById(gameId).orElse(null) ?: return
         val players = gamePlayerRepository.findByGameId(gameId)
+        // The 混血兒's side is final here: stored for the stats queries, which never see the mentor.
+        players.filter { it.role == PlayerRole.MIXED_BLOOD }.forEach { it.wolfSide = RoleRules.onWolfSide(it, players) }
         val facts = facts(gameId, game.dayNumber, winner, players)
         val perUser = players.associate { it.userId to RewardBreakdown.totalFor(it, facts, rewards) }
 
@@ -138,6 +142,7 @@ class RewardSettlementService(
     /** Everything the per-player amounts depend on, read once per settlement. */
     fun facts(gameId: Int, finalDay: Int, winner: WinnerSide, players: List<com.werewolf.model.GamePlayer>): RewardBreakdown.Facts {
         val roleOf = players.associate { it.userId to it.role }
+        val wolfSide = players.filter { RoleRules.onWolfSide(it, players) }.map { it.userId }.toSet()
         val events = gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId)
         return RewardBreakdown.Facts(
             winner = winner,
@@ -149,7 +154,9 @@ class RewardSettlementService(
             wolfVoteDays = RewardBreakdown.wolfVoteDays(
                 voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.ELIMINATION),
                 events,
+                wolfSide,
             ) { roleOf[it] },
+            wolfSideUserIds = wolfSide,
         )
     }
 }

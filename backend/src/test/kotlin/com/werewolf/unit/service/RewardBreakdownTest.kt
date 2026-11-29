@@ -21,6 +21,7 @@ class RewardBreakdownTest {
         "king" to PlayerRole.WHITE_WOLF_KING,
         "seer" to PlayerRole.SEER,
         "v" to PlayerRole.VILLAGER,
+        "mb" to PlayerRole.MIXED_BLOOD,
     )
 
     private fun player(id: String, diedDay: Int? = null) =
@@ -60,7 +61,8 @@ class RewardBreakdownTest {
         finalDay: Int = 3,
         badgeHolders: Set<String> = emptySet(),
         wolfVoteDays: Map<String, List<Int>> = emptyMap(),
-    ) = RewardBreakdown.Facts(winner, finalDay, badgeHolders, wolfVoteDays)
+        wolfSideUserIds: Set<String> = roles.filterValues { it.isWolf }.keys,
+    ) = RewardBreakdown.Facts(winner, finalDay, badgeHolders, wolfVoteDays, wolfSideUserIds)
 
     @Test
     fun `every badge holder counts - the elected sheriff and each later recipient`() {
@@ -83,7 +85,7 @@ class RewardBreakdownTest {
             vote(1, "seer", "king"), // the 白狼王 is still a wolf
         )
 
-        assertThat(RewardBreakdown.wolfVoteDays(votes, emptyList()) { roles[it] })
+        assertThat(RewardBreakdown.wolfVoteDays(votes, emptyList(), roles.filterValues { it.isWolf }.keys) { roles[it] })
             .isEqualTo(mapOf("v" to listOf(1), "seer" to listOf(1)))
     }
 
@@ -107,7 +109,7 @@ class RewardBreakdownTest {
         )
 
         // Otherwise two wolves could farm the bonus off each other every day.
-        assertThat(RewardBreakdown.wolfVoteDays(votes, emptyList()) { roles[it] }).isEqualTo(mapOf("v" to listOf(1)))
+        assertThat(RewardBreakdown.wolfVoteDays(votes, emptyList(), roles.filterValues { it.isWolf }.keys) { roles[it] }).isEqualTo(mapOf("v" to listOf(1)))
     }
 
     @Test
@@ -120,7 +122,7 @@ class RewardBreakdownTest {
         )
         val tableAfterRevote = listOf(vote(1, "seer", "king"))
 
-        assertThat(RewardBreakdown.wolfVoteDays(tableAfterRevote, events) { roles[it] })
+        assertThat(RewardBreakdown.wolfVoteDays(tableAfterRevote, events, roles.filterValues { it.isWolf }.keys) { roles[it] })
             .isEqualTo(mapOf("v" to listOf(1), "seer" to listOf(1)))
     }
 
@@ -132,7 +134,7 @@ class RewardBreakdownTest {
         )
 
         // v could vote again and chose a villager, so there is nothing to pay for.
-        assertThat(RewardBreakdown.wolfVoteDays(emptyList(), events) { roles[it] }).isEmpty()
+        assertThat(RewardBreakdown.wolfVoteDays(emptyList(), events, roles.filterValues { it.isWolf }.keys) { roles[it] }).isEmpty()
     }
 
     @Test
@@ -189,5 +191,31 @@ class RewardBreakdownTest {
         )
         assertThat(items.last().onDays).containsExactly(1, 3)
         assertThat(RewardBreakdown.totalFor(player("v"), f, rewards)).isEqualTo(31)
+    }
+
+    private fun mbFacts(winner: WinnerSide, wolfSide: Boolean) =
+        facts(winner = winner, wolfSideUserIds = if (wolfSide) setOf("w1", "king", "mb") else setOf("w1", "king"))
+
+    private fun mbItems(winner: WinnerSide, wolfSide: Boolean, diedDay: Int? = null) =
+        RewardBreakdown.itemsFor(player("mb", diedDay), mbFacts(winner, wolfSide), rewards).map { it.reason to it.amount }
+
+    @Test
+    fun `a wolf-side mixed blood is paid as a wolf`() {
+        assertThat(mbItems(WinnerSide.WEREWOLF, wolfSide = true)).containsExactly(RewardReason.WIN to 20)
+        assertThat(mbItems(WinnerSide.VILLAGER, wolfSide = true, diedDay = 2)).containsExactly(RewardReason.WOLF_SURVIVAL to 8)
+    }
+
+    @Test
+    fun `a good-side mixed blood is paid as a villager`() {
+        assertThat(mbItems(WinnerSide.VILLAGER, wolfSide = false)).containsExactly(RewardReason.WIN to 20)
+        assertThat(mbItems(WinnerSide.WEREWOLF, wolfSide = false)).containsExactly(RewardReason.PARTICIPATION to 5)
+    }
+
+    @Test
+    fun `only a good-side mixed blood earns the wolf-vote bonus`() {
+        val votes = listOf(vote(1, "mb", "w1"))
+        fun days(side: Set<String>) = RewardBreakdown.wolfVoteDays(votes, emptyList(), side) { roles[it] }
+        assertThat(days(setOf("w1", "king"))).isEqualTo(mapOf("mb" to listOf(1)))
+        assertThat(days(setOf("w1", "king", "mb"))).isEmpty()
     }
 }

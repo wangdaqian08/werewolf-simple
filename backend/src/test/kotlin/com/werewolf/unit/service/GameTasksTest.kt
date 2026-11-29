@@ -163,7 +163,7 @@ class GameTasksTest {
     @Test
     fun `the seer can draw the every-night task, every good seat the never-vote-good task`() {
         assertThat(GameTasks.eligible(SEER, hasSheriff = false)).contains(GameTask.SEER_WOLF_EVERY_NIGHT)
-        for (role in PlayerRole.entries.filter { !it.isWolf }) {
+        for (role in PlayerRole.entries.filter { !it.isWolf && it != MIXED_BLOOD }) {
             assertThat(GameTasks.eligible(role, hasSheriff = false)).`as`(role.name).contains(GameTask.NEVER_VOTE_GOOD)
         }
     }
@@ -469,5 +469,12 @@ class GameTasksTest {
         assertThat(done(GameTask.WOLF_BEAUTY_LINK_GOD, wb, facts(charmDeaths = mapOf("wb" to "v1")))).isFalse()
         assertThat(done(GameTask.WOLF_BEAUTY_LINK_GOD, wb, facts())).isFalse()
         assertThat(GameTasks.scoreFor(GameTask.WOLF_BEAUTY_LINK_GOD, wb, facts(charmDeaths = mapOf("wb" to "guard")))).isEqualTo(20)
+    }
+
+    @Test
+    fun `mixed blood draws only the shared tasks`() {
+        assertThat(GameTasks.eligible(MIXED_BLOOD, hasSheriff = true))
+            .containsExactly(GameTask.SURVIVE_TO_DAY3, GameTask.HOLD_BADGE)
+        assertThat(GameTasks.eligible(MIXED_BLOOD, hasSheriff = false)).containsExactly(GameTask.SURVIVE_TO_DAY3)
     }
 }
