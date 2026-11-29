@@ -59,6 +59,7 @@ const GAME_OVER_RANK = 9999
 // All NightSubPhase values (Enums.kt), in enum order.
 const NIGHT_SUBS = new Set([
   'WAITING',
+  'MIXED_BLOOD_PICK',
   'GARGOYLE_PICK',
   'GARGOYLE_RESULT',
   'WEREWOLF_PICK',

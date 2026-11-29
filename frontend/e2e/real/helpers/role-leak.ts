@@ -6,6 +6,7 @@
  * may hide a role, but if the payload carries it, devtools shows it.
  */
 import type { Page } from '@playwright/test'
+import { fetchGameState } from './state-polling'
 
 const PLAYER_ROLES = new Set([
   'WEREWOLF',
@@ -23,6 +24,7 @@ const PLAYER_ROLES = new Set([
   'GRAVEKEEPER',
   'GARGOYLE',
   'WOLF_BEAUTY',
+  'MIXED_BLOOD',
 ])
 // The owner's own night results legitimately pair another player's id with a role;
 // on any other viewer's page they are a leak. Ownership is by role: one MEDIUM and one
@@ -126,4 +128,28 @@ export function findRoleLeaks(
     }
   }
   return leaks
+}
+
+/**
+ * Spec anti-goal "A leak of the pick": before GAME_OVER only the 混血兒's own page may see whom it
+ * picked. Throws when another [page]'s own game state has a `mixedBlood` value or a player entry
+ * with a `mentorSeatIndex` key. (Throws instead of `expect`: this file is also unit-tested by vitest.)
+ */
+export async function assertNoMentorLeak(
+  page: Page,
+  gameId: string,
+  mixedBloodUserId: string,
+): Promise<void> {
+  const me = await page.evaluate(() => localStorage.getItem('userId'))
+  if (me === mixedBloodUserId) return
+  const state = await fetchGameState(page, gameId)
+  const problems = [
+    !state && 'game state unreadable',
+    state?.phase === 'GAME_OVER' && 'checked at GAME_OVER (the pick is public then)',
+    state?.mixedBlood != null && `mixedBlood=${JSON.stringify(state.mixedBlood)}`,
+    ...(state?.players ?? [])
+      .filter((p) => 'mentorSeatIndex' in p)
+      .map((p) => `seat ${p.seatIndex} has mentorSeatIndex`),
+  ].filter(Boolean)
+  if (problems.length) throw new Error(`mentor leak on ${me}'s page: ${problems.join('; ')}`)
 }

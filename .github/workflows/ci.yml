@@ -344,9 +344,9 @@ jobs:
             specs: e2e/real/gravekeeper-flow.spec.ts e2e/real/knight-flow.spec.ts e2e/real/witch-audio.spec.ts e2e/real/hunter-night-death-flow.spec.ts e2e/real/login.spec.ts e2e/real/ghost-member.spec.ts e2e/real/self-destruct-flow.spec.ts e2e/real/session-expiry-resume.spec.ts e2e/real/witch-selfsave-blocked-flow.spec.ts e2e/real/role-pick-card.spec.ts e2e/real/guard-witch-same-target-flow.spec.ts
             grep: ''
           # Shard 12: 狼美人 scenarios — four short games (knife ban, no 自爆, night poison,
-          # hunter shot, knight duel, last-wolf win).
+          # hunter shot, knight duel, last-wolf win) — and the 混血兒 flow (one 3-night game).
           - id: 12
-            specs: e2e/real/wolf-beauty-scenarios.spec.ts
+            specs: e2e/real/wolf-beauty-scenarios.spec.ts e2e/real/mixed-blood-flow.spec.ts
             grep: ''
 
     steps:
