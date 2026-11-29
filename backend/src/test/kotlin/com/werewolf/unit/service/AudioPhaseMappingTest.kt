@@ -31,7 +31,8 @@ class AudioPhaseMappingTest {
             MediumAudioConfig(),
             GravekeeperAudioConfig(),
             GargoyleAudioConfig(),
-            WolfBeautyAudioConfig()
+            WolfBeautyAudioConfig(),
+            MixedBloodAudioConfig()
         ))
         
         audioService = AudioService()
@@ -170,6 +171,20 @@ class AudioPhaseMappingTest {
             gameId = 1, oldSubPhase = NightSubPhase.WAITING, newSubPhase = NightSubPhase.GARGOYLE_PICK,
         )
         assertThat(fromWaiting.audioFiles).containsExactly("gargoyle_open_eyes.mp3")
+    }
+
+    @Test
+    fun `MIXED_BLOOD_PICK opens with mixed_blood_open_eyes and closes with mixed_blood_close_eyes`() {
+        assertThat(audioService.calculateOpenEyesAudio(NightSubPhase.MIXED_BLOOD_PICK)).isEqualTo("mixed_blood_open_eyes.mp3")
+        assertThat(audioService.calculateCloseEyesAudio(NightSubPhase.MIXED_BLOOD_PICK)).isEqualTo("mixed_blood_close_eyes.mp3")
+        val fromWaiting = audioService.calculateNightSubPhaseTransition(
+            gameId = 1, oldSubPhase = NightSubPhase.WAITING, newSubPhase = NightSubPhase.MIXED_BLOOD_PICK,
+        )
+        assertThat(fromWaiting.audioFiles).containsExactly("mixed_blood_open_eyes.mp3")
+        val leaving = audioService.calculateNightSubPhaseTransition(
+            gameId = 1, oldSubPhase = NightSubPhase.MIXED_BLOOD_PICK, newSubPhase = NightSubPhase.GARGOYLE_PICK,
+        )
+        assertThat(leaving.audioFiles).containsExactly("mixed_blood_close_eyes.mp3", "gargoyle_open_eyes.mp3")
     }
 
     @Test

@@ -655,6 +655,30 @@ class GameActionDispatcherTest {
     }
 
     @Test
+    fun `MIXED_BLOOD_PICK routes to the handler, completes MIXED_BLOOD_PICK once and sends nothing about the target`() {
+        val actorId = "actor:001"
+        val ctx = GameContext(
+            game(subPhase = NightSubPhase.MIXED_BLOOD_PICK.name),
+            room(),
+            listOf(player(actorId, 1, PlayerRole.MIXED_BLOOD), player(wolfId, 2, PlayerRole.WEREWOLF)),
+            nightPhase = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = NightSubPhase.MIXED_BLOOD_PICK },
+        )
+        whenever(contextLoader.loadForUpdate(gameId)).thenReturn(ctx)
+        // Even if the handler returned an event, the dispatcher must not push or broadcast it.
+        val handler = stubHandler(PlayerRole.MIXED_BLOOD, GameActionResult.Success(listOf(DomainEvent.MechWolfResult(gameId))))
+        val dispatcher = makeDispatcher(listOf(handler))
+
+        val first = dispatcher.dispatch(req(actorId, ActionType.MIXED_BLOOD_PICK, "u2"))
+        val repeat = dispatcher.dispatch(req(actorId, ActionType.MIXED_BLOOD_PICK, "u2"))
+
+        assertThat(first).isInstanceOf(GameActionResult.Success::class.java)
+        // The repeat is refused only if the first claimed the turn for exactly MIXED_BLOOD_PICK.
+        assertThat(repeat).isInstanceOf(GameActionResult.Rejected::class.java)
+        verifyNoInteractions(stompPublisher)
+        verify(nightOrchestrator, times(1)).submitAction(gameId)
+    }
+
+    @Test
     fun `GRAVEKEEPER_CONFIRM completes the gravekeeper turn once`() {
         val actorId = "actor:001"
         val ctx = GameContext(

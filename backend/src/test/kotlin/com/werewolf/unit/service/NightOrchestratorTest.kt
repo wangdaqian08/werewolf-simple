@@ -648,7 +648,7 @@ class NightOrchestratorTest {
         val orchestrator = makeOrchestrator(listOf(wolfHandler))
 
         val ctx = GameContext(game(), room(), emptyList())
-        val sequence = orchestrator.nightSequence(ctx)
+        val sequence = orchestrator.nightSequence(ctx, 1)
 
         assertThat(sequence).containsExactly(NightSubPhase.WEREWOLF_PICK)
     }
@@ -664,7 +664,7 @@ class NightOrchestratorTest {
         val fullRoom = Room(roomCode = "ABCD", hostUserId = hostId, totalPlayers = 12,
             hasSeer = true, hasWitch = true, hasGuard = true)
         val ctx = GameContext(game(), fullRoom, emptyList())
-        val sequence = orchestrator.nightSequence(ctx)
+        val sequence = orchestrator.nightSequence(ctx, 1)
 
         assertThat(sequence).containsExactly(
             NightSubPhase.WEREWOLF_PICK,
@@ -686,7 +686,7 @@ class NightOrchestratorTest {
         val r = Room(roomCode = "ABCD", hostUserId = hostId, totalPlayers = 12,
             hasMedium = true, hasWitch = true, hasGuard = true)
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).containsExactly(
             NightSubPhase.WEREWOLF_PICK,
             NightSubPhase.WITCH_ACT,
             NightSubPhase.MEDIUM_PICK,
@@ -707,7 +707,7 @@ class NightOrchestratorTest {
         val r = Room(roomCode = "ABCD", hostUserId = hostId, totalPlayers = 12,
             hasMechanicalWolf = true, hasWitch = true, hasMedium = true, hasGuard = true)
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).containsExactly(
             NightSubPhase.WEREWOLF_PICK,
             NightSubPhase.MECH_WOLF_PICK,
             NightSubPhase.MECH_WOLF_RESULT,
@@ -730,7 +730,7 @@ class NightOrchestratorTest {
         val r = Room(roomCode = "ABCD", hostUserId = hostId, totalPlayers = 12,
             hasSeer = true, hasWitch = true, hasGuard = true)
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).containsExactly(
             NightSubPhase.WEREWOLF_PICK,
             NightSubPhase.WITCH_ACT,
             NightSubPhase.SEER_PICK,
@@ -744,7 +744,7 @@ class NightOrchestratorTest {
         val r = Room(roomCode = "ABCD", hostUserId = hostId, totalPlayers = 12,
             hasMechanicalWolf = true, hasMedium = true)
 
-        assertThat(nightOrchestrator.activeNightRoles(r))
+        assertThat(nightOrchestrator.activeNightRoles(r, 1))
             .containsExactlyInAnyOrder(PlayerRole.WEREWOLF, PlayerRole.MECHANICAL_WOLF, PlayerRole.MEDIUM)
     }
 
@@ -771,7 +771,7 @@ class NightOrchestratorTest {
     fun `sequence puts GRAVEKEEPER_RESULT after the seer and before the guard`() {
         val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.SeerHandler(nightPhaseRepository)))
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), gravekeeperRoom(), emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), gravekeeperRoom(), emptyList()), 1)).containsExactly(
             NightSubPhase.WEREWOLF_PICK,
             NightSubPhase.WITCH_ACT,
             NightSubPhase.SEER_PICK,
@@ -786,7 +786,7 @@ class NightOrchestratorTest {
         val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.MediumHandler(nightPhaseRepository)))
         val r = gravekeeperRoom(hasSeer = false, hasMedium = true)
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).containsExactly(
             NightSubPhase.WEREWOLF_PICK,
             NightSubPhase.WITCH_ACT,
             NightSubPhase.MEDIUM_PICK,
@@ -803,12 +803,12 @@ class NightOrchestratorTest {
         val wolf = player("w", 2, PlayerRole.WEREWOLF)
         val day2 = game().also { it.dayNumber = 2 }
 
-        val noExile = orchestrator.nightSequence(GameContext(day2, r, listOf(player("g", 1, PlayerRole.GRAVEKEEPER), wolf)))
+        val noExile = orchestrator.nightSequence(GameContext(day2, r, listOf(player("g", 1, PlayerRole.GRAVEKEEPER), wolf)), 2)
         whenever(eliminationHistoryRepository.findByGameIdAndDayNumber(gameId, 1)).thenReturn(
             Optional.of(EliminationHistory(gameId = gameId, dayNumber = 1, eliminatedUserId = "w", eliminatedRole = PlayerRole.WEREWOLF)),
         )
-        val withExile = orchestrator.nightSequence(GameContext(day2, r, listOf(player("g", 1, PlayerRole.GRAVEKEEPER), wolf)))
-        val deadKeeper = orchestrator.nightSequence(GameContext(day2, r, listOf(player("g", 1, PlayerRole.GRAVEKEEPER, alive = false), wolf)))
+        val withExile = orchestrator.nightSequence(GameContext(day2, r, listOf(player("g", 1, PlayerRole.GRAVEKEEPER), wolf)), 2)
+        val deadKeeper = orchestrator.nightSequence(GameContext(day2, r, listOf(player("g", 1, PlayerRole.GRAVEKEEPER, alive = false), wolf)), 2)
 
         assertThat(noExile).contains(NightSubPhase.GRAVEKEEPER_RESULT)
         assertThat(withExile).isEqualTo(noExile)
@@ -874,7 +874,7 @@ class NightOrchestratorTest {
         )
         val r = gargoyleRoom().also { it.hasGuard = true }
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).containsExactly(
             NightSubPhase.GARGOYLE_PICK,
             NightSubPhase.GARGOYLE_RESULT,
             NightSubPhase.WEREWOLF_PICK,
@@ -897,7 +897,7 @@ class NightOrchestratorTest {
         )
         val r = gargoyleRoom().also { it.hasGuard = true; it.hasWolfBeauty = true }
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).containsExactly(
             NightSubPhase.GARGOYLE_PICK,
             NightSubPhase.GARGOYLE_RESULT,
             NightSubPhase.WEREWOLF_PICK,
@@ -909,7 +909,7 @@ class NightOrchestratorTest {
             NightSubPhase.GUARD_PICK,
         )
         // Without the role in the room the step is absent.
-        assertThat(orchestrator.nightSequence(GameContext(game(), r.also { it.hasWolfBeauty = false }, emptyList())))
+        assertThat(orchestrator.nightSequence(GameContext(game(), r.also { it.hasWolfBeauty = false }, emptyList()), 1))
             .doesNotContain(NightSubPhase.WOLF_BEAUTY_PICK)
     }
 
@@ -923,7 +923,7 @@ class NightOrchestratorTest {
         )
         val r = gargoyleRoom().also { it.hasSeer = false; it.hasMedium = true; it.hasGravekeeper = false; it.hasGuard = true }
 
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).containsExactly(
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).containsExactly(
             NightSubPhase.GARGOYLE_PICK,
             NightSubPhase.GARGOYLE_RESULT,
             NightSubPhase.WEREWOLF_PICK,
@@ -939,8 +939,8 @@ class NightOrchestratorTest {
         val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.GargoyleHandler(nightPhaseRepository)))
         val r = gargoyleRoom().also { it.hasGargoyle = false }
 
-        assertThat(orchestrator.firstSubPhase(GameContext(game(), r, emptyList()))).isEqualTo(NightSubPhase.WEREWOLF_PICK)
-        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()))).doesNotContain(NightSubPhase.GARGOYLE_PICK)
+        assertThat(orchestrator.firstSubPhase(GameContext(game(), r, emptyList()), 1)).isEqualTo(NightSubPhase.WEREWOLF_PICK)
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).doesNotContain(NightSubPhase.GARGOYLE_PICK)
     }
 
     @Test
@@ -948,8 +948,8 @@ class NightOrchestratorTest {
         val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.GargoyleHandler(nightPhaseRepository)))
         val r = gargoyleRoom()
         val wolf = player("w", 2, PlayerRole.WEREWOLF)
-        val alive = orchestrator.nightSequence(GameContext(game(), r, listOf(player("g", 1, PlayerRole.GARGOYLE), wolf)))
-        val dead = orchestrator.nightSequence(GameContext(game(), r, listOf(player("g", 1, PlayerRole.GARGOYLE, alive = false), wolf)))
+        val alive = orchestrator.nightSequence(GameContext(game(), r, listOf(player("g", 1, PlayerRole.GARGOYLE), wolf)), 1)
+        val dead = orchestrator.nightSequence(GameContext(game(), r, listOf(player("g", 1, PlayerRole.GARGOYLE, alive = false), wolf)), 1)
         assertThat(dead).isEqualTo(alive)
     }
 
@@ -1034,10 +1034,143 @@ class NightOrchestratorTest {
         assertThat(seen.count { it == "gargoyle_open_eyes.mp3" }).isEqualTo(1)
     }
 
+    // ── Mixed blood: first in night 1, never again ───────────────────────────
+
+    private fun mixedBloodOrchestrator() = makeOrchestrator(
+        realHandlers(
+            com.werewolf.game.role.SeerHandler(nightPhaseRepository),
+            com.werewolf.game.role.GargoyleHandler(nightPhaseRepository),
+            com.werewolf.game.role.MixedBloodHandler(gamePlayerRepository),
+        ),
+    )
+
+    private fun mixedBloodRoom() = gargoyleRoom().also { it.hasMixedBlood = true; it.hasGuard = true }
+
+    @Test
+    fun `night 1 sequence starts with MIXED_BLOOD_PICK before GARGOYLE_PICK`() {
+        val orchestrator = mixedBloodOrchestrator()
+        val ctx = GameContext(game(), mixedBloodRoom(), emptyList())
+
+        assertThat(orchestrator.nightSequence(ctx, 1)).containsExactly(
+            NightSubPhase.MIXED_BLOOD_PICK,
+            NightSubPhase.GARGOYLE_PICK,
+            NightSubPhase.GARGOYLE_RESULT,
+            NightSubPhase.WEREWOLF_PICK,
+            NightSubPhase.WITCH_ACT,
+            NightSubPhase.SEER_PICK,
+            NightSubPhase.SEER_RESULT,
+            NightSubPhase.GRAVEKEEPER_RESULT,
+            NightSubPhase.GUARD_PICK,
+        )
+        assertThat(orchestrator.firstSubPhase(ctx, 1)).isEqualTo(NightSubPhase.MIXED_BLOOD_PICK)
+        assertThat(orchestrator.activeNightRoles(mixedBloodRoom(), 1).first()).isEqualTo(PlayerRole.MIXED_BLOOD)
+    }
+
+    @Test
+    fun `night 2 sequence has no MIXED_BLOOD_PICK`() {
+        val orchestrator = mixedBloodOrchestrator()
+        // The night number is the parameter, not the game row: a row still on day 1 must not matter.
+        val ctx = GameContext(game(), mixedBloodRoom(), emptyList())
+
+        assertThat(orchestrator.nightSequence(ctx, 2)).doesNotContain(NightSubPhase.MIXED_BLOOD_PICK)
+        assertThat(orchestrator.firstSubPhase(ctx, 2)).isEqualTo(NightSubPhase.GARGOYLE_PICK)
+        assertThat(orchestrator.activeNightRoles(mixedBloodRoom(), 2)).doesNotContain(PlayerRole.MIXED_BLOOD)
+        assertThat(orchestrator.nightSequence(ctx, 3)).doesNotContain(NightSubPhase.MIXED_BLOOD_PICK)
+    }
+
+    @Test
+    fun `a room without the mixed blood has no MIXED_BLOOD_PICK on night 1`() {
+        val orchestrator = mixedBloodOrchestrator()
+        val r = mixedBloodRoom().also { it.hasMixedBlood = false }
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).doesNotContain(NightSubPhase.MIXED_BLOOD_PICK)
+    }
+
+    @Test
+    fun `initNight for night 2 after night 1 never saves MIXED_BLOOD_PICK`() {
+        val orchestrator = mixedBloodOrchestrator()
+        val r = mixedBloodRoom()
+        // The game row still says day 1 when night 2 is initialised (initNightInternal sets it afterwards).
+        val day1Game = game().also { assertThat(it.dayNumber).isEqualTo(1) }
+        val context = GameContext(day1Game, r, listOf(player("m", 1, PlayerRole.MIXED_BLOOD), player("g", 2, PlayerRole.GARGOYLE), player("w", 3, PlayerRole.WEREWOLF)))
+        whenever(contextLoader.load(gameId)).thenReturn(context)
+        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
+        mockAudioServiceForNightTransition(r, NightSubPhase.GARGOYLE_PICK)
+
+        orchestrator.initNight(gameId, newDayNumber = 2, withWaiting = false)
+
+        val captor = argumentCaptor<NightPhase>()
+        verify(nightPhaseRepository, atLeastOnce()).save(captor.capture())
+        assertThat(captor.firstValue.dayNumber).isEqualTo(2)
+        assertThat(captor.allValues.map { it.subPhase }).doesNotContain(NightSubPhase.MIXED_BLOOD_PICK)
+        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.GARGOYLE_PICK)
+        val events = argumentCaptor<DomainEvent>()
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), events.capture())
+        assertThat(events.allValues.filterIsInstance<DomainEvent.PhaseChanged>().single().subPhase)
+            .isEqualTo(NightSubPhase.GARGOYLE_PICK.name)
+    }
+
+    @Test
+    fun `initNight for night 1 opens on MIXED_BLOOD_PICK`() {
+        val orchestrator = mixedBloodOrchestrator()
+        val r = mixedBloodRoom()
+        val context = GameContext(game(), r, listOf(player("m", 1, PlayerRole.MIXED_BLOOD), player("w", 3, PlayerRole.WEREWOLF)))
+        whenever(contextLoader.load(gameId)).thenReturn(context)
+        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
+        mockAudioServiceForNightTransition(r, NightSubPhase.MIXED_BLOOD_PICK)
+
+        orchestrator.initNight(gameId, newDayNumber = 1)
+
+        val captor = argumentCaptor<NightPhase>()
+        verify(nightPhaseRepository, atLeastOnce()).save(captor.capture())
+        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.MIXED_BLOOD_PICK)
+    }
+
+    @Test
+    fun `dead mixed blood on night 1 walks MIXED_BLOOD_PICK with the dead-role delay`() {
+        com.werewolf.audio.RoleRegistry.registerAll(listOf(com.werewolf.audio.impl.MixedBloodAudioConfig(), com.werewolf.audio.impl.WerewolfAudioConfig()))
+        val fast = RoleDelayConfig(actionWindowMs = 100L, deadRoleDelayMs = 100L, audioWarmupMs = 10L, audioCooldownMs = 10L, interRoleGapMs = 10L)
+        val deadDelayMs = 400L
+        val orchestrator = makeOrchestrator(
+            listOf(
+                com.werewolf.game.role.MixedBloodHandler(gamePlayerRepository),
+                stubHandler(PlayerRole.WEREWOLF, NightSubPhase.WEREWOLF_PICK),
+            ),
+        )
+        val r = Room(roomCode = "ABCD", hostUserId = hostId, totalPlayers = 12, hasMixedBlood = true, hasSheriff = false).also {
+            it.config = GameConfig(mapOf(PlayerRole.WEREWOLF to fast, PlayerRole.MIXED_BLOOD to fast.copy(deadRoleDelayMs = deadDelayMs)))
+        }
+        val players = listOf(player("m", 1, PlayerRole.MIXED_BLOOD, alive = false), player("w", 2, PlayerRole.WEREWOLF), player("v", 3))
+        whenever(contextLoader.load(gameId)).thenReturn(GameContext(game(), r, players))
+        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+        whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1)).thenReturn(Optional.of(NightPhase(gameId = gameId, dayNumber = 1)))
+        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
+        mockAudioServiceForNightTransition(r, NightSubPhase.MIXED_BLOOD_PICK)
+        val reachedAt = java.util.concurrent.ConcurrentHashMap<NightSubPhase, Long>()
+        whenever(nightPhaseRepository.updateSubPhase(eq(gameId), eq(1), any())).thenAnswer {
+            reachedAt.putIfAbsent(it.arguments[2] as NightSubPhase, System.nanoTime()); 1
+        }
+
+        // No action is ever submitted: a dead role's turn must not wait for one.
+        val job = orchestrator.startNightPhase(gameId, newDayNumber = 1)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!reachedAt.containsKey(NightSubPhase.WEREWOLF_PICK) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        job.cancel()
+
+        assertThat(reachedAt).containsKeys(NightSubPhase.MIXED_BLOOD_PICK, NightSubPhase.WEREWOLF_PICK)
+        val gapMs = (reachedAt.getValue(NightSubPhase.WEREWOLF_PICK) - reachedAt.getValue(NightSubPhase.MIXED_BLOOD_PICK)) / 1_000_000
+        assertThat(gapMs).isGreaterThanOrEqualTo(deadDelayMs)
+        val events = argumentCaptor<DomainEvent>()
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), events.capture())
+        val audio = events.allValues.filterIsInstance<DomainEvent.AudioSequence>().flatMap { it.audioSequence.audioFiles }
+        assertThat(audio).containsSubsequence("mixed_blood_open_eyes.mp3", "mixed_blood_close_eyes.mp3", "wolf_open_eyes.mp3")
+    }
+
     @Test
     fun `firstSubPhase - returns WEREWOLF_PICK by default`() {
         val ctx = GameContext(game(), room(), emptyList())
-        val result = nightOrchestrator.firstSubPhase(ctx)
+        val result = nightOrchestrator.firstSubPhase(ctx, 1)
         assertThat(result).isEqualTo(NightSubPhase.WEREWOLF_PICK)
     }
 

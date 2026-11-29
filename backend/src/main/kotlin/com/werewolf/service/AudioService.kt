@@ -34,6 +34,7 @@ class AudioService {
      */
     private fun mapSubPhaseToRole(subPhase: NightSubPhase): PlayerRole? {
         return when (subPhase) {
+            NightSubPhase.MIXED_BLOOD_PICK -> PlayerRole.MIXED_BLOOD
             NightSubPhase.GARGOYLE_PICK, NightSubPhase.GARGOYLE_RESULT -> PlayerRole.GARGOYLE
             NightSubPhase.WEREWOLF_PICK -> PlayerRole.WEREWOLF
             NightSubPhase.WOLF_BEAUTY_PICK -> PlayerRole.WOLF_BEAUTY

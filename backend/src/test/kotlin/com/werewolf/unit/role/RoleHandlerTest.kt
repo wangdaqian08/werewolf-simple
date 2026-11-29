@@ -54,8 +54,9 @@ class RoleHandlerTest {
     // ── Wake order ────────────────────────────────────────────────────────────
 
     @Test
-    fun `night handlers wake in @Order - gargoyle, wolves, wolf beauty, mech wolf, witch, seer, medium, gravekeeper, guard`() {
+    fun `night handlers wake in @Order - mixed blood, gargoyle, wolves, wolf beauty, mech wolf, witch, seer, medium, gravekeeper, guard`() {
         val order = listOf(
+            com.werewolf.game.role.MixedBloodHandler::class,
             com.werewolf.game.role.GargoyleHandler::class,
             WerewolfHandler::class,
             com.werewolf.game.role.WolfBeautyHandler::class,
@@ -67,7 +68,7 @@ class RoleHandlerTest {
             GuardHandler::class,
         ).map { it.java.getAnnotation(org.springframework.core.annotation.Order::class.java).value }
 
-        assertThat(order).containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8)
+        assertThat(order).containsExactly(-1, 0, 1, 2, 3, 4, 5, 6, 7, 8)
     }
 
     // ── WerewolfHandler ───────────────────────────────────────────────────────
