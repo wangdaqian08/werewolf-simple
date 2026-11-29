@@ -116,6 +116,34 @@ class RewardSettlementIntegrationTest {
     }
 
     @Test
+    fun `a wolf-side mixed blood wins and is paid with the wolves, and loses with them`() {
+        val roster = { tag: String ->
+            listOf("${tag}W" to PlayerRole.WEREWOLF, "${tag}V" to PlayerRole.VILLAGER, "${tag}S" to PlayerRole.SEER, "${tag}M" to PlayerRole.MIXED_BLOOD)
+        }
+        // The 混血兒 picked the wolf as its 榜樣 in both games.
+        fun pickWolf(gameId: Int, tag: String) = gamePlayerRepository.saveAll(
+            gamePlayerRepository.findByGameId(gameId).onEach { if (it.userId == "${tag}M") it.mentorUserId = "${tag}W" },
+        )
+        fun wolfSide(gameId: Int) = gamePlayerRepository.findByGameId(gameId).associate { it.userId to it.wolfSide }
+
+        val wolvesWon = seed(roster("mbw"))
+        pickWolf(wolvesWon, "mbw")
+        rewardSettlementService.settle(wolvesWon, WinnerSide.WEREWOLF)
+
+        // The 混血兒 takes the win bonus with the wolf; the good side gets participation.
+        assertThat(earned(wolvesWon)).isEqualTo(mapOf("mbwW" to 20, "mbwM" to 20, "mbwV" to 5, "mbwS" to 5))
+        assertThat(wolfSide(wolvesWon)).containsEntry("mbwM", true).containsEntry("mbwW", null)
+
+        val goodWon = seed(roster("mbg"))
+        pickWolf(goodWon, "mbg")
+        rewardSettlementService.settle(goodWon, WinnerSide.VILLAGER)
+
+        // It lost with the wolves: one day of survival pay, like the wolf, not participation.
+        assertThat(earned(goodWon)).isEqualTo(mapOf("mbgW" to 4, "mbgM" to 4, "mbgV" to 20, "mbgS" to 20))
+        assertThat(wolfSide(goodWon)).containsEntry("mbgM", true)
+    }
+
+    @Test
     fun `a PK candidate keeps the round-1 read the re-vote deleted`() {
         val gameId = seed(listOf("pkW" to PlayerRole.WEREWOLF, "pkV" to PlayerRole.VILLAGER, "pkS" to PlayerRole.SEER))
         // Round 1: both good players find the wolf, and pkV is tied onto the PK stage.

@@ -94,11 +94,11 @@ class GameTasksTest {
         val canDoIt: Map<GameTask, (PlayerRole) -> Boolean> = mapOf(
             GameTask.SURVIVE_TO_DAY3 to { _ -> true },
             GameTask.HOLD_BADGE to { _ -> true },
-            GameTask.VOTE_WOLF_TWICE to { r -> !r.isWolf }, // a wolf voting a wolf is never counted
+            GameTask.VOTE_WOLF_TWICE to { r -> !r.isWolf && r != MIXED_BLOOD }, // a wolf voting a wolf is never counted
             GameTask.VILLAGER_SURVIVE_WIN to { r -> r == VILLAGER },
             GameTask.SEER_FIND_TWO_WOLVES to { r -> r == SEER },
             GameTask.SEER_WOLF_EVERY_NIGHT to { r -> r == SEER },
-            GameTask.NEVER_VOTE_GOOD to { r -> !r.isWolf }, // only the good side votes for "the wolves"
+            GameTask.NEVER_VOTE_GOOD to { r -> !r.isWolf && r != MIXED_BLOOD }, // only the good side votes for "the wolves"
             GameTask.WITCH_POISON_WOLF to { r -> r == WITCH },
             GameTask.WITCH_SAVE_GOOD to { r -> r == WITCH },
             GameTask.GUARD_BLOCK_KILL to { r -> r == GUARD },

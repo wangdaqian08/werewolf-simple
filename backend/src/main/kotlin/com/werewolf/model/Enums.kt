@@ -17,7 +17,7 @@ enum class GamePhase {
 
 
 // isWolf = wolf camp: wakes with the wolves, seer sees "wolf", counts as a wolf for win checks.
-// isGod = 神职: every good-camp role except the plain villager (the 屠边 "gods" side).
+// isGod = 神职: every good-camp role except the plain villager and the 混血兒 (the 屠边 "gods" side).
 // shootsOnDeath = fires one shot when killed (not poisoned) — the shared HUNTER_SHOOT flow.
 // isPackWolf = wolf camp minus the lone wolves (mechanical wolf, gargoyle): they never wake with the pack.
 // learnedSkill = what a mechanical wolf gains by learning this role (NONE = nothing).

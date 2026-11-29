@@ -218,7 +218,10 @@ object PlayerReviewBuilder {
                 role = n.gargoyleResultRole,
                 kill = target?.takeIf { loneKiller }?.let(seat),
             )
-            me.role == PlayerRole.MIXED_BLOOD -> n.takeIf { it.dayNumber == 1 }?.let { MyNightAction.MixedBlood(me.mentorUserId?.let(seat)) }
+            me.role == PlayerRole.MIXED_BLOOD -> n.takeIf { it.dayNumber == 1 }?.let { MyNightAction.MixedBlood(
+                // The game is over, so the pick line names the role model's true role.
+                me.mentorUserId?.let(seat)?.let { it.copy(role = byId[it.userId]?.role, camp = null) },
+            ) }
             me.role == PlayerRole.MEDIUM -> MyNightAction.Medium(n.mediumCheckedUserId?.let(seat), n.mediumResultRole)
             me.role == PlayerRole.GRAVEKEEPER -> MyNightAction.Gravekeeper(n.gravekeeperExiledUserId?.let(seat), n.gravekeeperResult)
             me.role == PlayerRole.WOLF_BEAUTY -> MyNightAction.WolfBeauty(

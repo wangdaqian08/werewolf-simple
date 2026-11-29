@@ -604,7 +604,10 @@ class PlayerReviewBuilderTest {
         val review = mixedReview("mb", mentor = "w1")
 
         val action = review.rounds[0].night!!.action as MyNightAction.MixedBlood
-        assertThat(action.target).isEqualTo(seat("w1"))
+        // The game is over: the pick line names the role model's true role, wolf or good.
+        assertThat(action.target).isEqualTo(seat("w1", role = PlayerRole.WEREWOLF))
+        assertThat((mixedReview("mb", mentor = "seer").rounds[0].night!!.action as MyNightAction.MixedBlood).target)
+            .isEqualTo(seat("seer", role = PlayerRole.SEER))
         assertThat(mapper.writeValueAsString(action)).contains("\"type\":\"MIXED_BLOOD\"")
         assertThat(review.rounds[1].night!!.action).isNull()
         assertThat(review.mixedBlood).isEqualTo(MyMixedBlood(wolfSide = true, won = true))

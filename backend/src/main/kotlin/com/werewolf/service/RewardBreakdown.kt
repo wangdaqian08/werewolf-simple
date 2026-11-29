@@ -125,7 +125,7 @@ object RewardBreakdown {
 
         return finalVote.entries
             .filter { (who, target) ->
-                who.first !in wolfSideUserIds && target?.let { roleOf(it)?.isWolf } == true
+                roleOf(who.first) != null && who.first !in wolfSideUserIds && target?.let { roleOf(it)?.isWolf } == true
             }
             .groupBy({ it.key.first }, { it.key.second })
             .mapValues { (_, days) -> days.sorted() }
