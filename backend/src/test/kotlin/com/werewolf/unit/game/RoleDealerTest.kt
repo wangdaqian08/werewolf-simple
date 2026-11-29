@@ -131,7 +131,46 @@ class RoleDealerTest {
     @Test
     fun `campSeats counts each camp`() {
         val seats = RoleDealer.campSeats(listOf(WHITE_WOLF_KING, MECHANICAL_WOLF, WEREWOLF, SEER, MEDIUM, VILLAGER))
-        assertEquals(mapOf(RolePickChoice.WOLF to 3, RolePickChoice.GOD to 2, RolePickChoice.VILLAGER to 1), seats)
+        assertEquals(mapOf(RolePickChoice.WOLF to 3, RolePickChoice.GOD to 2, RolePickChoice.VILLAGER to 1, RolePickChoice.MIXED_BLOOD to 0), seats)
+    }
+
+    @Test
+    fun `roleList has mixed blood and one fewer villager`() {
+        val room = Room(roomCode = "123", hostUserId = "h", totalPlayers = 12, wolfCount = 4,
+            hasSeer = true, hasWitch = true, hasHunter = true, hasIdiot = true, hasMixedBlood = true)
+        val roles = RoleDealer.roleList(room, 12)
+        assertEquals(12, roles.size)
+        assertEquals(1, roles.count { it == MIXED_BLOOD })
+        assertEquals(3, roles.count { it == VILLAGER })
+    }
+
+    @Test
+    fun `campSeats counts mixed blood apart from villagers`() {
+        val seats = RoleDealer.campSeats(listOf(WEREWOLF, SEER, VILLAGER, VILLAGER, VILLAGER, MIXED_BLOOD))
+        assertEquals(3, seats[RolePickChoice.VILLAGER])
+        assertEquals(1, seats[RolePickChoice.MIXED_BLOOD])
+    }
+
+    @Test
+    fun `villager card never deals mixed blood`() {
+        val roles = listOf(WEREWOLF, SEER, VILLAGER, VILLAGER, VILLAGER, MIXED_BLOOD)
+        val ids = (1..6).map { "p$it" }
+        val picks = mapOf("p1" to RolePickChoice.VILLAGER, "p2" to RolePickChoice.VILLAGER, "p3" to RolePickChoice.VILLAGER)
+        for (seed in 0..199) {
+            val dealt = RoleDealer.deal(roles, ids, picks, Random(seed))
+            listOf("p1", "p2", "p3").forEach { assertEquals(VILLAGER, dealt.getValue(it)) }
+        }
+    }
+
+    @Test
+    fun `mixed blood card deals mixed blood and two buyers get exactly one`() {
+        val roles = listOf(WEREWOLF, SEER, VILLAGER, VILLAGER, VILLAGER, MIXED_BLOOD)
+        val ids = (1..6).map { "p$it" }
+        for (seed in 0..199) {
+            assertEquals(MIXED_BLOOD, RoleDealer.deal(roles, ids, mapOf("p4" to RolePickChoice.MIXED_BLOOD), Random(seed)).getValue("p4"))
+            val two = RoleDealer.deal(roles, ids, mapOf("p1" to RolePickChoice.MIXED_BLOOD, "p2" to RolePickChoice.MIXED_BLOOD), Random(seed))
+            assertEquals(1, listOf("p1", "p2").count { two.getValue(it) == MIXED_BLOOD })
+        }
     }
 
     @Test

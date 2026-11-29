@@ -53,6 +53,8 @@ class GameService(
             return GameActionResult.Rejected("Knight and Gravekeeper cannot be on the same board")
         if (room.hasMechanicalWolf && room.hasGargoyle)
             return GameActionResult.Rejected("Mechanical Wolf and Gargoyle cannot be on the same board")
+        if (room.hasMechanicalWolf && room.hasMixedBlood)
+            return GameActionResult.Rejected("Mechanical Wolf and Mixed Blood cannot be on the same board")
 
         val roomPlayers = roomPlayerRepository.findByRoomId(roomId)
         if (roomPlayers.size < 4)
