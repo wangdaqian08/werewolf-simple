@@ -24,9 +24,9 @@ enum class GamePhase {
 enum class PlayerRole(val isWolf: Boolean = false) {
     WEREWOLF(isWolf = true), VILLAGER, SEER, WITCH, HUNTER, GUARD, IDIOT,
     WHITE_WOLF_KING(isWolf = true), BLACK_WOLF_KING(isWolf = true), MECHANICAL_WOLF(isWolf = true), MEDIUM, KNIGHT, GRAVEKEEPER,
-    GARGOYLE(isWolf = true), WOLF_BEAUTY(isWolf = true);
+    GARGOYLE(isWolf = true), WOLF_BEAUTY(isWolf = true), MIXED_BLOOD;
 
-    val isGod: Boolean get() = !isWolf && this != VILLAGER
+    val isGod: Boolean get() = !isWolf && this != VILLAGER && this != MIXED_BLOOD
     val shootsOnDeath: Boolean get() = this == HUNTER || this == BLACK_WOLF_KING
     val isPackWolf: Boolean get() = isWolf && this != MECHANICAL_WOLF && this != GARGOYLE
     val learnedSkill: LearnedSkill
@@ -41,7 +41,7 @@ enum class PlayerRole(val isWolf: Boolean = false) {
 }
 
 enum class RolePickChoice(val perkCode: String?) {
-    NONE(null), WOLF("ROLE_PICK_WOLF"), GOD("ROLE_PICK_GOD"), VILLAGER("ROLE_PICK_VILLAGER");
+    NONE(null), WOLF("ROLE_PICK_WOLF"), GOD("ROLE_PICK_GOD"), VILLAGER("ROLE_PICK_VILLAGER"), MIXED_BLOOD("ROLE_PICK_MIXED_BLOOD");
 
     fun matches(role: PlayerRole): Boolean = this != NONE && campOf(role) == this
 
@@ -49,6 +49,7 @@ enum class RolePickChoice(val perkCode: String?) {
         fun fromPerkCode(code: String): RolePickChoice? = entries.firstOrNull { it.perkCode != null && it.perkCode == code }
         fun campOf(role: PlayerRole): RolePickChoice = when {
             role.isWolf -> WOLF
+            role == PlayerRole.MIXED_BLOOD -> MIXED_BLOOD
             role.isGod -> GOD
             else -> VILLAGER
         }
@@ -62,7 +63,7 @@ enum class GravekeeperResult { GOOD, WOLF, NONE }
 
 
 enum class NightSubPhase {
-    WAITING, GARGOYLE_PICK, GARGOYLE_RESULT, WEREWOLF_PICK, WOLF_BEAUTY_PICK, MECH_WOLF_PICK, MECH_WOLF_RESULT, SEER_PICK, SEER_RESULT,
+    WAITING, MIXED_BLOOD_PICK, GARGOYLE_PICK, GARGOYLE_RESULT, WEREWOLF_PICK, WOLF_BEAUTY_PICK, MECH_WOLF_PICK, MECH_WOLF_RESULT, SEER_PICK, SEER_RESULT,
     MEDIUM_PICK, MEDIUM_RESULT, GRAVEKEEPER_RESULT, WITCH_ACT, GUARD_PICK, COMPLETE
 }
 
@@ -129,6 +130,8 @@ enum class ActionType {
 
     // Night: gargoyle (CHECK or SKIP in GARGOYLE_PICK, then CONFIRM in GARGOYLE_RESULT)
     GARGOYLE_CHECK, GARGOYLE_SKIP, GARGOYLE_CONFIRM,
+    // Night: mixed blood picks a mentor (first night only)
+    MIXED_BLOOD_PICK,
 
     // Night: wolf beauty (CHARM or SKIP in WOLF_BEAUTY_PICK)
     WOLF_BEAUTY_CHARM, WOLF_BEAUTY_SKIP,

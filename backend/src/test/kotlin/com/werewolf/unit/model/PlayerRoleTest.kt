@@ -2,6 +2,7 @@ package com.werewolf.unit.model
 
 import com.werewolf.model.LearnedSkill
 import com.werewolf.model.PlayerRole
+import com.werewolf.model.RolePickChoice
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -89,5 +90,18 @@ class PlayerRoleTest {
         assertThat(PlayerRole.BLACK_WOLF_KING.learnedSkill).isEqualTo(LearnedSkill.SHOOT)
         listOf(PlayerRole.VILLAGER, PlayerRole.IDIOT, PlayerRole.WEREWOLF, PlayerRole.WHITE_WOLF_KING, PlayerRole.MECHANICAL_WOLF)
             .forEach { assertThat(it.learnedSkill).isEqualTo(LearnedSkill.NONE) }
+    }
+
+    @Test
+    fun `MIXED_BLOOD is a plain villager-side role with its own camp for the role-pick card`() {
+        val r = PlayerRole.MIXED_BLOOD
+        assertThat(r.isWolf).isFalse()
+        assertThat(r.isGod).isFalse()
+        assertThat(r.isPackWolf).isFalse()
+        assertThat(r.learnedSkill).isEqualTo(LearnedSkill.NONE)
+        assertThat(RolePickChoice.campOf(r)).isEqualTo(RolePickChoice.MIXED_BLOOD)
+        assertThat(RolePickChoice.VILLAGER.matches(r)).isFalse()
+        assertThat(RolePickChoice.MIXED_BLOOD.matches(r)).isTrue()
+        assertThat(RolePickChoice.fromPerkCode("ROLE_PICK_MIXED_BLOOD")).isEqualTo(RolePickChoice.MIXED_BLOOD)
     }
 }

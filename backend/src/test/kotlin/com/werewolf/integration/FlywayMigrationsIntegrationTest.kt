@@ -570,4 +570,36 @@ class FlywayMigrationsIntegrationTest {
 
         assertThatThrownBy { FlywayV26RepairConfig().migrate(flyway()) }.hasMessageContaining("checksum mismatch")
     }
+
+    @Test
+    fun `V45 stores MIXED_BLOOD roles, its sub-phase, the mentor columns, the room flag and the role-pick card`() {
+        flyway().migrate()
+
+        sql {
+            exec("INSERT INTO users (user_id, nickname) VALUES ('host', 'host'), ('m', 'm'), ('w', 'w')")
+            exec("INSERT INTO rooms (room_id, room_code, host_user_id, total_players) VALUES (1, '101', 'host', 9)")
+            val flag = createStatement().use { st ->
+                st.executeQuery("SELECT has_mixed_blood FROM rooms WHERE room_id = 1").use { rs -> rs.next(); rs.getBoolean(1) }
+            }
+            assertThat(flag).isFalse()
+            exec("INSERT INTO games (game_id, room_id, host_user_id, phase, day_number) VALUES (1, 1, 'host', 'NIGHT', 1)")
+            exec("INSERT INTO game_players (game_id, user_id, seat_index, role, mentor_user_id) VALUES (1, 'm', 1, 'MIXED_BLOOD', 'w'), (1, 'w', 2, 'WEREWOLF', NULL)")
+            val stored = createStatement().use { st ->
+                st.executeQuery("SELECT mentor_user_id, wolf_side FROM game_players WHERE user_id = 'm'")
+                    .use { rs -> rs.next(); rs.getString(1) to rs.getObject(2) }
+            }
+            assertThat(stored).isEqualTo("w" to null)
+            exec(
+                "INSERT INTO elimination_history (game_id, day_number, eliminated_user_id, eliminated_role) VALUES (1, 1, 'm', 'MIXED_BLOOD')"
+            )
+            exec("INSERT INTO night_phases (game_id, day_number, sub_phase) VALUES (1, 1, 'MIXED_BLOOD_PICK')")
+            exec("INSERT INTO room_players (room_id, user_id, seat_index, role_pick) VALUES (1, 'm', 1, 'MIXED_BLOOD')")
+            val price = createStatement().use { st ->
+                st.executeQuery("SELECT price_credits FROM perks WHERE perk_code = 'ROLE_PICK_MIXED_BLOOD'").use { rs -> rs.next(); rs.getInt(1) }
+            }
+            assertThat(price).isEqualTo(30)
+        }
+        assertThatThrownBy { sql { exec("INSERT INTO room_players (room_id, user_id, seat_index, role_pick) VALUES (1, 'w', 2, 'NOT_A_PICK')") } }
+            .hasMessageContaining("room_players_role_pick_check")
+    }
 }

@@ -103,7 +103,7 @@ class WinConditionChecker {
      */
     private fun checkClassicWolfWin(alivePlayers: List<GamePlayer>, roster: List<GamePlayer>): WinnerSide? {
         fun wiped(side: (PlayerRole) -> Boolean) = roster.any { side(it.role) } && alivePlayers.none { side(it.role) }
-        val villagersWiped = wiped { it == PlayerRole.VILLAGER }
+        val villagersWiped = wiped { it == PlayerRole.VILLAGER || it == PlayerRole.MIXED_BLOOD }
         val godsWiped = wiped { it.isGod }
         return if (villagersWiped || godsWiped) WinnerSide.WEREWOLF else null
     }

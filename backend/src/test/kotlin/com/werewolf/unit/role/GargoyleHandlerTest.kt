@@ -77,6 +77,16 @@ class GargoyleHandlerTest {
     }
 
     @Test
+    fun `checking a MIXED_BLOOD shows its exact role`() {
+        val np = nightPhase()
+        val result = handler.handle(req(ActionType.GARGOYLE_CHECK), ctx(np, gargoyle, player(targetId, 2, PlayerRole.MIXED_BLOOD)))
+
+        assertThat(np.gargoyleResultRole).isEqualTo(PlayerRole.MIXED_BLOOD)
+        assertThat((result as GameActionResult.Success).events)
+            .containsExactly(DomainEvent.GargoyleResult(gameId, targetId, PlayerRole.MIXED_BLOOD))
+    }
+
+    @Test
     fun `G13 - checking a pack wolf shows its exact role`() {
         val np = nightPhase()
         val result = handler.handle(req(ActionType.GARGOYLE_CHECK), ctx(np, gargoyle, player(targetId, 2, PlayerRole.WHITE_WOLF_KING)))

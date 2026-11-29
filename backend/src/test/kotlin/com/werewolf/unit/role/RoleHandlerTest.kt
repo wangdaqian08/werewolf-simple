@@ -427,6 +427,17 @@ class RoleHandlerTest {
         }
 
         @Test
+        fun `seer sees MIXED_BLOOD as not a werewolf`() {
+            val ctx = seerCtx(targetRole = PlayerRole.MIXED_BLOOD)
+            whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+
+            val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
+
+            val seerResult = (result as GameActionResult.Success).events[0] as DomainEvent.SeerResult
+            assertThat(seerResult.isWerewolf).isFalse()
+        }
+
+        @Test
         fun `G7 - seer sees the GARGOYLE as a werewolf`() {
             val ctx = seerCtx(targetRole = PlayerRole.GARGOYLE)
             whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }

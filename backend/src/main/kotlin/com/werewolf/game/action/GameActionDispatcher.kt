@@ -133,6 +133,9 @@ class GameActionDispatcher(
 
             ActionType.MECH_CONFIRM -> nightTurn(request, context, PlayerRole.MECHANICAL_WOLF)
 
+            // ── Night: mixed blood (handler wired in a later task) ────────────
+            ActionType.MIXED_BLOOD_PICK -> GameActionResult.Rejected("Mixed blood is not available yet")
+
             // ── Idiot reveal (day) ────────────────────────────────────────────
             // The idiot reveals only by being voted out (VotingPipeline does it); no client sends this.
             ActionType.IDIOT_REVEAL -> GameActionResult.Rejected("The idiot is revealed only when voted out")

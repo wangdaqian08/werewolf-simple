@@ -124,6 +124,7 @@ class GameStateLogger(
             .orElse(null) ?: return emptyList()
         return when (np.subPhase) {
             NightSubPhase.WAITING, NightSubPhase.COMPLETE -> emptyList()  // auto-advance
+            NightSubPhase.MIXED_BLOOD_PICK -> alivePlayers.filter { it.role == PlayerRole.MIXED_BLOOD }.map { it.userId }
             NightSubPhase.GARGOYLE_PICK, NightSubPhase.GARGOYLE_RESULT ->
                 alivePlayers.filter { it.role == PlayerRole.GARGOYLE }.map { it.userId }
             NightSubPhase.WEREWOLF_PICK -> RoleRules.wolfKillers(alivePlayers).map { it.userId }

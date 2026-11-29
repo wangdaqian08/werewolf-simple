@@ -42,7 +42,7 @@ class RoomPlayer(
 
     /** 点将卡 choice; null = never chosen. Private: never serialized into room DTOs. */
     @Enumerated(EnumType.STRING)
-    @Column(name = "role_pick", length = 10)
+    @Column(name = "role_pick", length = 20)
     var rolePick: RolePickChoice? = null,
 ) {
     init {

@@ -27,6 +27,7 @@ class WinConditionCheckerTest {
 
     private fun wolf(seat: Int) = player("w$seat", seat, PlayerRole.WEREWOLF)
     private fun villager(seat: Int) = player("v$seat", seat, PlayerRole.VILLAGER)
+    private fun mixedBlood(seat: Int) = player("m$seat", seat, PlayerRole.MIXED_BLOOD)
     private fun seer(seat: Int) = player("s$seat", seat, PlayerRole.SEER)
     private fun player(userId: String, seat: Int, role: PlayerRole) =
         GamePlayer(gameId = 1, userId = userId, seatIndex = seat, role = role)
@@ -115,6 +116,61 @@ class WinConditionCheckerTest {
             roster = listOf(wolf(1), seer(2), villager(3), villager(4)),
         )
         assertThat(result).isEqualTo(WinnerSide.WEREWOLF)
+    }
+
+    @Test
+    fun `CLASSIC villagers dead but mixed blood alive is not a wolf win`() {
+        val roster = listOf(wolf(1), seer(2), villager(3), mixedBlood(4))
+        val result = check(
+            alivePlayers = listOf(wolf(1), seer(2), mixedBlood(4)),
+            mode = WinConditionMode.CLASSIC,
+            trigger = WinCheckTrigger.POST_NIGHT,
+            counterplay = noCounterplay,
+            roster = roster,
+        )
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `CLASSIC villagers and mixed blood dead is a wolf win`() {
+        val result = check(
+            alivePlayers = listOf(wolf(1), seer(2)),
+            mode = WinConditionMode.CLASSIC,
+            trigger = WinCheckTrigger.POST_NIGHT,
+            counterplay = noCounterplay,
+            roster = listOf(wolf(1), seer(2), villager(3), mixedBlood(4)),
+        )
+        assertThat(result).isEqualTo(WinnerSide.WEREWOLF)
+    }
+
+    @Test
+    fun `CLASSIC mixed blood never counts as a god`() {
+        val result = check(
+            alivePlayers = listOf(wolf(1), mixedBlood(3)),
+            mode = WinConditionMode.CLASSIC,
+            trigger = WinCheckTrigger.POST_NIGHT,
+            counterplay = noCounterplay,
+            roster = listOf(wolf(1), seer(2), mixedBlood(3)),
+        )
+        assertThat(result).isEqualTo(WinnerSide.WEREWOLF)
+    }
+
+    @Test
+    fun `HARD_MODE mixed blood counts as a human`() {
+        val parity = check(
+            alivePlayers = listOf(wolf(1), mixedBlood(2)),
+            mode = WinConditionMode.HARD_MODE,
+            trigger = WinCheckTrigger.POST_VOTE,
+            counterplay = noCounterplay,
+        )
+        assertThat(parity).isEqualTo(WinnerSide.WEREWOLF)
+        val outnumbered = check(
+            alivePlayers = listOf(wolf(1), mixedBlood(2), villager(3)),
+            mode = WinConditionMode.HARD_MODE,
+            trigger = WinCheckTrigger.POST_VOTE,
+            counterplay = noCounterplay,
+        )
+        assertThat(outnumbered).isNull()
     }
 
     @Test

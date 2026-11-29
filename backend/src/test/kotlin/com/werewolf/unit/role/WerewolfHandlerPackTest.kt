@@ -80,6 +80,18 @@ class WerewolfHandlerPackTest {
     }
 
     @Test
+    fun `M6 - a living MIXED_BLOOD is no pack teammate, the lone gargoyle still kills and the mixed blood cannot`() {
+        val c = ctx(
+            player("w", 1, PlayerRole.WEREWOLF, alive = false), player("g", 2, PlayerRole.GARGOYLE),
+            player("m", 3, PlayerRole.MIXED_BLOOD), player("v", 4, PlayerRole.VILLAGER),
+        )
+        val handler = WerewolfHandler(nightPhaseRepository)
+
+        assertThat(handler.handle(kill("m"), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(handler.handle(kill("g"), c)).isInstanceOf(GameActionResult.Success::class.java)
+    }
+
+    @Test
     fun `G8 - the lone gargoyle kills once every other wolf is gone`() {
         val c = ctx(
             player("w", 1, PlayerRole.WEREWOLF, alive = false), player("g", 2, PlayerRole.GARGOYLE),

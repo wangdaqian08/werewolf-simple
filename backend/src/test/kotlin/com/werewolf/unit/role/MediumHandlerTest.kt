@@ -110,6 +110,19 @@ class MediumHandlerTest {
     }
 
     @Test
+    fun `medium sees MIXED_BLOOD as MIXED_BLOOD`() {
+        val np = nightPhase()
+        val result = handler.handle(
+            req(ActionType.MEDIUM_CHECK),
+            ctx(np, player(mediumId, 1, PlayerRole.MEDIUM), player(targetId, 2, PlayerRole.MIXED_BLOOD)),
+        )
+
+        assertThat(np.mediumResultRole).isEqualTo(PlayerRole.MIXED_BLOOD)
+        assertThat((result as GameActionResult.Success).events)
+            .containsExactly(DomainEvent.MediumResult(gameId, targetId, PlayerRole.MIXED_BLOOD))
+    }
+
+    @Test
     fun `cannot check self`() {
         val np = nightPhase()
         val result = handler.handle(

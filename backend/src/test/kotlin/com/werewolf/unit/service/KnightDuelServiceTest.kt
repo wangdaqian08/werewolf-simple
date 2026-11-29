@@ -239,6 +239,18 @@ class KnightDuelServiceTest {
     }
 
     @Test
+    fun `M8 - duel on a MIXED_BLOOD kills the knight, the day goes on`() {
+        val ctx = context(extra = listOf(player("mixed:001", 5, PlayerRole.MIXED_BLOOD)))
+
+        val result = service.duel(req(target = "mixed:001"), ctx)
+
+        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+        assertThat(players.first { it.userId == knightId }.alive).isFalse()
+        assertThat(players.first { it.userId == "mixed:001" }.alive).isTrue()
+        assertThat(ctx.game.daySkipVoting).isFalse()
+    }
+
+    @Test
     fun `duel on a good player kills the knight, the day goes on`() {
         val ctx = context()
 
