@@ -218,6 +218,7 @@ Payment problems log one tag, and Stripe emails you when the endpoint keeps fail
 | `reconcile fixed charge …`                   | The job applied a refund or dispute the webhook missed: same        |
 | `webhook event … failed again`               | An event keeps failing; Stripe retries it: read the error           |
 | `self-service refund … of order … failed`    | A player's refund failed at Stripe; credits are back. Check Stripe  |
+| `reconcile cleared … stale self-refund mark` | A refund request stopped mid-way (crash); check the player's orders |
 
 Flagged orders keep `needs_review = true` and a `review_reason` in `payment_orders`. There
 is no admin page: use this grep, the database and the Stripe Dashboard (search by the

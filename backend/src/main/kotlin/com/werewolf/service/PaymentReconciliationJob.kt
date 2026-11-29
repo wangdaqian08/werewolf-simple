@@ -3,6 +3,7 @@ package com.werewolf.service
 import com.werewolf.config.PaymentProperties
 import com.werewolf.model.PaymentOrderStatus
 import com.werewolf.repository.PaymentOrderRepository
+import com.werewolf.repository.SelfRefundStore
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -22,7 +23,8 @@ data class ReconcileReport(val credited: Int, val expired: Int, val failed: Int,
  *     only after session-expiry-minutes more, once no unstored session can still be paid);
  *  2. COMPLETED orders without a receipt: store the charge and receipt;
  *  3. Stripe's completed sessions of the last sweep-lookback-days: fulfill any whose order is not settled (runs first);
- *  4. refunds and disputes: re-reconcile recent refund/dispute charges, DISPUTED orders and recently reversed orders.
+ *  4. refunds and disputes: re-reconcile recent refund/dispute charges, DISPUTED orders and recently reversed orders;
+ *  5. self-refund marks older than self-refund-stale-mark-minutes with no refund id: dropped.
  * Not @Transactional: fulfill calls Stripe outside any DB transaction. Each item is handled on its
  * own, so one failure never stops the run; fulfill is idempotent, so racing the webhook is harmless.
  */
@@ -34,6 +36,7 @@ class PaymentReconciliationJob(
     private val writer: PaymentOrderWriter,
     private val gateway: StripeGateway,
     private val chargeService: PaymentChargeService,
+    private val selfRefunds: SelfRefundStore,
 ) {
     private val log = LoggerFactory.getLogger(PaymentReconciliationJob::class.java)
 
@@ -58,6 +61,7 @@ class PaymentReconciliationJob(
         settleStaleOrders(counts)
         backfillReceipts(counts)
         reconcileRefundsAndDisputes(counts)
+        clearStaleSelfRefundMarks()
         val report = ReconcileReport(counts.credited, counts.expired, counts.failed, counts.backfilled, counts.alerts,
             counts.reversed, counts.reinstated)
         log.info("[payment] reconcile done {}", report)
@@ -179,6 +183,16 @@ class PaymentReconciliationJob(
             } catch (e: Exception) {
                 log.warn("[payment] refund/dispute reconcile of charge {} failed: {}", chargeId, e.message)
             }
+        }
+    }
+
+    // A mark with no refund id is left by a crash during the Stripe call; the V44 index would block the player's other refunds.
+    private fun clearStaleSelfRefundMarks() {
+        try {
+            val cleared = selfRefunds.clearStaleMarks(LocalDateTime.now().minusMinutes(props.selfRefundStaleMarkMinutes))
+            if (cleared > 0) log.error("[payment-alert] reconcile cleared {} stale self-refund mark(s) with no refund id", cleared)
+        } catch (e: Exception) {
+            log.warn("[payment] stale self-refund mark cleanup failed: {}", e.message)
         }
     }
 

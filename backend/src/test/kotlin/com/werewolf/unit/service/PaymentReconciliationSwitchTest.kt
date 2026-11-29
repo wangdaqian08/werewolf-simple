@@ -2,6 +2,7 @@ package com.werewolf.unit.service
 
 import com.werewolf.config.PaymentProperties
 import com.werewolf.repository.PaymentOrderRepository
+import com.werewolf.repository.SelfRefundStore
 import com.werewolf.service.PaymentChargeService
 import com.werewolf.service.PaymentFulfillmentService
 import com.werewolf.service.PaymentOrderWriter
@@ -31,17 +32,18 @@ class PaymentReconciliationSwitchTest {
         val writer = mock<PaymentOrderWriter>()
         val gateway = mock<StripeGateway>()
         val chargeService = mock<PaymentChargeService>()
+        val selfRefunds = mock<SelfRefundStore>()
         val job = PaymentReconciliationJob(
             PaymentProperties(
                 enabled = false, frontendBaseUrl = "", stripeSecretKey = "sk_test_x",
                 sessionExpiryMinutes = 31, reconcileIntervalMs = 600_000, reconcileMinAgeMinutes = 10,
-                sweepLookbackDays = 30, statusCheckThrottleSeconds = 5, ordersPageSize = 20, selfRefundDays = 14, selfRefundWindowDays = 30, selfRefundMaxPerWindow = 1,
+                sweepLookbackDays = 30, statusCheckThrottleSeconds = 5, ordersPageSize = 20, selfRefundDays = 14, selfRefundWindowDays = 30, selfRefundMaxPerWindow = 1, selfRefundStaleMarkMinutes = 60,
             ),
-            repo, fulfillment, writer, gateway, chargeService,
+            repo, fulfillment, writer, gateway, chargeService, selfRefunds,
         )
 
         assertThat(job.reconcile()).isEqualTo(ReconcileReport(0, 0, 0, 0, 0, 0, 0))
-        verifyNoInteractions(repo, fulfillment, writer, gateway, chargeService)
+        verifyNoInteractions(repo, fulfillment, writer, gateway, chargeService, selfRefunds)
     }
 
     @Test
@@ -55,9 +57,9 @@ class PaymentReconciliationSwitchTest {
             PaymentProperties(
                 enabled = true, frontendBaseUrl = "", stripeSecretKey = "sk_test_x",
                 sessionExpiryMinutes = 31, reconcileIntervalMs = 600_000, reconcileMinAgeMinutes = 10,
-                sweepLookbackDays = 30, statusCheckThrottleSeconds = 5, ordersPageSize = 20, selfRefundDays = 14, selfRefundWindowDays = 30, selfRefundMaxPerWindow = 1,
+                sweepLookbackDays = 30, statusCheckThrottleSeconds = 5, ordersPageSize = 20, selfRefundDays = 14, selfRefundWindowDays = 30, selfRefundMaxPerWindow = 1, selfRefundStaleMarkMinutes = 60,
             ),
-            mock<PaymentOrderRepository>(), mock<PaymentFulfillmentService>(), mock<PaymentOrderWriter>(), gateway, chargeService,
+            mock<PaymentOrderRepository>(), mock<PaymentFulfillmentService>(), mock<PaymentOrderWriter>(), gateway, chargeService, mock<SelfRefundStore>(),
         )
 
         job.reconcile()

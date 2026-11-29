@@ -46,6 +46,12 @@ class SelfRefundStore(private val jdbc: JdbcClient, private val props: PaymentPr
             "WHERE id = :id AND self_refund_requested_at IS NOT NULL AND self_refund_id IS NULL",
     ).param("id", orderId).query(LocalDateTime::class.java).list().firstOrNull()
 
+    /** Drops every mark made before [before] that never got a refund id; returns how many. */
+    fun clearStaleMarks(before: LocalDateTime): Int = jdbc.sql(
+        "UPDATE payment_orders SET self_refund_requested_at = NULL " +
+            "WHERE self_refund_id IS NULL AND self_refund_requested_at < :before",
+    ).param("before", before).update()
+
     /** Drops the mark made at [at], unless a refund id got stored meanwhile. */
     fun clearMark(orderId: Int, at: LocalDateTime): Int = jdbc.sql(
         "UPDATE payment_orders SET self_refund_requested_at = NULL " +
