@@ -55,6 +55,16 @@
         </div>
       </div>
     </template>
+    <div v-if="review.mixedBlood" class="rv-rewards" data-testid="my-mixed-blood">
+      {{
+        $t('pr.mixedBloodResult', {
+          camp: $t(review.mixedBlood.wolfSide ? 'result.campWolf' : 'result.campGood'),
+        })
+      }}
+      <template v-if="review.mixedBlood.won != null">
+        · {{ $t(review.mixedBlood.won ? 'result.win' : 'result.lose') }}
+      </template>
+    </div>
     <div v-if="review.task" class="rv-rewards" data-testid="my-task">
       <TaskLine :task="{ ...review.task, code: review.task.task }" />
     </div>
@@ -156,6 +166,19 @@ function actionSegs(a: MyNightAction): Seg[] {
         : [seg(t('pr.wolfBeautyNone'))]
       return [...pack, seg(t('common.comma')), ...charm]
     }
+    case 'MIXED_BLOOD':
+      return a.target
+        ? [
+            seg(
+              t('pr.mixedBloodPick', {
+                who: t('common.seatDot', { n: a.target.seatIndex, name: a.target.nickname }),
+                role: a.target.role
+                  ? roleName(a.target.role)
+                  : t(a.target.camp === 'WOLF' ? 'rv.wolf' : 'roleHistory.good'),
+              }),
+            ),
+          ]
+        : [seg(t('pr.mixedBloodNone'))]
     case 'SEER':
       return a.target
         ? [

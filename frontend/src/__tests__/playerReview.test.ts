@@ -371,4 +371,13 @@ describe('PlayerReview', () => {
     })
     expect(w.get('[data-testid="my-task"] [data-testid="task-score"]').text()).toBe('+20 戰績分')
   })
+  it('player review shows the 混血兒 pick and the personal result', () => {
+    const r = review({ me: seat(3, 'Mix', 'MIXED_BLOOD') })
+    r.rounds[0]!.night!.action = { type: 'MIXED_BLOOD', target: seat(5, 'Eve', 'WEREWOLF') }
+    r.mixedBlood = { wolfSide: true, won: false }
+    const w = mount(PlayerReview, { props: { review: r } })
+    expect(w.text()).toContain('選擇 5號 · Eve（狼人）為榜樣')
+    expect(w.find('[data-testid="my-mixed-blood"]').text()).toContain('狼人陣營')
+    expect(w.find('[data-testid="my-mixed-blood"]').text()).toContain('失敗')
+  })
 })

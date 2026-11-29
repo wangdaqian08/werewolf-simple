@@ -185,4 +185,19 @@ describe('RoleCardSheet', () => {
     expect(document.body.querySelector('.rc-label-village')).not.toBeNull()
     expect(document.body.textContent).toContain('機械狼')
   })
+  it('rc-mentor lists the 榜樣 when given, and is absent otherwise', () => {
+    mount(RoleCardSheet, {
+      props: { role: 'MIXED_BLOOD', mentor: mate('u5', 5, 'Eve') },
+      attachTo: document.body,
+    })
+    expect(document.body.querySelector('[data-testid="rc-mentor"]')?.textContent).toContain(
+      '我的榜樣',
+    )
+    expect(document.body.querySelector('[data-testid="rc-mentor"]')?.textContent).toContain(
+      '5號 · Eve',
+    )
+    document.body.innerHTML = ''
+    mount(RoleCardSheet, { props: { role: 'MIXED_BLOOD' }, attachTo: document.body })
+    expect(document.body.querySelector('[data-testid="rc-mentor"]')).toBeNull()
+  })
 })

@@ -32,6 +32,8 @@ describe('nightNarrationKey', () => {
     expect(nightNarrationKey([dark, seq('gargoyle_close_eyes.mp3')])).toBe('gargoyleClose')
     expect(nightNarrationKey([dark, seq('wolf_beauty_open_eyes.mp3')])).toBe('wolfBeautyOpen')
     expect(nightNarrationKey([dark, seq('wolf_beauty_close_eyes.mp3')])).toBe('wolfBeautyClose')
+    expect(nightNarrationKey([dark, seq('mixed_blood_open_eyes.mp3')])).toBe('mixedBloodOpen')
+    expect(nightNarrationKey([dark, seq('mixed_blood_close_eyes.mp3')])).toBe('mixedBloodClose')
   })
 
   it('orders by timestamp, not array order, and ignores duplicate ids', () => {

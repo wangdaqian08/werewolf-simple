@@ -29,8 +29,36 @@
             {{ String(player.seatIndex).padStart(2, '0') }} · {{ displayName(player) }}
           </div>
           <div class="reveal-role serif">{{ roleZh(player.role) }}</div>
+          <div
+            v-if="player.mentorSeatIndex != null"
+            class="reveal-mentor"
+            :data-testid="`reveal-mentor-${player.seatIndex}`"
+          >
+            {{ $t('result.mentorArrow', { n: player.mentorSeatIndex }) }}
+          </div>
         </div>
       </section>
+
+      <div v-if="mixedBlood" class="mb-result" data-testid="my-mixed-blood-result">
+        <p class="mb-line">
+          {{
+            $t('result.mixedBloodSide', {
+              n: mixedBlood.mentor?.seatIndex,
+              role: roleZh(mixedBlood.mentorRole ?? undefined),
+              camp: $t(mixedBlood.wolfSide ? 'result.campWolf' : 'result.campGood'),
+            })
+          }}
+        </p>
+        <p
+          v-if="mixedBlood.won != null"
+          class="mb-line mb-outcome"
+          :class="mixedBlood.won ? 'mb-win' : 'mb-lose'"
+        >
+          {{
+            $t('result.mixedBloodOutcome', { r: $t(mixedBlood.won ? 'result.win' : 'result.lose') })
+          }}
+        </p>
+      </div>
 
       <div v-if="sortedPlayers.length" class="review-btns">
         <button class="btn btn-outline review-btn" data-testid="open-review" @click="openReview">
@@ -108,6 +136,10 @@ onMounted(async () => {
 })
 
 const winner = computed(() => gameStore.state?.winner)
+// Server-computed; only present for the 混血兒 once a side has won.
+const mixedBlood = computed(() =>
+  gameStore.state?.mixedBlood?.wolfSide != null ? gameStore.state.mixedBlood : null,
+)
 const settlement = computed(() => gameStore.state?.settlement ?? null)
 const sortedRewards = computed(() =>
   [...(settlement.value?.rewards ?? [])].sort((a, b) => a.seatIndex - b.seatIndex),
@@ -151,6 +183,27 @@ function goLobby() {
 </script>
 
 <style scoped>
+.reveal-mentor {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.mb-result {
+  margin-bottom: 1rem;
+}
+.mb-line {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+}
+.mb-outcome {
+  font-weight: 700;
+}
+.mb-win {
+  color: var(--green);
+}
+.mb-lose {
+  color: var(--red);
+}
+
 .result-wrap {
   display: flex;
   align-items: center;

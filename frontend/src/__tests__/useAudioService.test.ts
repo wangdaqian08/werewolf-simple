@@ -887,6 +887,7 @@ describe('useAudioService', () => {
     'GARGOYLE_PICK',
     'GARGOYLE_RESULT',
     'WOLF_BEAUTY_PICK',
+    'MIXED_BLOOD_PICK',
   ])('BGM stays at HIGH tier during %s, like every other role turn', async (subPhase) => {
     const gameStore = useGameStore()
     setupComposable()

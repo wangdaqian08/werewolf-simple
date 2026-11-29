@@ -923,3 +923,39 @@ describe('NightPhase - the pack greys out the 狼美人', () => {
     expect(slots.map((s) => s.attributes('aria-disabled'))).toEqual([undefined, 'true', undefined])
   })
 })
+
+describe('NightPhase - 混血兒', () => {
+  const pl = (userId: string, seatIndex: number): GamePlayer => ({
+    userId,
+    nickname: userId.toUpperCase(),
+    seatIndex,
+    isAlive: true,
+    isSheriff: false,
+  })
+  const night = (subPhase: string): NightPhaseState =>
+    ({ subPhase, dayNumber: 1 }) as NightPhaseState
+
+  it('MIXED_BLOOD_PICK shows the pick turn to the 混血兒 and closed eyes to others', () => {
+    const me = pl('m1', 3)
+    const other = pl('v1', 5)
+    const props = { nightPhase: night('MIXED_BLOOD_PICK'), players: [me, other] }
+    const mine = mount(NightPhase, { props: { ...props, myUserId: 'm1', myRole: 'MIXED_BLOOD' } })
+    expect(mine.find('[data-testid="mixed-blood-turn"]').exists()).toBe(true)
+    const theirs = mount(NightPhase, { props: { ...props, myUserId: 'v1', myRole: 'VILLAGER' } })
+    expect(theirs.find('[data-testid="mixed-blood-turn"]').exists()).toBe(false)
+  })
+
+  it('the 混血兒 sees the confirm card for the rest of night 1', () => {
+    const me = pl('m1', 3)
+    const w = mount(NightPhase, {
+      props: {
+        nightPhase: night('WEREWOLF_PICK'),
+        players: [me],
+        myUserId: 'm1',
+        myRole: 'MIXED_BLOOD',
+        mentor: { userId: 'v1', seatIndex: 5, nickname: 'V1' },
+      },
+    })
+    expect(w.find('[data-testid="mixed-blood-picked"]').text()).toContain('5號 · V1')
+  })
+})

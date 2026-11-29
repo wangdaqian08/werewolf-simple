@@ -67,6 +67,7 @@ const NEW_ACTIONS = [
   'GARGOYLE_CONFIRM',
   'WOLF_BEAUTY_CHARM',
   'WOLF_BEAUTY_SKIP',
+  'MIXED_BLOOD_PICK',
 ]
 
 // Stands in for NightPhase: exposes the rejection count; the test emits night-action on it.

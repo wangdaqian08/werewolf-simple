@@ -421,4 +421,55 @@ describe('ResultView - new dashboard-style gameover screen', () => {
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/review/42/me')
   })
+  describe('混血兒', () => {
+    const mixedState = (over: Partial<GameState> = {}): GameState => ({
+      gameId: 'g-mb',
+      phase: 'GAME_OVER',
+      dayNumber: 3,
+      winner: 'VILLAGER',
+      players: [
+        { ...makePlayer(1, 'user-1', 'Alice', 'MIXED_BLOOD'), mentorSeatIndex: 5 },
+        makePlayer(5, 'user-5', 'Eve', 'WEREWOLF'),
+      ],
+      events: [],
+      myRole: 'MIXED_BLOOD',
+      mixedBlood: {
+        mentor: { userId: 'user-5', seatIndex: 5, nickname: 'Eve' },
+        mentorRole: 'WEREWOLF',
+        wolfSide: true,
+        won: false,
+      },
+      ...over,
+    })
+
+    it('shows camp and the server result; the card shows the server won, not a guess', async () => {
+      // Good won and the mentor is a wolf, so the roles suggest "lose"; the server says won = true.
+      const { wrapper } = await mountResultView(
+        mixedState({
+          mixedBlood: {
+            mentor: { userId: 'user-5', seatIndex: 5, nickname: 'Eve' },
+            mentorRole: 'WEREWOLF',
+            wolfSide: true,
+            won: true,
+          },
+        }),
+      )
+      const card = wrapper.find('[data-testid="my-mixed-blood-result"]')
+      expect(card.text()).toContain('你的榜樣是 5號（狼人），你屬於狼人陣營')
+      expect(card.text()).toContain('你的結果：勝利')
+      expect(wrapper.find('[data-testid="reveal-mentor-1"]').text()).toContain('→ 5號')
+    })
+
+    it('shows 失敗 and is absent for other players', async () => {
+      const { wrapper } = await mountResultView(mixedState())
+      expect(wrapper.find('[data-testid="my-mixed-blood-result"]').text()).toContain(
+        '你的結果：失敗',
+      )
+      const other = await mountResultView(mixedState({ mixedBlood: null, myRole: 'VILLAGER' }), {
+        authedUserId: 'user-5',
+      })
+      expect(other.wrapper.find('[data-testid="my-mixed-blood-result"]').exists()).toBe(false)
+      expect(other.wrapper.find('[data-testid="reveal-mentor-1"]').text()).toContain('→ 5號')
+    })
+  })
 })

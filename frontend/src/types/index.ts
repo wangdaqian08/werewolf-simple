@@ -322,6 +322,7 @@ export interface RoleHistoryEntry {
     | 'PROTECT'
     | 'GRAVE'
     | 'CHARM'
+    | 'MENTOR'
   /** null = 空守 (guard) / 空刀 (wolf KILL, WITCH attacked) */
   target: RoleHistoryPlayer | null
   /** SEER, the mechanical wolf's learned alignment check, and GRAVE (the exiled player's camp) */
@@ -341,6 +342,7 @@ export interface RoleHistory {
     | 'GRAVEKEEPER'
     | 'GARGOYLE'
     | 'WOLF_BEAUTY'
+    | 'MIXED_BLOOD'
   entries: RoleHistoryEntry[]
 }
 // ── Game review (上帝视角复盘) ────────────────────────────────────────────────
@@ -400,6 +402,8 @@ export interface ReviewNight {
   } | null
   /** target: the player charmed; null = no charm (night 1, a skip, or dead) */
   wolfBeauty: { actor: ReviewPlayer; dead: boolean; target: ReviewPlayer | null } | null
+  /** night 1 only; target null = it never picked */
+  mixedBlood?: { actor: ReviewPlayer; target: ReviewPlayer | null } | null
   witch: {
     actor: ReviewPlayer
     dead: boolean
@@ -469,6 +473,8 @@ export interface GameReview {
   rolePicks: ReviewRolePick[]
   /** Every seat's task, by seat; seats dealt none are absent. */
   tasks?: ReviewTask[]
+  /** The 混血兒's camp and result; null when the game had none. */
+  mixedBloodResult?: { player: ReviewPlayer; wolfSide: boolean; won: boolean | null } | null
 }
 
 /** One seat's task in a review; [done] is null when the game was never settled. */
@@ -510,6 +516,7 @@ export type MyNightAction =
       selfKill: boolean
       charm: PlayerSeat | null
     }
+  | { type: 'MIXED_BLOOD'; target: PlayerSeat | null }
   | { type: 'SEER'; target: PlayerSeat | null; isWerewolf: boolean }
   | {
       type: 'WITCH'
@@ -592,6 +599,8 @@ export interface PlayerReview {
   reward: MyReward | null
   /** My own task; absent or null when I was dealt none. */
   task?: ReviewTask | null
+  /** My own camp and result when I was the 混血兒; won null = no winner. */
+  mixedBlood?: { wolfSide: boolean; won: boolean | null } | null
 }
 
 /** Why the viewer earned what they did. */

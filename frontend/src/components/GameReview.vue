@@ -244,6 +244,21 @@ function gargoyleSegs(g: NonNullable<ReviewNight['gargoyle']>): Seg[] {
     : [head, seg(t('rv.noCheck'))]
 }
 
+function mixedBloodSegs(m: NonNullable<ReviewNight['mixedBlood']>): Seg[] {
+  const head = seg(t('rv.mixedBloodHead', { seat: t('common.seat', { n: m.actor.seatIndex }) }))
+  return m.target
+    ? [
+        head,
+        seg(
+          t('rv.mixedBloodPick', {
+            seat: t('common.seat', { n: m.target.seatIndex }),
+            role: roleName(m.target.role),
+          }),
+        ),
+      ]
+    : [head, seg(t('rv.mixedBloodNone'))]
+}
+
 function wolfBeautySegs(b: NonNullable<ReviewNight['wolfBeauty']>): Seg[] {
   const head = seg(t('rv.wolfBeautyHead', { seat: t('common.seat', { n: b.actor.seatIndex }) }))
   if (b.dead) return [head, seg(t('rv.dead'))]
@@ -283,6 +298,8 @@ function dawnSegs(d: ReviewNight['dawn']): Seg[] {
 
 function nightLines(n: ReviewNight): Line[] {
   const rows = [
+    // The 混血兒 opens night 1, before even the gargoyle.
+    n.mixedBlood && mixedBloodSegs(n.mixedBlood),
     // 先驗後刀: the gargoyle's turn opens the night.
     n.gargoyle && gargoyleSegs(n.gargoyle),
     wolfSegs(n.wolf),
@@ -393,7 +410,21 @@ function roundLines(r: ReviewRound): Line[] {
   return lines
 }
 
-const lines = computed(() => props.review.rounds.flatMap(roundLines))
+function mixedBloodResultLine(m: NonNullable<GameReview['mixedBloodResult']>): Line {
+  const camp = t(m.wolfSide ? 'result.campWolf' : 'result.campGood')
+  const head = t('rv.mixedBloodResult', {
+    seat: t('common.seat', { n: m.player.seatIndex }),
+    camp,
+  })
+  const outcome =
+    m.won == null ? '' : t('rv.mixedBloodOutcome', { r: t(m.won ? 'result.win' : 'result.lose') })
+  return { kind: 'row', segs: [seg(head + outcome)] }
+}
+
+const lines = computed<Line[]>(() => [
+  ...props.review.rounds.flatMap(roundLines),
+  ...(props.review.mixedBloodResult ? [mixedBloodResultLine(props.review.mixedBloodResult)] : []),
+])
 const hasTally = computed(() => lines.value.some((l) => l.kind === 'tally'))
 </script>
 

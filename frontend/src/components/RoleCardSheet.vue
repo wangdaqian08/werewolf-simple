@@ -28,6 +28,12 @@
               {{ $t('common.seatDot', { n: mate.seatIndex, name: mate.nickname }) }}
             </div>
           </div>
+          <div v-if="mentor" class="rc-section" data-testid="rc-mentor">
+            <div class="rc-section-title">{{ $t('roleCard.mentor') }}</div>
+            <div class="rc-mate">
+              {{ $t('common.seatDot', { n: mentor.seatIndex, name: mentor.nickname }) }}
+            </div>
+          </div>
           <div v-if="excludes.length && !inGame" class="rc-section" data-testid="rc-excludes">
             <div class="rc-section-title">{{ $t('roleCard.excludes') }}</div>
             <div class="rc-excludes">
@@ -76,6 +82,8 @@ const props = defineProps<{
   /** Own role card only: my 单局任务. */
   task?: MyTask | null
   teammates?: GamePlayer[]
+  /** 混血兒's own card: my 榜樣. */
+  mentor?: { seatIndex: number; nickname: string } | null
   history?: RoleHistoryData | null
   /** In a running game the role set is fixed, so which roles cannot share a room is noise. */
   inGame?: boolean
