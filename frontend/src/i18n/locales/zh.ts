@@ -516,6 +516,7 @@ export default {
     campWolf: '狼人陣營',
     lose: '失敗',
     mentorArrow: '→ {n}號',
+    mixedBloodNoMentor: '你沒有選擇榜樣，按好人陣營計算',
     mixedBloodOutcome: '你的結果：{r}',
     mixedBloodSide: '你的榜樣是 {n}號（{role}），你屬於{camp}',
     win: '勝利',

@@ -519,6 +519,7 @@ export default {
     campWolf: 'the wolf side',
     lose: 'Lost',
     mentorArrow: '→ #{n}',
+    mixedBloodNoMentor: 'You chose no role model, so you count as the good camp',
     mixedBloodOutcome: 'Your result: {r}',
     mixedBloodSide: 'Your role model is #{n} ({role}); you are on {camp}',
     win: 'Won',

@@ -40,10 +40,13 @@
       </section>
 
       <div v-if="mixedBlood" class="mb-result" data-testid="my-mixed-blood-result">
-        <p class="mb-line">
+        <p v-if="!mixedBlood.mentor" class="mb-line" data-testid="mb-no-mentor">
+          {{ $t('result.mixedBloodNoMentor') }}
+        </p>
+        <p v-else class="mb-line">
           {{
             $t('result.mixedBloodSide', {
-              n: mixedBlood.mentor?.seatIndex,
+              n: mixedBlood.mentor.seatIndex,
               role: roleZh(mixedBlood.mentorRole ?? undefined),
               camp: $t(mixedBlood.wolfSide ? 'result.campWolf' : 'result.campGood'),
             })

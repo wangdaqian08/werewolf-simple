@@ -460,6 +460,23 @@ describe('ResultView - new dashboard-style gameover screen', () => {
       expect(wrapper.find('[data-testid="reveal-mentor-1"]').text()).toContain('→ 5號')
     })
 
+    it('a 混血兒 who never picked counts as good: no broken 榜樣 text, no arrow', async () => {
+      const { wrapper } = await mountResultView(
+        mixedState({
+          players: [
+            makePlayer(1, 'user-1', 'Alice', 'MIXED_BLOOD'),
+            makePlayer(5, 'user-5', 'Eve', 'WEREWOLF'),
+          ],
+          mixedBlood: { mentor: null, mentorRole: null, wolfSide: false, won: true },
+        }),
+      )
+      const card = wrapper.find('[data-testid="my-mixed-blood-result"]')
+      expect(card.text()).toContain('你沒有選擇榜樣，按好人陣營計算')
+      expect(card.text()).toContain('你的結果：勝利')
+      expect(card.text()).not.toContain('號（')
+      expect(wrapper.find('[data-testid="reveal-mentor-1"]').exists()).toBe(false)
+    })
+
     it('shows 失敗 and is absent for other players', async () => {
       const { wrapper } = await mountResultView(mixedState())
       expect(wrapper.find('[data-testid="my-mixed-blood-result"]').text()).toContain(
