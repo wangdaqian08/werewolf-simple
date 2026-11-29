@@ -517,7 +517,7 @@ describe('RoomSetupPanel — 混血兒 takes one villager seat', () => {
     await click(w, 'role-toggle-MIXED_BLOOD')
     expect(chipCount(w, 'MIXED_BLOOD')).toBe(1)
     expect(chipCount(w, 'VILLAGER')).toBe(2)
-    expect(bar(w)).toBe('9 人 · 狼人 3 · 神職 3（2–4） · 村民 2')
+    expect(bar(w)).toBe('9 人 · 狼人 3 · 神職 3（2–4） · 村民 2 · 混血兒 1')
   })
 
   it('blocks 機械狼 both ways with the ⛓ tag', async () => {

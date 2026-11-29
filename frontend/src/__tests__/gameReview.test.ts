@@ -126,6 +126,18 @@ describe('GameReview', () => {
     expect(w.find('[data-testid="review-role-pick-9"]').text()).toContain('神')
   })
 
+  it('role picks: a 点将卡·混血兒 pick names the 混血兒', () => {
+    const mb = P(10, 'Mo', 'MIXED_BLOOD')
+    const w = render(
+      [],
+      'VILLAGER',
+      [...players, mb],
+      [],
+      [{ player: mb, choice: 'MIXED_BLOOD', tookEffect: true }],
+    )
+    expect(w.find('[data-testid="review-role-pick-10"]').text()).toContain('混血兒')
+  })
+
   it('role picks: no section when nobody picked', () => {
     expect(render([]).find('[data-testid="review-role-picks"]').exists()).toBe(false)
   })

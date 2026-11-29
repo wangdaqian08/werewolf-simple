@@ -611,9 +611,8 @@ export function setupMocks() {
             mentor: { userId: t.userId, seatIndex: t.seatIndex, nickname: t.nickname },
           },
         }
-        pushGameStateUpdate()
       }
-      return [200]
+      return [200, { success: true }]
     }
     if (mockGameState.phase === 'ROLE_REVEAL') {
       if (actionType === 'START_NIGHT') {

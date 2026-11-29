@@ -377,7 +377,16 @@ describe('PlayerReview', () => {
     r.mixedBlood = { wolfSide: true, won: false }
     const w = mount(PlayerReview, { props: { review: r } })
     expect(w.text()).toContain('選擇 5號 · Eve（狼人）為榜樣')
-    expect(w.find('[data-testid="my-mixed-blood"]').text()).toContain('狼人陣營')
-    expect(w.find('[data-testid="my-mixed-blood"]').text()).toContain('失敗')
+    const line = () => w.find('[data-testid="my-mixed-blood"]').text().replace(/\s+/g, ' ')
+    expect(line()).toBe('跟隨 5號（狼人陣營） · 失敗')
+  })
+  it('player review of a 混血兒 who never picked keeps the plain camp line', () => {
+    const r = review({ me: seat(3, 'Mix', 'MIXED_BLOOD') })
+    r.rounds[0]!.night!.action = { type: 'MIXED_BLOOD', target: null }
+    r.mixedBlood = { wolfSide: false, won: true }
+    const w = mount(PlayerReview, { props: { review: r } })
+    expect(w.find('[data-testid="my-mixed-blood"]').text().replace(/\s+/g, ' ')).toBe(
+      '你屬於好人陣營 · 勝利',
+    )
   })
 })

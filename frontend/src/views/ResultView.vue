@@ -10,6 +10,30 @@
       <h1 class="outcome-title serif">{{ outcomeTitle }}</h1>
       <p class="outcome-sub">{{ outcomeSub }}</p>
 
+      <div v-if="mixedBlood" class="mb-result" data-testid="my-mixed-blood-result">
+        <p v-if="!mixedBlood.mentor" class="mb-line" data-testid="mb-no-mentor">
+          {{ $t('result.mixedBloodNoMentor') }}
+        </p>
+        <p v-else class="mb-line">
+          {{
+            $t('result.mixedBloodSide', {
+              n: mixedBlood.mentor.seatIndex,
+              role: roleZh(mixedBlood.mentorRole ?? undefined),
+              camp: $t(mixedBlood.wolfSide ? 'result.campWolf' : 'result.campGood'),
+            })
+          }}
+        </p>
+        <p
+          v-if="mixedBlood.won != null"
+          class="mb-line mb-outcome"
+          :class="mixedBlood.won ? 'mb-win' : 'mb-lose'"
+        >
+          {{
+            $t('result.mixedBloodOutcome', { r: $t(mixedBlood.won ? 'result.win' : 'result.lose') })
+          }}
+        </p>
+      </div>
+
       <div v-if="sortedPlayers.length" class="divider-label">
         <span>{{ $t('result.rolesRevealed') }}</span>
       </div>
@@ -38,30 +62,6 @@
           </div>
         </div>
       </section>
-
-      <div v-if="mixedBlood" class="mb-result" data-testid="my-mixed-blood-result">
-        <p v-if="!mixedBlood.mentor" class="mb-line" data-testid="mb-no-mentor">
-          {{ $t('result.mixedBloodNoMentor') }}
-        </p>
-        <p v-else class="mb-line">
-          {{
-            $t('result.mixedBloodSide', {
-              n: mixedBlood.mentor.seatIndex,
-              role: roleZh(mixedBlood.mentorRole ?? undefined),
-              camp: $t(mixedBlood.wolfSide ? 'result.campWolf' : 'result.campGood'),
-            })
-          }}
-        </p>
-        <p
-          v-if="mixedBlood.won != null"
-          class="mb-line mb-outcome"
-          :class="mixedBlood.won ? 'mb-win' : 'mb-lose'"
-        >
-          {{
-            $t('result.mixedBloodOutcome', { r: $t(mixedBlood.won ? 'result.win' : 'result.lose') })
-          }}
-        </p>
-      </div>
 
       <div v-if="sortedPlayers.length" class="review-btns">
         <button class="btn btn-outline review-btn" data-testid="open-review" @click="openReview">

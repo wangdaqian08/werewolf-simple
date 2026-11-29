@@ -925,7 +925,13 @@ async function handleWolfSkip() {
   await action({ actionType: 'WOLF_SKIP' })
 }
 async function handleNightAction(actionType: string, targetId?: string) {
-  await action({ actionType, targetId })
+  const res = await action({ actionType, targetId })
+  // The 混血兒 pick is private (nothing is broadcast), so re-read our own state to show the confirm card.
+  if (actionType === 'MIXED_BLOOD_PICK' && res?.success) {
+    const timerSeqAtFetch = gameStore.timerSeq
+    const state = await gameService.getState(String(route.params.gameId))
+    gameStore.setState(state, { timerSeqAtFetch })
+  }
 }
 async function handleGuardSkip() {
   await action({ actionType: 'GUARD_SKIP' })

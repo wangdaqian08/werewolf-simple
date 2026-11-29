@@ -124,6 +124,9 @@
           {{ $t('setup.countGods', { n: enabledGodCount, min: godRange.min, max: godRange.max }) }}
         </span>
         · {{ $t('setup.countVillagers', { n: villagerCount }) }}
+        <template v-if="isEnabled('MIXED_BLOOD')">
+          · {{ $t('setup.countMixedBlood', { n: 1 }) }}
+        </template>
       </div>
 
       <template v-for="group in ROLE_GROUPS" :key="group.label">

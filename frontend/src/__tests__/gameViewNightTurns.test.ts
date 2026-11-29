@@ -72,9 +72,15 @@ const NEW_ACTIONS = [
 
 // Stands in for NightPhase: exposes the rejection count; the test emits night-action on it.
 const NightPhaseStub = defineComponent({
-  props: { rejectionCount: { type: Number, default: 0 }, narration: { type: String, default: '' } },
+  props: {
+    rejectionCount: { type: Number, default: 0 },
+    narration: { type: String, default: '' },
+    mentor: { type: Object, default: null },
+  },
   emits: ['night-action'],
-  template: `<div data-testid="night-stub" :data-rejections="rejectionCount" :data-narration="narration" />`,
+  template: `<div data-testid="night-stub" :data-rejections="rejectionCount" :data-narration="narration">
+    <div v-if="mentor" data-testid="mixed-blood-picked" />
+  </div>`,
 })
 
 const nightState = (): GameState =>
@@ -155,6 +161,27 @@ describe('GameView — mechanical wolf + medium night turns', () => {
     wrapper.findComponent(NightPhaseStub).vm.$emit('night-action', 'MEDIUM_CHECK', 'u2')
     await flushPromises()
     expect(wrapper.find('[data-testid="night-stub"]').attributes('data-rejections')).toBe('0')
+  })
+
+  it('an accepted 混血兒 pick re-reads the state and shows the confirm card at once', async () => {
+    h.submitActionMock.mockResolvedValue({ success: true })
+    const wrapper = await mountGame()
+    expect(wrapper.find('[data-testid="mixed-blood-picked"]').exists()).toBe(false)
+    // The pick is private: no STOMP push, so the 榜樣 shows only on the next state fetch.
+    h.getStateMock.mockResolvedValue({
+      ...nightState(),
+      myRole: 'MIXED_BLOOD',
+      nightPhase: { subPhase: 'MIXED_BLOOD_PICK', dayNumber: 1 },
+      mixedBlood: {
+        mentor: { userId: 'u2', seatIndex: 2, nickname: 'Bob' },
+        mentorRole: null,
+        wolfSide: null,
+        won: null,
+      },
+    } as GameState)
+    wrapper.findComponent(NightPhaseStub).vm.$emit('night-action', 'MIXED_BLOOD_PICK', 'u2')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="mixed-blood-picked"]').exists()).toBe(true)
   })
 
   it.each(['MediumResult', 'MechWolfResult', 'GargoyleResult'])(

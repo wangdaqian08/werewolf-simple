@@ -57,7 +57,8 @@
     </template>
     <div v-if="review.mixedBlood" class="rv-rewards" data-testid="my-mixed-blood">
       {{
-        $t('pr.mixedBloodResult', {
+        $t(mentorSeat == null ? 'pr.mixedBloodResult' : 'pr.mixedBloodFollow', {
+          n: mentorSeat,
           camp: $t(review.mixedBlood.wolfSide ? 'result.campWolf' : 'result.campGood'),
         })
       }}
@@ -89,6 +90,15 @@ import { isWolfRole, roleName } from '@/utils/roleDefinitions'
 import TaskLine from '@/components/TaskLine.vue'
 
 const props = defineProps<{ review: PlayerReview }>()
+
+// 混血兒 only: the seat of the 榜樣 picked on night 1, null when none was picked.
+const mentorSeat = computed(() => {
+  for (const r of props.review.rounds) {
+    const a = r.night?.action
+    if (a?.type === 'MIXED_BLOOD') return a.target?.seatIndex ?? null
+  }
+  return null
+})
 
 /** A run of text in a line; a seat the viewer knows to be a wolf renders red. */
 interface Seg {

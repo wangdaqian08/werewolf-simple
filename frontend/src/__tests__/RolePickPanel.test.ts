@@ -172,4 +172,10 @@ describe('RolePickPanel — 混血兒 card', () => {
     expect(w.find('[data-testid="role-pick-draw-note"]').text()).toContain('混血兒')
     expect(w.find('[data-testid="role-pick-draw-note"]').text()).toContain('30◈')
   })
+
+  it('hides the draw note when the chosen card has no seat left', async () => {
+    // The host turned the 混血兒 off after the pick: there is nothing to draw for.
+    const w = await mountPanel({ view: view({ choice: 'MIXED_BLOOD' }) })
+    expect(w.find('[data-testid="role-pick-draw-note"]').exists()).toBe(false)
+  })
 })

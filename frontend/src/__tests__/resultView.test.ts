@@ -458,6 +458,8 @@ describe('ResultView - new dashboard-style gameover screen', () => {
       expect(card.text()).toContain('你的榜樣是 5號（狼人），你屬於狼人陣營')
       expect(card.text()).toContain('你的結果：勝利')
       expect(wrapper.find('[data-testid="reveal-mentor-1"]').text()).toContain('→ 5號')
+      // It sits right under the outcome subtitle, above 身份揭曉.
+      expect(card.element.previousElementSibling?.classList).toContain('outcome-sub')
     })
 
     it('a 混血兒 who never picked counts as good: no broken 榜樣 text, no arrow', async () => {

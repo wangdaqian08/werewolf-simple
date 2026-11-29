@@ -40,7 +40,11 @@
       </div>
     </div>
 
-    <p v-if="paid" class="rp-note rp-note-gold" data-testid="role-pick-draw-note">
+    <p
+      v-if="paid && view.seats[paid] !== 0"
+      class="rp-note rp-note-gold"
+      data-testid="role-pick-draw-note"
+    >
       {{
         $t('rolePick.drawNote', {
           camp: $t(campKey(paid)),
