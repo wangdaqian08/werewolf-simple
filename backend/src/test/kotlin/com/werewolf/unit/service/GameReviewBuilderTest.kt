@@ -599,4 +599,29 @@ class GameReviewBuilderTest {
         val json = mapper.readTree(mapper.writeValueAsString(events.last()))
         assertThat(json["type"].asText()).isEqualTo("CHARM_DEATH")
     }
+
+    // ── 混血兒 ────────────────────────────────────────────────────────────────
+
+    private fun mixedBoard(mentor: String? = "seer") = board() +
+        GamePlayer(gameId = gameId, userId = "mb", seatIndex = 10, role = PlayerRole.MIXED_BLOOD).also { it.mentorUserId = mentor }
+
+    @Test
+    fun `game review shows the night-1 pick with the mentor's role`() {
+        val review = build(mixedBoard(), listOf(night(1), night(2)))
+
+        val mb1 = review.rounds[0].night!!.mixedBlood!!
+        assertThat(mb1.actor).isEqualTo(ReviewPlayer("mb", "N-mb", 10, PlayerRole.MIXED_BLOOD))
+        assertThat(mb1.target).isEqualTo(ref("seer"))
+        assertThat(review.rounds[1].night!!.mixedBlood).isNull()
+        assertThat(build(board(), listOf(night(1))).rounds[0].night!!.mixedBlood).isNull()
+    }
+
+    @Test
+    fun `game review lists the mixed blood's side and result`() {
+        val wolfSide = build(mixedBoard("w1"), listOf(night(1)), winner = WinnerSide.WEREWOLF)
+        assertThat(wolfSide.mixedBloodResult)
+            .isEqualTo(ReviewMixedBlood(ReviewPlayer("mb", "N-mb", 10, PlayerRole.MIXED_BLOOD), wolfSide = true, won = true))
+        assertThat(build(mixedBoard("w1"), listOf(night(1)), winner = WinnerSide.VILLAGER).mixedBloodResult!!.won).isFalse()
+        assertThat(build(board(), listOf(night(1))).mixedBloodResult).isNull()
+    }
 }

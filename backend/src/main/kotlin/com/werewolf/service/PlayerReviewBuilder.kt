@@ -178,6 +178,10 @@ object PlayerReviewBuilder {
             seats = players.sortedBy { it.seatIndex }.mapNotNull { seat(it.userId) },
             rounds = rounds,
             diedOnDay = diedOnDay,
+            mixedBlood = me.takeIf { it.role == PlayerRole.MIXED_BLOOD }?.let {
+                val wolfSide = RoleRules.onWolfSide(it, players)
+                MyMixedBlood(wolfSide, game.winner?.let { w -> wolfSide == (w == WinnerSide.WEREWOLF) })
+            },
             reward = total?.let { t ->
                 MyReward(t, shown.map { RewardItem(it.reason, it.amount, it.count, it.each, it.days, it.perDay) })
             },
@@ -214,6 +218,7 @@ object PlayerReviewBuilder {
                 role = n.gargoyleResultRole,
                 kill = target?.takeIf { loneKiller }?.let(seat),
             )
+            me.role == PlayerRole.MIXED_BLOOD -> n.takeIf { it.dayNumber == 1 }?.let { MyNightAction.MixedBlood(me.mentorUserId?.let(seat)) }
             me.role == PlayerRole.MEDIUM -> MyNightAction.Medium(n.mediumCheckedUserId?.let(seat), n.mediumResultRole)
             me.role == PlayerRole.GRAVEKEEPER -> MyNightAction.Gravekeeper(n.gravekeeperExiledUserId?.let(seat), n.gravekeeperResult)
             me.role == PlayerRole.WOLF_BEAUTY -> MyNightAction.WolfBeauty(

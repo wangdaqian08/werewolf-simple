@@ -101,6 +101,13 @@ object RoleHistoryBuilder {
                     )
                 },
             )
+            me.role == PlayerRole.MIXED_BLOOD -> mapOf(
+                "role" to "MIXED_BLOOD",
+                "entries" to listOfNotNull(
+                    // The pick is stored on the player and is made on night 1 only.
+                    me.mentorUserId?.takeIf { done.any { n -> n.dayNumber == 1 } }?.let { entry(1, "MENTOR", it) },
+                ),
+            )
             me.role == PlayerRole.WOLF_BEAUTY -> mapOf(
                 "role" to "WOLF_BEAUTY",
                 "entries" to done.flatMap { n ->

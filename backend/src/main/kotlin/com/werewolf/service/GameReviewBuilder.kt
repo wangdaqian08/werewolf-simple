@@ -65,6 +65,10 @@ object GameReviewBuilder {
             rounds,
             bySeat.mapNotNull { p -> rewards[p.userId]?.let { ReviewReward(refs.getValue(p.userId), it) } },
             bySeat.mapNotNull { p -> rolePicks[p.userId]?.let { (c, took) -> ReviewRolePick(refs.getValue(p.userId), c, took) } },
+            mixedBloodResult = players.firstOrNull { it.role == PlayerRole.MIXED_BLOOD }?.let {
+                val wolfSide = RoleRules.onWolfSide(it, players)
+                ReviewMixedBlood(refs.getValue(it.userId), wolfSide, game.winner?.let { w -> wolfSide == (w == WinnerSide.WEREWOLF) })
+            },
         )
     }
 
@@ -124,6 +128,10 @@ object GameReviewBuilder {
             },
             wolfBeauty = holder(PlayerRole.WOLF_BEAUTY)?.let {
                 WolfBeautyTurn(refs.getValue(it.userId), deadAt(it), n.wolfBeautyCharmUserId?.let(refs::get))
+            },
+            // The pick lives on the player, not the night row: it is night 1 only.
+            mixedBlood = holder(PlayerRole.MIXED_BLOOD)?.takeIf { n.dayNumber == 1 }?.let {
+                MixedBloodTurn(refs.getValue(it.userId), it.mentorUserId?.let(refs::get))
             },
         )
     }

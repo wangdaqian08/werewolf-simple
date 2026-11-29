@@ -1115,4 +1115,84 @@ class GameServiceNightPhaseTest {
         for (other in listOf("u3", "u4", "u5", "u6"))
             assertThat(reveal(other)).`as`(other).doesNotContainKey("wolfBeautyUserId")
     }
+
+    // ── 混血兒: private mentor state (M10) ────────────────────────────────────
+
+    private val mbUsers = listOf(
+        user("u1", "Wolf"), user("u2", "Mixed"), user("u3", "Seer"), user("u4", "Mentor"), user("u5", "Vil"),
+    )
+
+    private fun mbBoard(mentor: String? = "u4") = listOf(
+        player("u1", 1, PlayerRole.WEREWOLF),
+        player("u2", 2, PlayerRole.MIXED_BLOOD).also { it.mentorUserId = mentor },
+        player("u3", 3, PlayerRole.SEER), player("u4", 4, PlayerRole.WITCH), player("u5", 5, PlayerRole.VILLAGER),
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun mixedBlood(state: Map<String, Any?>) = state["mixedBlood"] as Map<String, Any?>?
+
+    @Suppress("UNCHECKED_CAST")
+    private fun entry(state: Map<String, Any?>, userId: String) =
+        (state["players"] as List<Map<String, Any?>>).first { it["userId"] == userId }
+
+    @Test
+    fun `mixed blood sees its mentor during the game`() {
+        setupGameAndPlayers(game(), mbBoard(), mbUsers)
+        val mb = mixedBlood(gameService.getGameState(gameId, "u2"))!!
+
+        assertThat(mb["mentor"]).isEqualTo(mapOf("userId" to "u4", "seatIndex" to 4, "nickname" to "Mentor"))
+        assertThat(mb["mentorRole"]).isNull()
+        assertThat(mb["wolfSide"]).isNull()
+        assertThat(mb["won"]).isNull()
+    }
+
+    @Test
+    fun `mixed blood with no pick yet has a null mentor`() {
+        setupGameAndPlayers(game(), mbBoard(mentor = null), mbUsers)
+        assertThat(mixedBlood(gameService.getGameState(gameId, "u2"))!!["mentor"]).isNull()
+    }
+
+    @Test
+    fun `another player never gets mixedBlood or mentorSeatIndex before GAME_OVER`() {
+        setupGameAndPlayers(game(), mbBoard(), mbUsers)
+        val mapper = tools.jackson.module.kotlin.jacksonObjectMapper()
+
+        for (viewer in listOf("u1", "u3", "u4", "u5")) {
+            val state = gameService.getGameState(gameId, viewer)
+            assertThat(mixedBlood(state)).`as`(viewer).isNull()
+            assertThat(entry(state, "u2")["mentorSeatIndex"]).`as`(viewer).isNull()
+            // No key that starts with "mentor", at any depth, and no mentor wired in under any other name.
+            assertThat(mapper.writeValueAsString(state)).`as`(viewer).doesNotContain("\"mentor")
+        }
+    }
+
+    @Test
+    fun `at GAME_OVER every viewer sees mentorSeatIndex on the mixed blood entry only`() {
+        setupGameAndPlayers(game(GamePhase.GAME_OVER).also { it.winner = WinnerSide.WEREWOLF }, mbBoard(), mbUsers)
+
+        for (viewer in listOf("u1", "u2", "u3", "u4", "u5")) {
+            val state = gameService.getGameState(gameId, viewer)
+            assertThat(entry(state, "u2")["mentorSeatIndex"]).`as`(viewer).isEqualTo(4)
+            assertThat(entry(state, "u3")["mentorSeatIndex"]).`as`(viewer).isNull()
+            if (viewer != "u2") assertThat(mixedBlood(state)).`as`(viewer).isNull()
+        }
+    }
+
+    @Test
+    fun `won is server-computed`() {
+        // Mentor is the werewolf: the mixed blood is on the wolf side.
+        setupGameAndPlayers(game(GamePhase.GAME_OVER).also { it.winner = WinnerSide.WEREWOLF }, mbBoard(mentor = "u1"), mbUsers)
+        assertThat(mixedBlood(gameService.getGameState(gameId, "u2"))!!)
+            .containsEntry("mentorRole", "WEREWOLF").containsEntry("wolfSide", true).containsEntry("won", true)
+
+        setupGameAndPlayers(game(GamePhase.GAME_OVER).also { it.winner = WinnerSide.VILLAGER }, mbBoard(mentor = "u1"), mbUsers)
+        assertThat(mixedBlood(gameService.getGameState(gameId, "u2"))!!)
+            .containsEntry("wolfSide", true).containsEntry("won", false)
+
+        // No mentor: good side.
+        setupGameAndPlayers(game(GamePhase.GAME_OVER).also { it.winner = WinnerSide.VILLAGER }, mbBoard(mentor = null), mbUsers)
+        val none = mixedBlood(gameService.getGameState(gameId, "u2"))!!
+        assertThat(none).containsEntry("wolfSide", false).containsEntry("won", true)
+        assertThat(none["mentorRole"]).isNull()
+    }
 }

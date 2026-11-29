@@ -19,7 +19,12 @@ data class GameReview(
     val rolePicks: List<ReviewRolePick>,
     /** Every seat's 单局任务, by seat; seats dealt no task are absent. */
     val tasks: List<ReviewTask> = emptyList(),
+    /** The 混血兒's camp and result; null when the game had none. */
+    val mixedBloodResult: ReviewMixedBlood? = null,
 )
+
+/** [wolfSide] is the mentor's camp; [won] is null for a game with no winner. */
+data class ReviewMixedBlood(val player: ReviewPlayer, val wolfSide: Boolean, val won: Boolean?)
 
 /**
  * One seat's task; [done] and [earned] are null when the game was never settled (cancelled).
@@ -52,6 +57,7 @@ data class ReviewNight(
     val gravekeeper: GravekeeperTurn? = null,
     val gargoyle: GargoyleTurn? = null,
     val wolfBeauty: WolfBeautyTurn? = null,
+    val mixedBlood: MixedBloodTurn? = null,
 )
 
 enum class WolfAction { KILL, SKIP, SELF_KILL }
@@ -63,6 +69,8 @@ data class MediumTurn(val actor: ReviewPlayer, val dead: Boolean, val target: Re
 data class GravekeeperTurn(val actor: ReviewPlayer, val dead: Boolean, val exiled: ReviewPlayer?, val result: GravekeeperResult?)
 /** [target] null = the gargoyle skipped or was dead; [role] is the exact role it was told. */
 data class GargoyleTurn(val actor: ReviewPlayer, val dead: Boolean, val target: ReviewPlayer?, val role: PlayerRole?)
+/** Night 1 only; [target] is the mentor with its true role, null = it never picked. */
+data class MixedBloodTurn(val actor: ReviewPlayer, val target: ReviewPlayer?)
 /** [target] null = no charm (night 1, a skip, or dead). */
 data class WolfBeautyTurn(val actor: ReviewPlayer, val dead: Boolean, val target: ReviewPlayer?)
 data class MechWolfTurn(
