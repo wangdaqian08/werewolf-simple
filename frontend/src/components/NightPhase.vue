@@ -593,6 +593,7 @@ const props = withDefaults(
     // the prop (older mocks, tests, demo data) don't accidentally block
     // self-save for every witch.
     witchSelfSaveAllowed: true,
+    mentor: null,
   },
 )
 

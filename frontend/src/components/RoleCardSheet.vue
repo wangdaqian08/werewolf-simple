@@ -30,7 +30,7 @@
           </div>
           <div v-if="mentor" class="rc-section" data-testid="rc-mentor">
             <div class="rc-section-title">{{ $t('roleCard.mentor') }}</div>
-            <div class="rc-mate">
+            <div class="rc-mentor">
               {{ $t('common.seatDot', { n: mentor.seatIndex, name: mentor.nickname }) }}
             </div>
           </div>
@@ -211,6 +211,12 @@ const rules = computed(() => t(`role.rules.${props.role}`).split('\n'))
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--red);
+}
+/* Not the red 狼隊友 colour: red would read as "wolf". */
+.rc-mentor {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
 }
 .rc-mate-dead {
   color: var(--muted);

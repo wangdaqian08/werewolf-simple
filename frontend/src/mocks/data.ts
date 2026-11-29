@@ -1709,6 +1709,10 @@ const MB = RP(3, 'Cat', 'MIXED_BLOOD')
 export const MOCK_GAME_REVIEW_MIXED_BLOOD: GameReview = {
   ...MOCK_GAME_REVIEW,
   players: MOCK_GAME_REVIEW.players.map((p) => (p.seatIndex === 3 ? MB : p)),
+  // Cat lost with the wolves: 4 per day lasted (to day 3), like Alice, not the win bonus.
+  rewards: MOCK_GAME_REVIEW.rewards.map((r) =>
+    r.player.seatIndex === 3 ? { player: MB, amount: 12 } : r,
+  ),
   rounds: MOCK_GAME_REVIEW.rounds.map((r, i) =>
     i === 0 && r.night ? { ...r, night: { ...r.night, mixedBlood: { actor: MB, target: R1 } } } : r,
   ),
@@ -1725,8 +1729,15 @@ export const MOCK_PLAYER_REVIEW_MIXED_BLOOD: PlayerReview = {
             ...r.night,
             action: { type: 'MIXED_BLOOD', target: PS(1, 'Alice', 'WEREWOLF') },
           },
+          // Bob's badge and wolf-vote points are not Cat's.
+          events: r.events.map((e) => (e.type === 'VOTE' ? { ...e, points: null } : e)),
         }
       : r,
   ),
   mixedBlood: { wolfSide: true, won: false },
+  // Lost with the wolves and died on day 2: survival pay only, no win bonus.
+  reward: {
+    total: 8,
+    items: [{ reason: 'WOLF_SURVIVAL', amount: 8, count: null, each: null, days: 2, perDay: 4 }],
+  },
 }

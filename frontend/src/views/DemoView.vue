@@ -396,10 +396,27 @@
       </button>
     </DemoSection>
 
-    <!-- ── 6e. Night — 混血兒 (interactive) ──────────────────────────── -->
+    <!-- ── 6e. Night — Villager waiting ──────────────────────────────── -->
+    <DemoSection
+      id="night-waiting"
+      num="6e"
+      title="Night — Villager (waiting)"
+      subtitle="Players without a night skill see the sleep screen."
+    >
+      <div class="demo-phone night">
+        <NightPhase
+          :night-phase="waitingState"
+          :players="players"
+          :my-user-id="DEMO_ME_ID"
+          my-role="VILLAGER"
+        />
+      </div>
+    </DemoSection>
+
+    <!-- ── 6f. Night — 混血兒 (interactive) ──────────────────────────── -->
     <DemoSection
       id="night-mixed-blood"
-      num="6e"
+      num="6f"
       title="Night 1 — 混血兒 chooses a role model"
       subtitle="No skip. After confirming, the card stays until night 1 ends."
     >
@@ -422,23 +439,6 @@
       >
         ↺ 再试一次 / Try again
       </button>
-    </DemoSection>
-
-    <!-- ── 6e. Night — Villager waiting ──────────────────────────────── -->
-    <DemoSection
-      id="night-waiting"
-      num="6e"
-      title="Night — Villager (waiting)"
-      subtitle="Players without a night skill see the sleep screen."
-    >
-      <div class="demo-phone night">
-        <NightPhase
-          :night-phase="waitingState"
-          :players="players"
-          :my-user-id="DEMO_ME_ID"
-          my-role="VILLAGER"
-        />
-      </div>
     </DemoSection>
 
     <!-- ── 7. Day phase (cycle through 2 sub-phases) ─────────────────── -->
