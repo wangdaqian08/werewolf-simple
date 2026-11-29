@@ -73,6 +73,9 @@ app:
     # ...and at most self-refund-max-per-window self refunds per account in this many days
     self-refund-window-days: 30
     self-refund-max-per-window: 1
+    # The reconcile job drops a self-refund mark with no refund id after this many minutes
+    # (a crash during the Stripe call left it; it would block the player's other refunds)
+    self-refund-stale-mark-minutes: 60
 
 server:
   port: 8080

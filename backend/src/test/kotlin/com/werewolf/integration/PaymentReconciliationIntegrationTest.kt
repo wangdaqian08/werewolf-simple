@@ -16,6 +16,7 @@ import com.werewolf.service.ReconcileReport
 import com.werewolf.service.WalletService
 import com.werewolf.support.FakeStripeGateway
 import com.werewolf.support.PaymentIntegrationTest
+import com.werewolf.support.setSelfRefund
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -101,6 +102,26 @@ class PaymentReconciliationIntegrationTest {
 
     private fun purchaseRows(userId: String) =
         creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(userId).filter { it.type == CreditTxType.PURCHASE }
+
+    @Test
+    fun `a self-refund mark left without a refund id is cleared after the stale time, others stay`(output: CapturedOutput) {
+        fun marked(requestedMinutesAgo: Long, refundId: String? = null) =
+            seedOrder(ageMinutes = 0, withSession = false, status = PaymentOrderStatus.COMPLETED).also {
+                jdbc.setSelfRefund(it.id, LocalDateTime.now().minusMinutes(requestedMinutesAgo), refundId)
+            }
+        fun requestedAt(o: PaymentOrder) =
+            jdbc.queryForObject("SELECT self_refund_requested_at FROM payment_orders WHERE id = ?", LocalDateTime::class.java, o.id)
+        val stale = marked(61) // a crash during the Stripe call left it
+        val inFlight = marked(1)
+        val withRefund = marked(61, "re_open")
+
+        job.reconcile()
+
+        assertThat(requestedAt(stale)).isNull()
+        assertThat(requestedAt(inFlight)).isNotNull()
+        assertThat(requestedAt(withRefund)).isNotNull()
+        assertThat(output.all).contains("[payment-alert] reconcile cleared 1 stale self-refund mark(s)")
+    }
 
     @Test
     fun `a CREATED order 11 min old whose session is paid is credited, with one alert`(output: CapturedOutput) {

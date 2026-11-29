@@ -38,4 +38,5 @@ data class PaymentProperties(
     val selfRefundDays: Long,
     val selfRefundWindowDays: Long,
     val selfRefundMaxPerWindow: Int,
+    val selfRefundStaleMarkMinutes: Long,
 )
