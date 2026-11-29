@@ -236,6 +236,26 @@ export const MOCK_GAME_RESULT_WOLVES = {
   })),
 }
 
+// 混血兒 (u1) game over; the 榜樣 is Alice (u2, a wolf). Wolves win → won true; village wins → won false.
+function makeMixedBloodOver(winner: 'WEREWOLF' | 'VILLAGER'): GameState {
+  const base = winner === 'WEREWOLF' ? MOCK_GAME_RESULT_WOLVES : MOCK_GAME_RESULT
+  return {
+    ...base,
+    myRole: 'MIXED_BLOOD',
+    players: base.players.map((p) =>
+      p.userId === 'u1' ? { ...p, role: 'MIXED_BLOOD', mentorSeatIndex: 2 } : p,
+    ),
+    mixedBlood: {
+      mentor: MIXED_BLOOD_MENTOR_SEAT,
+      mentorRole: 'WEREWOLF',
+      wolfSide: true,
+      won: winner === 'WEREWOLF',
+    },
+  }
+}
+export const MOCK_MIXED_BLOOD_OVER_WIN = (): GameState => makeMixedBloodOver('WEREWOLF')
+export const MOCK_MIXED_BLOOD_OVER_LOSS = (): GameState => makeMixedBloodOver('VILLAGER')
+
 export function makeRoleRevealState(totalCount: number, teammates?: string[]): RoleRevealState {
   return { confirmedCount: 0, confirmedUserIds: [], totalCount, teammates }
 }
@@ -293,9 +313,23 @@ const PLAYERS_AS_ALIVE = BASE_PLAYERS.map((p) => (p.userId === 'u1' ? { ...p, is
 const PLAYERS_AS_GUEST = BASE_PLAYERS.filter((p) => p.userId !== 'u1')
 
 export function makeDayScenario(
-  variant: 'HOST_HIDDEN' | 'HOST_REVEALED' | 'DEAD' | 'ALIVE_HIDDEN' | 'ALIVE_REVEALED' | 'GUEST',
+  variant:
+    | 'HOST_HIDDEN'
+    | 'HOST_REVEALED'
+    | 'DEAD'
+    | 'ALIVE_HIDDEN'
+    | 'ALIVE_REVEALED'
+    | 'GUEST'
+    | 'MIXED_BLOOD',
 ): GameState {
   switch (variant) {
+    case 'MIXED_BLOOD':
+      // The 混血兒's day: my role sheet shows 「我的榜樣」.
+      return {
+        ...makeDayScenario('ALIVE_REVEALED'),
+        myRole: 'MIXED_BLOOD',
+        mixedBlood: MIXED_BLOOD_MENTOR,
+      }
     case 'HOST_HIDDEN':
       return { ...MOCK_GAME_STATE, phase: 'DAY_DISCUSSION', dayPhase: makeDayHidden() }
     case 'HOST_REVEALED':
@@ -512,6 +546,19 @@ export const MOCK_SHERIFF_TIED: SheriffElectionState = {
   },
 }
 
+// 混血兒 (u1) with Alice (u2, a wolf) as 榜樣.
+const MIXED_BLOOD_MENTOR_SEAT = { userId: 'u2', seatIndex: 2, nickname: 'Alice' }
+const MIXED_BLOOD_NO_MENTOR: NonNullable<GameState['mixedBlood']> = {
+  mentor: null,
+  mentorRole: null,
+  wolfSide: null,
+  won: null,
+}
+const MIXED_BLOOD_MENTOR: NonNullable<GameState['mixedBlood']> = {
+  ...MIXED_BLOOD_NO_MENTOR,
+  mentor: MIXED_BLOOD_MENTOR_SEAT,
+}
+
 // ── Night Phase mock states ───────────────────────────────────────────────────
 // All night scenarios use MOCK_GAME_STATE players; u4 (Carol, seat 4) is dead.
 
@@ -524,7 +571,9 @@ export function makeNightScenario(
     | 'GUARD'
     | 'WAITING'
     | 'SEER_IDLE'
-    | 'DEAD',
+    | 'DEAD'
+    | 'MIXED_BLOOD_PICK'
+    | 'MIXED_BLOOD_PICKED',
 ): GameState {
   const base: GameState = { ...MOCK_GAME_STATE, phase: 'NIGHT' }
   switch (variant) {
@@ -599,6 +648,24 @@ export function makeNightScenario(
       return {
         ...base,
         myRole: 'SEER',
+        nightPhase: { subPhase: 'WEREWOLF_PICK', dayNumber: 1 } satisfies NightPhaseState,
+      }
+    case 'MIXED_BLOOD_PICK':
+      // 混血兒 (u1) on night 1: choose a 榜樣, no skip.
+      return {
+        ...base,
+        dayNumber: 1,
+        myRole: 'MIXED_BLOOD',
+        mixedBlood: MIXED_BLOOD_NO_MENTOR,
+        nightPhase: { subPhase: 'MIXED_BLOOD_PICK', dayNumber: 1 } satisfies NightPhaseState,
+      }
+    case 'MIXED_BLOOD_PICKED':
+      // After the pick: the confirm card stays for the rest of night 1.
+      return {
+        ...base,
+        dayNumber: 1,
+        myRole: 'MIXED_BLOOD',
+        mixedBlood: MIXED_BLOOD_MENTOR,
         nightPhase: { subPhase: 'WEREWOLF_PICK', dayNumber: 1 } satisfies NightPhaseState,
       }
     case 'DEAD':
@@ -1635,4 +1702,31 @@ export const MOCK_USER_STATS: UserStats = {
   percentile: 72,
   gamesToRank: 0,
   score: 486,
+}
+
+// ── 混血兒 reviews: the same games, with seat 3 (Cat) as the 混血兒 and Alice (a wolf) as 榜樣 ──
+const MB = RP(3, 'Cat', 'MIXED_BLOOD')
+export const MOCK_GAME_REVIEW_MIXED_BLOOD: GameReview = {
+  ...MOCK_GAME_REVIEW,
+  players: MOCK_GAME_REVIEW.players.map((p) => (p.seatIndex === 3 ? MB : p)),
+  rounds: MOCK_GAME_REVIEW.rounds.map((r, i) =>
+    i === 0 && r.night ? { ...r, night: { ...r.night, mixedBlood: { actor: MB, target: R1 } } } : r,
+  ),
+  mixedBloodResult: { player: MB, wolfSide: true, won: false },
+}
+export const MOCK_PLAYER_REVIEW_MIXED_BLOOD: PlayerReview = {
+  ...MOCK_PLAYER_REVIEW,
+  me: PS(3, 'Cat', 'MIXED_BLOOD'),
+  rounds: MOCK_PLAYER_REVIEW.rounds.map((r, i) =>
+    i === 0 && r.night
+      ? {
+          ...r,
+          night: {
+            ...r.night,
+            action: { type: 'MIXED_BLOOD', target: PS(1, 'Alice', 'WEREWOLF') },
+          },
+        }
+      : r,
+  ),
+  mixedBlood: { wolfSide: true, won: false },
 }

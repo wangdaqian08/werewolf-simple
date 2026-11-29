@@ -18,6 +18,10 @@ import {
   MOCK_GAME_RESULT,
   MOCK_GAME_RESULT_WOLVES,
   MOCK_GAME_REVIEW,
+  MOCK_GAME_REVIEW_MIXED_BLOOD,
+  MOCK_PLAYER_REVIEW_MIXED_BLOOD,
+  MOCK_MIXED_BLOOD_OVER_WIN,
+  MOCK_MIXED_BLOOD_OVER_LOSS,
   MOCK_GAME_STATE,
   MOCK_LOGIN,
   MOCK_MY_PERKS,
@@ -424,6 +428,7 @@ export function setupMocks() {
     ALIVE_HIDDEN: MOCK_DAY_SCENARIO_ALIVE_HIDDEN,
     ALIVE_REVEALED: MOCK_DAY_SCENARIO_ALIVE_REVEALED,
     GUEST: MOCK_DAY_SCENARIO_GUEST,
+    MIXED_BLOOD: makeDayScenario('MIXED_BLOOD'),
   }
   mock.onPost('/debug/day/scenario').reply((config) => {
     const { scenario } = JSON.parse(config.data ?? '{}')
@@ -516,7 +521,15 @@ export function setupMocks() {
   // ── Debug: Game Over ─────────────────────────────────────────────────────────
   mock.onPost('/debug/game/over').reply((config) => {
     const { winner } = JSON.parse(config.data ?? '{}')
-    mockGameState = winner === 'WEREWOLF' ? { ...MOCK_GAME_RESULT_WOLVES } : { ...MOCK_GAME_RESULT }
+    // MIXED_BLOOD_WIN / MIXED_BLOOD_LOSS: the 混血兒's own game over (榜樣 = a wolf)
+    mockGameState =
+      winner === 'MIXED_BLOOD_WIN'
+        ? MOCK_MIXED_BLOOD_OVER_WIN()
+        : winner === 'MIXED_BLOOD_LOSS'
+          ? MOCK_MIXED_BLOOD_OVER_LOSS()
+          : winner === 'WEREWOLF'
+            ? { ...MOCK_GAME_RESULT_WOLVES }
+            : { ...MOCK_GAME_RESULT }
     pushGameStateUpdate()
     mockStompClient.fireNow(`/topic/game/${mockGameState.gameId}`, { type: 'GAME_OVER' })
     return [200]
@@ -578,10 +591,30 @@ export function setupMocks() {
   mock.onGet(/\/game\/result/).reply((_config) => [200, MOCK_GAME_RESULT])
   mock.onGet(/\/game\/[^/]+\/events/).reply(() => [200, MOCK_ACTION_LOG])
   mock.onGet('/rewards/rules').reply(() => [200, MOCK_REWARD_RULES])
-  mock.onGet(/\/game\/[^/]+\/review\/me$/).reply(() => [200, MOCK_PLAYER_REVIEW])
-  mock.onGet(/\/game\/[^/]+\/review$/).reply(() => [200, MOCK_GAME_REVIEW])
+  const asMixedBlood = () => mockGameState.myRole === 'MIXED_BLOOD'
+  mock
+    .onGet(/\/game\/[^/]+\/review\/me$/)
+    .reply(() => [200, asMixedBlood() ? MOCK_PLAYER_REVIEW_MIXED_BLOOD : MOCK_PLAYER_REVIEW])
+  mock
+    .onGet(/\/game\/[^/]+\/review$/)
+    .reply(() => [200, asMixedBlood() ? MOCK_GAME_REVIEW_MIXED_BLOOD : MOCK_GAME_REVIEW])
   mock.onPost('/game/action').reply((config) => {
     const { actionType, targetId, payload } = JSON.parse(config.data ?? '{}')
+    if (actionType === 'MIXED_BLOOD_PICK') {
+      // The real server keeps the pick private and shows it on the next state fetch.
+      const t = mockGameState.players.find((p) => p.userId === targetId)
+      if (t && mockGameState.mixedBlood) {
+        mockGameState = {
+          ...mockGameState,
+          mixedBlood: {
+            ...mockGameState.mixedBlood,
+            mentor: { userId: t.userId, seatIndex: t.seatIndex, nickname: t.nickname },
+          },
+        }
+        pushGameStateUpdate()
+      }
+      return [200]
+    }
     if (mockGameState.phase === 'ROLE_REVEAL') {
       if (actionType === 'START_NIGHT') {
         mockGameState = {
