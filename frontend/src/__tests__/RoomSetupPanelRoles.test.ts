@@ -549,4 +549,16 @@ describe('RoomSetupPanel — 混血兒 takes one villager seat', () => {
     await click(w, 'player-count-decrement')
     expect(chipCount(w, 'MIXED_BLOOD')).toBe(1)
   })
+
+  it('add-wolf is disabled when the extra wolf would leave no plain villager', async () => {
+    const gods = ['SEER', 'WITCH', 'HUNTER', 'GUARD']
+    const board = { totalPlayers: 9, wolfCount: 3 }
+    const base = ['WEREWOLF', 'VILLAGER', ...gods]
+    const without = await mountSetup(1, base, board)
+    expect(
+      without.find('[data-testid="wolf-count-increment"]').attributes('disabled'),
+    ).toBeUndefined()
+    const withMb = await mountSetup(1, [...base, 'MIXED_BLOOD'], board)
+    expect(withMb.find('[data-testid="wolf-count-increment"]').attributes('disabled')).toBeDefined()
+  })
 })

@@ -297,7 +297,8 @@ const canAddWolf = computed(
   () =>
     wolfCount.value < currentBounds.value.max &&
     enabledGodCount.value >= wolfCount.value &&
-    wolfCount.value + 1 + enabledGodCount.value < totalPlayers.value,
+    wolfCount.value + 1 + enabledGodCount.value + enabledVillagerSideCount.value <
+      totalPlayers.value,
 )
 const canRemoveWolf = computed(
   () =>
