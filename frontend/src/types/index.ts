@@ -159,7 +159,7 @@ export interface Perk {
 }
 
 /** 点将卡 — pre-ready camp pick (private to the caller). */
-export type RolePickChoice = 'NONE' | 'WOLF' | 'GOD' | 'VILLAGER'
+export type RolePickChoice = 'NONE' | 'WOLF' | 'GOD' | 'VILLAGER' | 'MIXED_BLOOD'
 export type PaidRolePick = Exclude<RolePickChoice, 'NONE'>
 export interface RolePickView {
   choice: RolePickChoice | null
@@ -456,7 +456,7 @@ export interface ReviewReward {
 /** A 点将卡 bought for this game; [tookEffect] false = the deal did not give the player the camp. */
 export interface ReviewRolePick {
   player: ReviewPlayer
-  choice: 'WOLF' | 'GOD' | 'VILLAGER'
+  choice: 'WOLF' | 'GOD' | 'VILLAGER' | 'MIXED_BLOOD'
   tookEffect: boolean
 }
 
@@ -667,6 +667,7 @@ export type PlayerRole =
   | 'GRAVEKEEPER'
   | 'GARGOYLE'
   | 'WOLF_BEAUTY'
+  | 'MIXED_BLOOD'
 
 export interface GamePlayer {
   userId: string
@@ -679,6 +680,7 @@ export interface GamePlayer {
   canVote?: boolean // false if idiot was revealed; undefined/true = can vote
   idiotRevealed?: boolean // true after idiot self-reveals on first elimination
   removedByHost?: boolean // the host declared this player out (they left the game)
+  mentorSeatIndex?: number | null // only on the 混血兒's entry at GAME_OVER: the 榜樣's seat
 }
 
 export interface RoleRevealState {
@@ -712,6 +714,13 @@ export interface GameState {
   myRole?: PlayerRole
   /** Requesting user's own role-pick card outcome; null/absent when none held. */
   myRolePick?: { choice: PaidRolePick; tookEffect: boolean; price: number } | null
+  /** Private, 混血兒 only: my 榜樣; the rest is set once the game is over. */
+  mixedBlood?: {
+    mentor: { userId: string; seatIndex: number; nickname: string } | null
+    mentorRole: string | null
+    wolfSide: boolean | null
+    won: boolean | null
+  } | null
   /** Private: my own 单局任务, null when I was dealt none. */
   myTask?: MyTask | null
   /** Other wolves' userIds — sent only to wolves (empty for everyone else). */
@@ -996,6 +1005,7 @@ export type NightSubPhase =
   | 'GRAVEKEEPER_RESULT' // gravekeeper sees the camp of yesterday's exiled player
   | 'GARGOYLE_PICK' // gargoyle chooses a player to check, or skips
   | 'GARGOYLE_RESULT' // gargoyle sees the exact role
+  | 'MIXED_BLOOD_PICK' // 混血兒 picks a 榜樣 (night 1 only, first in the night)
   | 'WOLF_BEAUTY_PICK' // 狼美人 charms a player, or skips (night 1: skip only)
   | 'WAITING' // villagers / hunters / dead — eyes closed
 

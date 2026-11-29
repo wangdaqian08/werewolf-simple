@@ -5,6 +5,7 @@ import {
   ROLE_DEFINITIONS,
   excludedRoles,
   isPackWolfRole,
+  isVillagerSideRole,
   isWolfRole,
   roleDefinition,
   roleName,
@@ -105,5 +106,16 @@ describe('roleDefinitions', () => {
     expect(i18n.global.t('role.desc.WOLF_BEAUTY', {}, { locale: 'en' })).toBe(
       'Kills with the pack at night, and from night 2 may charm one player each night. When you go out, the player charmed on the latest night goes out with you.',
     )
+  })
+
+  it('MIXED_BLOOD is an optional villager-side role, mutually exclusive with MECHANICAL_WOLF', () => {
+    expect(roleDefinition('MIXED_BLOOD')).toMatchObject({ required: false, villager: true })
+    expect(isWolfRole('MIXED_BLOOD')).toBe(false)
+    expect(isVillagerSideRole('MIXED_BLOOD')).toBe(true)
+    expect(isVillagerSideRole('VILLAGER')).toBe(true)
+    expect(isVillagerSideRole('SEER')).toBe(false)
+    expect(BLOCKED_WITH.MIXED_BLOOD).toEqual(['MECHANICAL_WOLF'])
+    expect(excludedRoles('MECHANICAL_WOLF')).toContain('MIXED_BLOOD')
+    expect(roleName('MIXED_BLOOD')).toBe('混血兒')
   })
 })

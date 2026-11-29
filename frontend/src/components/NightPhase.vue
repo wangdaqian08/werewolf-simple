@@ -744,6 +744,7 @@ interface RoleMeta {
 const ROLE_META: Record<PlayerRole, RoleMeta> = {
   WEREWOLF: { emoji: '🐺', team: 'wolf' },
   VILLAGER: { emoji: '🌾', team: 'village' },
+  MIXED_BLOOD: { emoji: '🧬', team: 'village' },
   SEER: { emoji: '🔭', team: 'special' },
   WITCH: { emoji: '🔮', team: 'special' },
   HUNTER: { emoji: '🏹', team: 'special' },

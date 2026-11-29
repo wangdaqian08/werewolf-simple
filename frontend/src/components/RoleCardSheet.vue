@@ -56,6 +56,7 @@ import { useScrollLock } from '@/composables/useScrollLock'
 import { t } from '@/i18n'
 import type { GamePlayer, RoleHistory as RoleHistoryData, MyTask } from '@/types'
 import {
+  isVillagerSideRole,
   excludedRoles,
   isWolfRole,
   roleDefinition,
@@ -83,7 +84,7 @@ const emit = defineEmits<{ close: [] }>()
 useScrollLock(() => true)
 
 const team = computed(() =>
-  isWolfRole(props.role) ? 'wolf' : props.role === 'VILLAGER' ? 'village' : 'special',
+  isWolfRole(props.role) ? 'wolf' : isVillagerSideRole(props.role) ? 'village' : 'special',
 )
 const excludes = computed(() => excludedRoles(props.role))
 const rules = computed(() => t(`role.rules.${props.role}`).split('\n'))

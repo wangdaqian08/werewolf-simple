@@ -536,6 +536,7 @@ export default {
     KNIGHT: 'Knight',
     MECHANICAL_WOLF: 'Mechanical Wolf',
     MEDIUM: 'Medium',
+    MIXED_BLOOD: 'Mixed Blood',
     SEER: 'Seer',
     VILLAGER: 'Villager',
     WEREWOLF: 'Werewolf',
@@ -559,6 +560,8 @@ export default {
         'After the night result is shown and before voting, you may reveal yourself and duel one living player (once per game): a wolf is out and the game goes straight to night; a good player means you are out.',
       MECHANICAL_WOLF:
         "You do not know the other wolves and they do not know you. On any night you may learn one player's role (once per game) and gain that role's skill; you kill alone only once every other wolf is dead; you cannot self-destruct; you count as a wolf, so the villagers win only once you are dead too.",
+      MIXED_BLOOD:
+        "On night 1 pick one other player as your role model; you win or lose with the model's camp. You do not know whether the model is good or a wolf; the seer sees you as good.",
       MEDIUM:
         'Each night, check one living player to learn their exact role. An unlearned Mechanical Wolf shows as Mechanical Wolf; a learned one shows as the role it learned.',
       SEER: 'Each night, check one player to learn whether they are a werewolf.',
@@ -580,6 +583,8 @@ export default {
         'Duel one player: a wolf is out and night falls at once; a good player means you are out.',
       MECHANICAL_WOLF: "Apart from the pack; learn one player's role and gain its skill.",
       MEDIUM: "Each night, check one player's exact role.",
+      MIXED_BLOOD:
+        "On night 1 pick one player as your role model; you win or lose with the model's camp.",
       VILLAGER: 'Find the wolves through discussion and voting, and protect the village.',
       WOLF_BEAUTY:
         'Charms one player each night; when you go out, the charmed player goes with you.',
@@ -601,6 +606,8 @@ export default {
         'Camp: good (a god role).\nAfter the night result is shown and before voting starts, you may reveal your card and duel one living player (not yourself), once per game; no duel during the sheriff election.\nIf the target is a wolf (White Wolf King and Black Wolf King included): they are out, there is no vote today and the game goes straight to night; a duelled wolf cannot shoot or take anyone.\nIf the target is good: you are out, and the day carries on as normal.\nNo duel once a wolf has self-destructed that day. A successful duel ends the day at once, so it is best to duel after any shots are done.\nIf the dead player is the sheriff, the badge is handed over as usual.',
       MECHANICAL_WOLF:
         "Camp: wolves (not part of the pack).\nYou do not know the other wolves and they do not know you; you never see the pack's picks and are never shown as their teammate, and the wolves may attack you.\nOn any night you may learn one living player (not yourself) to see their role and gain that role's skill, or skip. You learn once per game and the learned role never changes.\nChecks, poison and protection work from the next night: medium or seer checks one player each night; witch has one poison and no antidote; guard protects once per game (yourself included); hunter or Black Wolf King may shoot when out, from the night you learn.\nOnce every other wolf is dead you make the kill alone in the wolf turn.\nYou cannot self-destruct. You count as a wolf: the villagers win only once you are dead too. The seer sees you as a wolf; the medium sees an unlearned you as Mechanical Wolf, and a learned you as the role you learned.",
+      MIXED_BLOOD:
+        "Camp: follows the role model's camp (good or wolf); you do not know which. Counts as a villager when the wolves clear a side.\nThe seer and the gravekeeper see you as good; the medium and the gargoyle see you as Mixed Blood.\nFirst to open your eyes on night 1; you must pick one other player as your role model and cannot skip; you pick once per game.\nThe model does not know it was picked; your camp does not change when the model goes out.\nWhen the model is a wolf you do not know the pack, take no part in the attack and cannot self-destruct.\nYou win when the model's camp wins, whether you and the model are alive or not.\nThe good camp wins when every wolf is out, even if you follow the wolves and are alive; when the wolves clear a side, you must be out too.\nWhen the knight duels you, the knight is out.",
       MEDIUM:
         'Camp: good (a god role).\nEach night check one living player (not yourself) to learn their exact role.\nAn unlearned Mechanical Wolf shows as Mechanical Wolf; a learned one shows as the role it learned.',
       SEER: 'Camp: good (a god role).\nEach night check one living player: good or wolf (wolf kings count as wolves).\nYou cannot check yourself.',
@@ -678,6 +685,8 @@ export default {
     insufficient: 'Not enough coins',
     topUp: 'Top up',
     unavailable: 'Unavailable',
+    mixedBlood: 'Mixed Blood',
+    mixedBloodDesc: 'Pick a role model on night 1; you follow its camp',
     drawNote:
       'If more than {n} players want {camp}, seats are drawn at random; if you miss out you get a random role and {price}◈ back.',
     campWolf: 'wolf',
@@ -850,6 +859,7 @@ export default {
     groupVillagers: 'Villagers',
     groupWolves: 'Wolves',
     joined: '{n} joined',
+    needVillagerSeat: 'At least 1 plain villager seat must stay',
     needPlayers: 'Needs {n}+ players',
     players: 'Players (incl. host)',
     required: 'REQUIRED',

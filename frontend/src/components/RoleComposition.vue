@@ -54,7 +54,10 @@ const GOD_IDS = new Set([
 
 const chips = computed(() => {
   const enabledGods = props.roles.filter((r) => GOD_IDS.has(r))
-  const villagerCount = props.totalPlayers - props.wolfCount - enabledGods.length
+  // 混血兒 takes a villager seat, not a god seat.
+  const mixedBlood = props.roles.includes('MIXED_BLOOD')
+  const villagerCount =
+    props.totalPlayers - props.wolfCount - enabledGods.length - (mixedBlood ? 1 : 0)
 
   const out: Array<{ id: string; name: string; emoji: string; count: number }> = []
 
@@ -72,6 +75,9 @@ const chips = computed(() => {
       out.push({ id: def.id, name: roleName(def.id), emoji: def.emoji, count: 1 })
     }
   }
+
+  const mb = roleDefinition('MIXED_BLOOD')
+  if (mb && mixedBlood) out.push({ id: mb.id, name: roleName(mb.id), emoji: mb.emoji, count: 1 })
 
   const villager = roleDefinition('VILLAGER')
   if (villager && villagerCount > 0) {

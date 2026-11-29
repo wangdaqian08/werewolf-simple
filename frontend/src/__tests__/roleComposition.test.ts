@@ -173,4 +173,23 @@ describe('RoleComposition', () => {
     expect(total).toContain('8')
     expect(total).toMatch(/含房主|incl\.?\s*host/i)
   })
+
+  it('shows 混血兒 as its own chip and one villager fewer', () => {
+    const wrapper = mount(RoleComposition, {
+      props: {
+        totalPlayers: 9,
+        wolfCount: 3,
+        roles: ['WEREWOLF', 'VILLAGER', 'SEER', 'WITCH', 'HUNTER', 'MIXED_BLOOD'],
+      },
+    })
+    expect(chipMap(wrapper)).toEqual({
+      WEREWOLF: 3,
+      SEER: 1,
+      WITCH: 1,
+      HUNTER: 1,
+      MIXED_BLOOD: 1,
+      VILLAGER: 2,
+    })
+    expect(wrapper.find('[data-role="MIXED_BLOOD"]').text()).toContain('🧬')
+  })
 })

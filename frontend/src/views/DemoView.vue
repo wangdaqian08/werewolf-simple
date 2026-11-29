@@ -567,6 +567,7 @@ const ROLE_LABELS: Record<PlayerRole, string> = {
   GRAVEKEEPER: '守墓人',
   GARGOYLE: '石像鬼',
   WOLF_BEAUTY: '狼美人',
+  MIXED_BLOOD: '混血兒',
 }
 const SHERIFF_SUBPHASES: SheriffSubPhase[] = ['SIGNUP', 'SPEECH', 'VOTING', 'RESULT']
 const DAY_SUBPHASES: DaySubPhase[] = ['RESULT_HIDDEN', 'RESULT_REVEALED']

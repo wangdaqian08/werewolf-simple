@@ -8,8 +8,8 @@ function view(opts: Partial<RolePickView> = {}): RolePickView {
   return {
     choice: null,
     frozenCredits: 0,
-    prices: { WOLF: 20, GOD: 20, VILLAGER: 20 },
-    seats: { WOLF: 3, GOD: 3, VILLAGER: 3 },
+    prices: { WOLF: 20, GOD: 20, VILLAGER: 20, MIXED_BLOOD: 30 },
+    seats: { WOLF: 3, GOD: 3, VILLAGER: 3, MIXED_BLOOD: 0 },
     ...opts,
   }
 }
@@ -57,7 +57,9 @@ describe('RolePickPanel', () => {
   })
 
   it('disables a card whose camp has 0 seats', async () => {
-    const w = await mountPanel({ view: view({ seats: { WOLF: 0, GOD: 3, VILLAGER: 3 } }) })
+    const w = await mountPanel({
+      view: view({ seats: { WOLF: 0, GOD: 3, VILLAGER: 3, MIXED_BLOOD: 0 } }),
+    })
     expect(disabled(w, 'WOLF')).toBe(true)
     expect(card(w, 'WOLF').text()).toContain('本局無此陣營')
     expect(disabled(w, 'GOD')).toBe(false)
@@ -145,5 +147,29 @@ describe('RolePickPanel', () => {
     await link.trigger('click')
     await flushPromises()
     expect(w.vm.$router.currentRoute.value.name).toBe('account')
+  })
+})
+
+describe('RolePickPanel — 混血兒 card', () => {
+  it('shows only when the room has a 混血兒 seat, with its price', async () => {
+    const none = await mountPanel()
+    expect(card(none, 'MIXED_BLOOD').exists()).toBe(false)
+    const w = await mountPanel({
+      view: view({ seats: { WOLF: 3, GOD: 3, VILLAGER: 3, MIXED_BLOOD: 1 } }),
+    })
+    expect(card(w, 'MIXED_BLOOD').text()).toContain('混血兒')
+    expect(card(w, 'MIXED_BLOOD').text()).toContain('◈30')
+    expect(disabled(w, 'MIXED_BLOOD')).toBe(false)
+  })
+
+  it('names the card in the draw note', async () => {
+    const w = await mountPanel({
+      view: view({
+        choice: 'MIXED_BLOOD',
+        seats: { WOLF: 3, GOD: 3, VILLAGER: 3, MIXED_BLOOD: 1 },
+      }),
+    })
+    expect(w.find('[data-testid="role-pick-draw-note"]').text()).toContain('混血兒')
+    expect(w.find('[data-testid="role-pick-draw-note"]').text()).toContain('30◈')
   })
 })
