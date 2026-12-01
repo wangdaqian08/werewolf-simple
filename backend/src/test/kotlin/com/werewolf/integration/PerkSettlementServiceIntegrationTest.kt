@@ -412,22 +412,24 @@ class PerkSettlementServiceIntegrationTest {
     }
 
     private fun ensureRolePickPerk() {
-        if (perkRepository.findById("ROLE_PICK_WOLF").isEmpty)
-            perkRepository.save(Perk(perkCode = "ROLE_PICK_WOLF", name = "pick", description = "test", priceCredits = 20))
+        listOf("ROLE_PICK_WOLF", "ROLE_PICK_MIXED_BLOOD").forEach { code ->
+            if (perkRepository.findById(code).isEmpty)
+                perkRepository.save(Perk(perkCode = code, name = "pick", description = "test", priceCredits = 20))
+        }
     }
 
     /** Fund 100, pay 20 for a WOLF pick, then bind + deal [role]. */
-    private fun pickAndBind(userId: String, roomId: Int, gameId: Int, role: PlayerRole): PerkActivation {
+    private fun pickAndBind(userId: String, roomId: Int, gameId: Int, role: PlayerRole, code: String = "ROLE_PICK_WOLF"): PerkActivation {
         fund(userId, 100)
         val a = perkActivationRepository.save(
-            PerkActivation(roomId = roomId, userId = userId, perkCode = "ROLE_PICK_WOLF", pricePaid = 20),
+            PerkActivation(roomId = roomId, userId = userId, perkCode = code, pricePaid = 20),
         )
-        walletService.debit(userId, 20, CreditTxType.PERK_SPEND, perkActivationId = a.id, note = "ROLE_PICK_WOLF")
+        walletService.debit(userId, 20, CreditTxType.PERK_SPEND, perkActivationId = a.id, note = code)
         perkService.onGameStart(
             roomId, gameId,
             listOf(GamePlayer(gameId = gameId, userId = userId, seatIndex = 0, role = role)),
         )
-        return perkActivationRepository.findByGameId(gameId).single { it.perkCode == "ROLE_PICK_WOLF" }
+        return perkActivationRepository.findByGameId(gameId).single { it.perkCode == code }
     }
 
     @Test
@@ -443,6 +445,23 @@ class PerkSettlementServiceIntegrationTest {
         assertThat(perkActivationRepository.findByGameId(gameId).single().status).isEqualTo(PerkActivationStatus.CONSUMED)
         assertThat(walletService.balance(user)).isEqualTo(80)
         assertThat(refundRows(user)).isEmpty()
+    }
+
+    @Test
+    fun `mixed blood role-pick is CONSUMED when dealt, REFUNDED when missed`() {
+        ensureRolePickPerk()
+        val hit = newUser("rp")
+        val hitGame = nextGameId()
+        pickAndBind(hit, newRoom(hit), hitGame, PlayerRole.MIXED_BLOOD, "ROLE_PICK_MIXED_BLOOD")
+        val miss = newUser("rp")
+        val missGame = nextGameId()
+        pickAndBind(miss, newRoom(miss), missGame, PlayerRole.VILLAGER, "ROLE_PICK_MIXED_BLOOD")
+
+        perkSettlementService.settleForGame(hitGame, cancelled = false)
+        perkSettlementService.settleForGame(missGame, cancelled = false)
+
+        assertThat(walletService.balance(hit)).isEqualTo(80)
+        assertThat(walletService.balance(miss)).isEqualTo(100)
     }
 
     @Test

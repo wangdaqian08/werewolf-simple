@@ -133,6 +133,9 @@ class GameActionDispatcher(
 
             ActionType.MECH_CONFIRM -> nightTurn(request, context, PlayerRole.MECHANICAL_WOLF)
 
+            // ── Night: 混血兒 (no push, no broadcast: nobody learns the pick) ─────
+            ActionType.MIXED_BLOOD_PICK -> nightTurn(request, context, PlayerRole.MIXED_BLOOD)
+
             // ── Idiot reveal (day) ────────────────────────────────────────────
             // The idiot reveals only by being voted out (VotingPipeline does it); no client sends this.
             ActionType.IDIOT_REVEAL -> GameActionResult.Rejected("The idiot is revealed only when voted out")
@@ -168,6 +171,7 @@ class GameActionDispatcher(
             ActionType.MEDIUM_CHECK to NightSubPhase.MEDIUM_PICK,
             ActionType.MEDIUM_CONFIRM to NightSubPhase.MEDIUM_RESULT,
             ActionType.GRAVEKEEPER_CONFIRM to NightSubPhase.GRAVEKEEPER_RESULT,
+            ActionType.MIXED_BLOOD_PICK to NightSubPhase.MIXED_BLOOD_PICK,
             ActionType.GARGOYLE_CHECK to NightSubPhase.GARGOYLE_PICK,
             ActionType.GARGOYLE_SKIP to NightSubPhase.GARGOYLE_PICK,
             ActionType.GARGOYLE_CONFIRM to NightSubPhase.GARGOYLE_RESULT,

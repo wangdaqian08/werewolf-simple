@@ -94,11 +94,11 @@ class GameTasksTest {
         val canDoIt: Map<GameTask, (PlayerRole) -> Boolean> = mapOf(
             GameTask.SURVIVE_TO_DAY3 to { _ -> true },
             GameTask.HOLD_BADGE to { _ -> true },
-            GameTask.VOTE_WOLF_TWICE to { r -> !r.isWolf }, // a wolf voting a wolf is never counted
+            GameTask.VOTE_WOLF_TWICE to { r -> !r.isWolf && r != MIXED_BLOOD }, // a wolf voting a wolf is never counted
             GameTask.VILLAGER_SURVIVE_WIN to { r -> r == VILLAGER },
             GameTask.SEER_FIND_TWO_WOLVES to { r -> r == SEER },
             GameTask.SEER_WOLF_EVERY_NIGHT to { r -> r == SEER },
-            GameTask.NEVER_VOTE_GOOD to { r -> !r.isWolf }, // only the good side votes for "the wolves"
+            GameTask.NEVER_VOTE_GOOD to { r -> !r.isWolf && r != MIXED_BLOOD }, // only the good side votes for "the wolves"
             GameTask.WITCH_POISON_WOLF to { r -> r == WITCH },
             GameTask.WITCH_SAVE_GOOD to { r -> r == WITCH },
             GameTask.GUARD_BLOCK_KILL to { r -> r == GUARD },
@@ -163,7 +163,7 @@ class GameTasksTest {
     @Test
     fun `the seer can draw the every-night task, every good seat the never-vote-good task`() {
         assertThat(GameTasks.eligible(SEER, hasSheriff = false)).contains(GameTask.SEER_WOLF_EVERY_NIGHT)
-        for (role in PlayerRole.entries.filter { !it.isWolf }) {
+        for (role in PlayerRole.entries.filter { !it.isWolf && it != MIXED_BLOOD }) {
             assertThat(GameTasks.eligible(role, hasSheriff = false)).`as`(role.name).contains(GameTask.NEVER_VOTE_GOOD)
         }
     }
@@ -469,5 +469,12 @@ class GameTasksTest {
         assertThat(done(GameTask.WOLF_BEAUTY_LINK_GOD, wb, facts(charmDeaths = mapOf("wb" to "v1")))).isFalse()
         assertThat(done(GameTask.WOLF_BEAUTY_LINK_GOD, wb, facts())).isFalse()
         assertThat(GameTasks.scoreFor(GameTask.WOLF_BEAUTY_LINK_GOD, wb, facts(charmDeaths = mapOf("wb" to "guard")))).isEqualTo(20)
+    }
+
+    @Test
+    fun `mixed blood draws only the shared tasks`() {
+        assertThat(GameTasks.eligible(MIXED_BLOOD, hasSheriff = true))
+            .containsExactly(GameTask.SURVIVE_TO_DAY3, GameTask.HOLD_BADGE)
+        assertThat(GameTasks.eligible(MIXED_BLOOD, hasSheriff = false)).containsExactly(GameTask.SURVIVE_TO_DAY3)
     }
 }

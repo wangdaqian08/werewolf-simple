@@ -79,6 +79,7 @@ class RoomService(
                 hasGravekeeper = PlayerRole.GRAVEKEEPER in cfg.roles,
                 hasGargoyle = PlayerRole.GARGOYLE in cfg.roles,
                 hasWolfBeauty = PlayerRole.WOLF_BEAUTY in cfg.roles,
+                hasMixedBlood = PlayerRole.MIXED_BLOOD in cfg.roles,
                 hasSheriff = cfg.hasSheriff,
                 winCondition = cfg.winCondition,
                 config = buildGameConfig(cfg.bgmTrack, cfg.witchSelfSaveAllowed, cfg.perksAllowed, cfg.noKillAllowed, cfg.guardSkipAllowed, cfg.sheriffSpeechOrder),
@@ -253,6 +254,7 @@ class RoomService(
         room.hasGravekeeper = PlayerRole.GRAVEKEEPER in roles
         room.hasGargoyle = PlayerRole.GARGOYLE in roles
         room.hasWolfBeauty = PlayerRole.WOLF_BEAUTY in roles
+        room.hasMixedBlood = PlayerRole.MIXED_BLOOD in roles
         roomRepository.save(room)
         members.filter { !it.host }.forEach { it.status = ReadyStatus.NOT_READY }
         roomPlayerRepository.saveAll(members)
@@ -402,6 +404,7 @@ class RoomService(
             if (room.hasGargoyle) add(PlayerRole.GARGOYLE)
             if (room.hasWolfBeauty) add(PlayerRole.WOLF_BEAUTY)
             add(PlayerRole.VILLAGER)
+            if (room.hasMixedBlood) add(PlayerRole.MIXED_BLOOD)
             if (room.hasSeer) add(PlayerRole.SEER)
             if (room.hasWitch) add(PlayerRole.WITCH)
             if (room.hasHunter) add(PlayerRole.HUNTER)
@@ -476,6 +479,8 @@ class RoomService(
      *      and no standard board has both
      *   7. MECHANICAL_WOLF and GARGOYLE are mutually exclusive: both are lone wolves, and no rule says
      *      what a mechanical wolf learns from a gargoyle
+     *   8. MECHANICAL_WOLF and MIXED_BLOOD are mutually exclusive; MIXED_BLOOD takes a seat of its own, is not
+     *      a god, and needs at least one plain villager seat left (M9)
      *
      * The canonical ±1 bounds (`WolfCountBounds`) are a *frontend UX policy*
      * for the host-facing stepper — they intentionally do NOT gate the API,
@@ -492,13 +497,15 @@ class RoomService(
                 "wolfCount must be > 0, got $wolfCount",
             )
         }
-        val godCount = roles.count {
-            !it.isWolf && it != PlayerRole.VILLAGER
-        }
-        if (wolfCount + godCount > totalPlayers) {
+        val godCount = roles.count { it.isGod }
+        val mixedBlood = if (PlayerRole.MIXED_BLOOD in roles) 1 else 0
+        if (wolfCount + godCount + mixedBlood > totalPlayers) {
             throw InvalidRoleCompositionException(
-                "Composition overflow: $wolfCount wolves + $godCount gods > $totalPlayers seats",
+                "Composition overflow: $wolfCount wolves + $godCount gods + $mixedBlood Mixed Blood > $totalPlayers seats",
             )
+        }
+        if (mixedBlood == 1 && wolfCount + godCount + 1 >= totalPlayers) {
+            throw InvalidRoleCompositionException("Mixed Blood needs at least one Villager seat")
         }
         // The seer and the medium both open the same night slot; the board takes one.
         if (PlayerRole.SEER in roles && PlayerRole.MEDIUM in roles) {
@@ -515,6 +522,9 @@ class RoomService(
         }
         if (PlayerRole.MECHANICAL_WOLF in roles && PlayerRole.GARGOYLE in roles) {
             throw InvalidRoleCompositionException("Mechanical Wolf and Gargoyle cannot be on the same board")
+        }
+        if (PlayerRole.MECHANICAL_WOLF in roles && PlayerRole.MIXED_BLOOD in roles) {
+            throw InvalidRoleCompositionException("Mechanical Wolf and Mixed Blood cannot be on the same board")
         }
         val specials = roles.filter {
             it == PlayerRole.WHITE_WOLF_KING || it == PlayerRole.BLACK_WOLF_KING || it == PlayerRole.MECHANICAL_WOLF ||
@@ -556,6 +566,7 @@ class RoomService(
                 PlayerRole.GRAVEKEEPER to timing.applyTo(PlayerRole.GRAVEKEEPER),
                 PlayerRole.GARGOYLE to timing.applyTo(PlayerRole.GARGOYLE),
                 PlayerRole.WOLF_BEAUTY to timing.applyTo(PlayerRole.WOLF_BEAUTY),
+                PlayerRole.MIXED_BLOOD to timing.applyTo(PlayerRole.MIXED_BLOOD),
             ),
             bgmTrack = bgmTrack,
             witchSelfSaveAllowed = witchSelfSaveAllowed,

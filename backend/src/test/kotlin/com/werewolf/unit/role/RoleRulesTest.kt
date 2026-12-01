@@ -175,4 +175,37 @@ class RoleRulesTest {
         // Died before night 2 began: no 殉情.
         assertThat(RoleRules.charmVictimAtNight(charmNight(2, "u3"), listOf(beauty, victim, earlier), listOf("u1"))).isNull()
     }
+
+    private fun mixedBlood(mentor: GamePlayer?) =
+        player(PlayerRole.MIXED_BLOOD, seat = 9).also { it.mentorUserId = mentor?.userId }
+
+    @Test
+    fun `onWolfSide follows a wolf mentor`() {
+        val wolf = player(PlayerRole.WEREWOLF, seat = 1)
+        assertThat(RoleRules.onWolfSide(mixedBlood(wolf), listOf(wolf))).isTrue()
+    }
+
+    @Test
+    fun `onWolfSide follows a good mentor`() {
+        val seer = player(PlayerRole.SEER, seat = 1)
+        assertThat(RoleRules.onWolfSide(mixedBlood(seer), listOf(seer))).isFalse()
+    }
+
+    @Test
+    fun `onWolfSide is false with no mentor`() {
+        assertThat(RoleRules.onWolfSide(mixedBlood(null), emptyList())).isFalse()
+    }
+
+    @Test
+    fun `onWolfSide is role isWolf for every other role`() {
+        for (role in PlayerRole.entries.filter { it != PlayerRole.MIXED_BLOOD }) {
+            assertThat(RoleRules.onWolfSide(player(role), emptyList())).`as`(role.name).isEqualTo(role.isWolf)
+        }
+    }
+
+    @Test
+    fun `onWolfSide does not change when the mentor dies`() {
+        val wolf = player(PlayerRole.WEREWOLF, seat = 1, alive = false)
+        assertThat(RoleRules.onWolfSide(mixedBlood(wolf), listOf(wolf))).isTrue()
+    }
 }

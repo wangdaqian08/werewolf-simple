@@ -64,7 +64,9 @@ Computed by `AudioService.kt` (`calculatePhaseTransition`,
 | Event / sub-phase                                      | File(s)                                  |
 |--------------------------------------------------------|------------------------------------------|
 | Enter `NIGHT` (any night)                              | `goes_dark_close_eyes.mp3`, `wolf_howl.mp3` |
-| `GARGOYLE_PICK` opens (first turn, when on the board)  | `gargoyle_open_eyes.mp3`                 |
+| `MIXED_BLOOD_PICK` opens (night 1 only, first turn)    | `mixed_blood_open_eyes.mp3`              |
+| `MIXED_BLOOD_PICK` close                               | `mixed_blood_close_eyes.mp3`             |
+| `GARGOYLE_PICK` opens (next turn, when on the board)   | `gargoyle_open_eyes.mp3`                 |
 | `GARGOYLE_RESULT` close (after the gargoyle confirms)  | `gargoyle_close_eyes.mp3`                |
 | `WEREWOLF_PICK` opens                                  | `wolf_open_eyes.mp3`                     |
 | `WEREWOLF_PICK` → `SEER_PICK` close                    | `wolf_close_eyes.mp3`                    |

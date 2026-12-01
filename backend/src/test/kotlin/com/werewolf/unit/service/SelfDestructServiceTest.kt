@@ -219,6 +219,17 @@ class SelfDestructServiceTest {
     }
 
     @Test
+    fun `MIXED_BLOOD cannot self-destruct`() {
+        val mixed = GamePlayer(gameId = 1, userId = "mixed:001", seatIndex = 3, role = PlayerRole.MIXED_BLOOD)
+        val ctx = context(players = listOf(wolfPlayer(), villagePlayer(), mixed))
+
+        val result = selfDestructService.selfDestruct(req("mixed:001"), ctx)
+
+        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
+        verify(gameRepository, never()).save(any<Game>())
+    }
+
+    @Test
     fun `WHITE_WOLF_KING can self-destruct like any wolf`() {
         val king = GamePlayer(gameId = gameId, userId = wolfId, seatIndex = 1, role = PlayerRole.WHITE_WOLF_KING)
         val ctx = context(players = listOf(king, villagePlayer()))

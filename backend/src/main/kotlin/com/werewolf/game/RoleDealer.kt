@@ -7,6 +7,8 @@ import kotlin.random.Random
 
 object RoleDealer {
 
+    private val CAMPS = listOf(RolePickChoice.WOLF, RolePickChoice.GOD, RolePickChoice.VILLAGER, RolePickChoice.MIXED_BLOOD)
+
     fun roleList(room: Room, playerCount: Int): MutableList<PlayerRole> {
         val roles = mutableListOf<PlayerRole>()
         if (room.hasWhiteWolfKing) roles.add(PlayerRole.WHITE_WOLF_KING)
@@ -23,13 +25,14 @@ object RoleDealer {
         if (room.hasMedium) roles.add(PlayerRole.MEDIUM)
         if (room.hasKnight) roles.add(PlayerRole.KNIGHT)
         if (room.hasGravekeeper) roles.add(PlayerRole.GRAVEKEEPER)
+        if (room.hasMixedBlood) roles.add(PlayerRole.MIXED_BLOOD)
         while (roles.size < playerCount) roles.add(PlayerRole.VILLAGER)
         return roles
     }
 
     fun campSeats(roles: List<PlayerRole>): Map<RolePickChoice, Int> {
         val counts = roles.groupingBy { RolePickChoice.campOf(it) }.eachCount()
-        return listOf(RolePickChoice.WOLF, RolePickChoice.GOD, RolePickChoice.VILLAGER).associateWith { counts[it] ?: 0 }
+        return CAMPS.associateWith { counts[it] ?: 0 }
     }
 
     /** Picked-camp winners are drawn at random per camp, then get a random role of that camp; everyone else shares the leftovers. */
@@ -41,7 +44,7 @@ object RoleDealer {
     ): Map<String, PlayerRole> {
         val remaining = roles.toMutableList()
         val result = mutableMapOf<String, PlayerRole>()
-        for (camp in listOf(RolePickChoice.WOLF, RolePickChoice.GOD, RolePickChoice.VILLAGER)) {
+        for (camp in CAMPS) {
             val holders = playerIds.filter { picks[it] == camp }.shuffled(random)
             for (id in holders) {
                 val slot = remaining.filter { camp.matches(it) }.randomOrNull(random) ?: break

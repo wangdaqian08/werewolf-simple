@@ -124,6 +124,9 @@
           {{ $t('setup.countGods', { n: enabledGodCount, min: godRange.min, max: godRange.max }) }}
         </span>
         · {{ $t('setup.countVillagers', { n: villagerCount }) }}
+        <template v-if="isEnabled('MIXED_BLOOD')">
+          · {{ $t('setup.countMixedBlood', { n: 1 }) }}
+        </template>
       </div>
 
       <template v-for="group in ROLE_GROUPS" :key="group.label">
@@ -188,6 +191,7 @@ import type { Room } from '@/types'
 import {
   BLOCKED_WITH,
   ROLE_DEFINITIONS,
+  isVillagerSideRole,
   isWolfRole,
   roleDefinition,
   roleName,
@@ -244,7 +248,11 @@ function decrement() {
 // always leave ≥ 1 villager seat, and a special wolf (白狼王 / 黑狼王 / 機械狼 / 石像鬼, any
 // may be on) needs 9+ players and each a plain fellow wolf: wolves ≥ specials + 1
 // (the backend enforces these rules too).
-const GOD_IDS = ROLE_DEFINITIONS.filter((r) => !r.required && !r.wolf).map((r) => r.id)
+const GOD_IDS = ROLE_DEFINITIONS.filter((r) => !r.required && !r.wolf && !r.villager).map(
+  (r) => r.id,
+)
+// Villager-side roles that are not gods: each takes a villager seat; at least one plain villager stays.
+const VILLAGER_SIDE_IDS = ROLE_DEFINITIONS.filter((r) => r.villager).map((r) => r.id)
 const SPECIAL_WOLF_IDS = ROLE_DEFINITIONS.filter((r) => !r.required && r.wolf).map((r) => r.id)
 const SPECIAL_WOLF_MIN_PLAYERS = 9
 function blockedBy(roleId: string): boolean {
@@ -264,7 +272,13 @@ const enabledSpecialWolfCount = computed(
 
 // Optional wolf roles (the special wolves) take a wolf seat, so they are not gods.
 const enabledGodCount = computed(
-  () => Array.from(enabledOptional.value).filter((id) => !isWolfRole(id)).length,
+  () =>
+    Array.from(enabledOptional.value).filter(
+      (id) => !isWolfRole(id) && !roleDefinition(id)?.villager,
+    ).length,
+)
+const enabledVillagerSideCount = computed(
+  () => VILLAGER_SIDE_IDS.filter((id) => enabledOptional.value.has(id)).length,
 )
 // The most gods the board could hold: a blocked god is out, and two free gods that exclude each other count once.
 function maxGods(): number {
@@ -274,7 +288,11 @@ function maxGods(): number {
 }
 const godRange = computed(() => ({
   min: Math.max(0, wolfCount.value - 1),
-  max: Math.min(maxGods(), wolfCount.value + 1, totalPlayers.value - wolfCount.value - 1),
+  max: Math.min(
+    maxGods(),
+    wolfCount.value + 1,
+    totalPlayers.value - wolfCount.value - 1 - enabledVillagerSideCount.value,
+  ),
 }))
 
 // One wolf more/less must keep the gods inside the new range.
@@ -282,7 +300,8 @@ const canAddWolf = computed(
   () =>
     wolfCount.value < currentBounds.value.max &&
     enabledGodCount.value >= wolfCount.value &&
-    wolfCount.value + 1 + enabledGodCount.value < totalPlayers.value,
+    wolfCount.value + 1 + enabledGodCount.value + enabledVillagerSideCount.value <
+      totalPlayers.value,
 )
 const canRemoveWolf = computed(
   () =>
@@ -322,6 +341,7 @@ function isEnabled(roleId: string): boolean {
 function canToggle(roleId: string): boolean {
   const on = enabledOptional.value.has(roleId)
   if (isBlocked(roleId)) return false
+  if (VILLAGER_SIDE_IDS.includes(roleId)) return on || villagerCount.value > 1
   if (SPECIAL_WOLF_IDS.includes(roleId))
     return (
       on ||
@@ -339,6 +359,7 @@ function toggleHint(roleId: string): string {
     const other = names(blockers(roleId))
     return t('setup.exclusiveReason', { role: roleName(roleId), other })
   }
+  if (VILLAGER_SIDE_IDS.includes(roleId)) return t('setup.needVillagerSeat')
   if (SPECIAL_WOLF_IDS.includes(roleId))
     return totalPlayers.value < SPECIAL_WOLF_MIN_PLAYERS
       ? t('setup.needPlayers', { n: SPECIAL_WOLF_MIN_PLAYERS })
@@ -358,9 +379,12 @@ function toggleRole(roleId: string) {
 const ROLE_GROUPS = [
   { label: 'setup.groupWolves', ids: ['WEREWOLF', ...SPECIAL_WOLF_IDS] },
   { label: 'setup.groupGods', ids: GOD_IDS },
-  { label: 'setup.groupVillagers', ids: ['VILLAGER'] },
+  { label: 'setup.groupVillagers', ids: ['VILLAGER', ...VILLAGER_SIDE_IDS] },
 ]
-const villagerCount = computed(() => totalPlayers.value - wolfCount.value - enabledGodCount.value)
+const villagerCount = computed(
+  () =>
+    totalPlayers.value - wolfCount.value - enabledGodCount.value - enabledVillagerSideCount.value,
+)
 
 // Off and cannot be turned on: blocked by an exclusive role, too few players, or 神職 full.
 function cardLocked(id: string): boolean {
@@ -368,7 +392,7 @@ function cardLocked(id: string): boolean {
 }
 function cardClass(id: string) {
   if (isEnabled(id)) {
-    const camp = isWolfRole(id) ? 'camp-wolf' : id === 'VILLAGER' ? 'camp-village' : 'camp-god'
+    const camp = isWolfRole(id) ? 'camp-wolf' : isVillagerSideRole(id) ? 'camp-village' : 'camp-god'
     return ['card-on', camp]
   }
   if (isBlocked(id)) return 'card-blocked'

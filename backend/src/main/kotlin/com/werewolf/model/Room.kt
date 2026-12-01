@@ -76,6 +76,10 @@ class Room(
     @Column(name = "has_wolf_beauty", nullable = false)
     var hasWolfBeauty: Boolean = false,
 
+    // A villager-side seat; it picks a mentor on night 1 and joins the mentor's camp.
+    @Column(name = "has_mixed_blood", nullable = false)
+    var hasMixedBlood: Boolean = false,
+
     @Column(name = "has_sheriff", nullable = false)
     val hasSheriff: Boolean = true,
 

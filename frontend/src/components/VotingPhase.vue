@@ -385,6 +385,7 @@
         :teammates="teammatePlayers"
         :history="roleHistory ?? null"
         :task="myTask ?? null"
+        :mentor="mentor"
         in-game
         @close="showRoleCard = false"
       />
@@ -736,6 +737,8 @@ const props = defineProps<{
   myRole?: PlayerRole
   roleHistory?: RoleHistoryData | null
   myTask?: MyTask | null
+  /** 混血兒 only: my 榜樣, for the role card. */
+  mentor?: { userId: string; seatIndex: number; nickname: string } | null
   wolfTeammates?: string[]
   isAlive?: boolean
   // userId of the game's current sheriff (null after BADGE_DESTROY).

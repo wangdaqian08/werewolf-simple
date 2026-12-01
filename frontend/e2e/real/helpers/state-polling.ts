@@ -24,11 +24,19 @@ type GameStateMinimal = {
   votingPhase?: { subPhase?: string } | null
   dayPhase?: { subPhase?: string } | null
   sheriffElection?: { subPhase?: string } | null
-  players?: { seatIndex?: number; isAlive?: boolean }[]
+  players?: { seatIndex?: number; isAlive?: boolean; mentorSeatIndex?: number | null }[]
   timer?: { remainingMs?: number; durationMs?: number; running?: boolean }
   myRole?: string | null
   wolfTeammates?: string[]
   myRolePick?: { choice: string; tookEffect: boolean; price: number } | null
+  winner?: string | null
+  /** Only the 混血兒's own view has a value; camp and result only at GAME_OVER. */
+  mixedBlood?: {
+    mentor: { userId: string; seatIndex: number; nickname: string } | null
+    mentorRole: string | null
+    wolfSide: boolean | null
+    won: boolean | null
+  } | null
 }
 
 export async function fetchGameState(hostPage: Page, gameId: string): Promise<GameStateMinimal | null> {

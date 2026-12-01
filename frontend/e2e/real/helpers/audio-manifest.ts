@@ -34,17 +34,21 @@ export interface NightBoard {
   gravekeeper?: boolean
   gargoyle?: boolean
   wolfBeauty?: boolean
+  /** The 混血兒 is on the board: its turn opens night 1 only. */
+  mixedBlood?: boolean
   /** The guard is on the board (default true). */
   guard?: boolean
 }
 
 /**
  * Per-night role broadcast order, pinned by the handlers' Spring @Order:
- * [Gargoyle] → Werewolf → [Wolf beauty] → [Mechanical wolf] → Witch → Seer or Medium (exclusive) → [Gravekeeper] → [Guard].
+ * [Mixed blood, night 1 only] → [Gargoyle] → Werewolf → [Wolf beauty] → [Mechanical wolf] → Witch →
+ * Seer or Medium (exclusive) → [Gravekeeper] → [Guard].
  * Each role emits open then close, dead or alive (dead-role masking).
  */
-export function nightRoleOrder(board: NightBoard = {}): string[] {
+export function nightRoleOrder(board: NightBoard = {}, night?: number): string[] {
   const roles = [
+    ...(board.mixedBlood && night === 1 ? ['mixed_blood'] : []),
     ...(board.gargoyle ? ['gargoyle'] : []),
     'wolf',
     ...(board.wolfBeauty ? ['wolf_beauty'] : []),
@@ -85,9 +89,13 @@ export function buildGameAudioManifest(opts: {
   board?: NightBoard
 }): GameAudioManifest {
   const { nights, dayCues } = opts
-  const roleOrder = nightRoleOrder(opts.board)
   const backendRolePerFile: Record<string, number> = {}
-  for (const f of roleOrder) backendRolePerFile[f] = nights
+  let roleFiles = 0
+  for (let n = 1; n <= nights; n++) {
+    const order = nightRoleOrder(opts.board, n)
+    roleFiles += order.length
+    for (const f of order) backendRolePerFile[f] = (backendRolePerFile[f] ?? 0) + 1
+  }
   const backendNightInitPerFile: Record<string, number> = {}
   for (const f of NIGHT_ENTRY_FILES) backendNightInitPerFile[f] = nights
   const dayCuePerFile: Record<string, number> = {}
@@ -101,7 +109,7 @@ export function buildGameAudioManifest(opts: {
     backendRolePerFile,
     backendNightInitPerFile,
     stompPerFile,
-    totalFiles: nights * (roleOrder.length + NIGHT_ENTRY_FILES.length) + dayCues * 2,
+    totalFiles: roleFiles + nights * NIGHT_ENTRY_FILES.length + dayCues * 2,
   }
 }
 
@@ -297,8 +305,8 @@ export function findNightOrderViolations(
       `night blocks: expected ${expectedNights} [nightRoleLoop] headers, got ${nights.length}`,
     )
   }
-  const expected = nightRoleOrder(board).join(' → ')
   nights.forEach((files, i) => {
+    const expected = nightRoleOrder(board, i + 1).join(' → ')
     const actual = files.join(' → ')
     if (actual !== expected) {
       violations.push(

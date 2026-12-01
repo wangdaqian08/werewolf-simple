@@ -72,6 +72,13 @@ class GamePlayer(
     @Enumerated(EnumType.STRING)
     @Column(name = "learned_role", length = 20)
     var learnedRole: PlayerRole? = null,
+
+    // Mixed blood only: the player it picked as mentor, and the camp it joined (true = wolf side)
+    @Column(name = "mentor_user_id", length = 128)
+    var mentorUserId: String? = null,
+
+    @Column(name = "wolf_side")
+    var wolfSide: Boolean? = null,
 ) {
     init {
         require(gameId > 0) { "gameId must be a valid ID, got $gameId" }

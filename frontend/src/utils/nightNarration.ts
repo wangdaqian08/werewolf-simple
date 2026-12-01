@@ -22,6 +22,8 @@ const NARRATION: Record<string, string> = {
   'gargoyle_close_eyes.mp3': 'gargoyleClose',
   'wolf_beauty_open_eyes.mp3': 'wolfBeautyOpen',
   'wolf_beauty_close_eyes.mp3': 'wolfBeautyClose',
+  'mixed_blood_open_eyes.mp3': 'mixedBloodOpen',
+  'mixed_blood_close_eyes.mp3': 'mixedBloodClose',
 }
 
 // Dawn cues: anything older belongs to the previous night.

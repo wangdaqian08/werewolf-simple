@@ -456,6 +456,7 @@
       :teammates="teammatePlayers"
       :history="roleHistory ?? null"
       :task="myTask ?? null"
+      :mentor="mentor"
       in-game
       @close="showRoleCard = false"
     />
@@ -491,6 +492,8 @@ const props = defineProps<{
   timer?: TimerState | null
   roleHistory?: RoleHistoryData | null
   myTask?: MyTask | null
+  /** 混血兒 only: my 榜樣, for the role card. */
+  mentor?: { userId: string; seatIndex: number; nickname: string } | null
   wolfTeammates?: string[]
   timerPresets?: number[]
   myRole?: PlayerRole

@@ -55,6 +55,17 @@
         </div>
       </div>
     </template>
+    <div v-if="review.mixedBlood" class="rv-rewards" data-testid="my-mixed-blood">
+      {{
+        $t(mentorSeat == null ? 'pr.mixedBloodResult' : 'pr.mixedBloodFollow', {
+          n: mentorSeat,
+          camp: $t(review.mixedBlood.wolfSide ? 'result.campWolf' : 'result.campGood'),
+        })
+      }}
+      <template v-if="review.mixedBlood.won != null">
+        · {{ $t(review.mixedBlood.won ? 'result.win' : 'result.lose') }}
+      </template>
+    </div>
     <div v-if="review.task" class="rv-rewards" data-testid="my-task">
       <TaskLine :task="{ ...review.task, code: review.task.task }" />
     </div>
@@ -79,6 +90,15 @@ import { isWolfRole, roleName } from '@/utils/roleDefinitions'
 import TaskLine from '@/components/TaskLine.vue'
 
 const props = defineProps<{ review: PlayerReview }>()
+
+// 混血兒 only: the seat of the 榜樣 picked on night 1, null when none was picked.
+const mentorSeat = computed(() => {
+  for (const r of props.review.rounds) {
+    const a = r.night?.action
+    if (a?.type === 'MIXED_BLOOD') return a.target?.seatIndex ?? null
+  }
+  return null
+})
 
 /** A run of text in a line; a seat the viewer knows to be a wolf renders red. */
 interface Seg {
@@ -156,6 +176,19 @@ function actionSegs(a: MyNightAction): Seg[] {
         : [seg(t('pr.wolfBeautyNone'))]
       return [...pack, seg(t('common.comma')), ...charm]
     }
+    case 'MIXED_BLOOD':
+      return a.target
+        ? [
+            seg(
+              t('pr.mixedBloodPick', {
+                who: t('common.seatDot', { n: a.target.seatIndex, name: a.target.nickname }),
+                role: a.target.role
+                  ? roleName(a.target.role)
+                  : t(a.target.camp === 'WOLF' ? 'rv.wolf' : 'roleHistory.good'),
+              }),
+            ),
+          ]
+        : [seg(t('pr.mixedBloodNone'))]
     case 'SEER':
       return a.target
         ? [

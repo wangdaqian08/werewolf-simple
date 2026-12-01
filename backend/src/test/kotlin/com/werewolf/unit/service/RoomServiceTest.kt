@@ -1038,6 +1038,78 @@ class RoomServiceTest {
         verify(roomRepository).save(argThat<Room> { config?.roleDelays?.containsKey(PlayerRole.GARGOYLE) == true })
     }
 
+    private val sixGods = listOf(
+        PlayerRole.SEER, PlayerRole.WITCH, PlayerRole.HUNTER, PlayerRole.IDIOT, PlayerRole.GUARD, PlayerRole.KNIGHT,
+    )
+
+    @Test
+    fun `mixed blood with mechanical wolf is rejected on create and update`() {
+        val roles = listOf(PlayerRole.MECHANICAL_WOLF, PlayerRole.MIXED_BLOOD, PlayerRole.SEER)
+        assertThatThrownBy {
+            roomService.createRoom(hostId, "Host", null, RoomConfigRequest(totalPlayers = 12, wolfCount = 4, roles = roles))
+        }.isInstanceOf(InvalidRoleCompositionException::class.java)
+            .hasMessage("Mechanical Wolf and Mixed Blood cannot be on the same board")
+
+        whenever(roomRepository.findByIdForUpdate(1)).thenReturn(Optional.of(room()))
+        assertThatThrownBy { roomService.updateBoard(hostId, 1, 12, 4, roles) }
+            .isInstanceOf(InvalidRoleCompositionException::class.java)
+            .hasMessage("Mechanical Wolf and Mixed Blood cannot be on the same board")
+        verify(roomRepository, never()).save(any<Room>())
+    }
+
+    @Test
+    fun `mixed blood takes a seat and is not a god`() {
+        stubCreate()
+        // 4 wolves + 6 gods + mixed blood = 11 of 12: one plain villager left.
+        roomService.createRoom(hostId, "Host", null, RoomConfigRequest(totalPlayers = 12, wolfCount = 4, roles = sixGods + PlayerRole.MIXED_BLOOD))
+        verify(roomRepository).save(argThat<Room> { hasMixedBlood })
+        // Without mixed blood the same 10 seats leave 2 villagers; the card must add exactly one more taken seat.
+        // 5 wolves + 6 gods + mixed blood = 12: no villager left.
+        assertThatThrownBy {
+            roomService.createRoom(hostId, "Host", null, RoomConfigRequest(totalPlayers = 12, wolfCount = 5, roles = sixGods + PlayerRole.MIXED_BLOOD))
+        }.isInstanceOf(InvalidRoleCompositionException::class.java).hasMessageContaining("at least one Villager")
+        // 6 wolves + 6 gods + mixed blood = 13 > 12: seat overflow.
+        assertThatThrownBy {
+            roomService.createRoom(hostId, "Host", null, RoomConfigRequest(totalPlayers = 12, wolfCount = 6, roles = sixGods + PlayerRole.MIXED_BLOOD))
+        }.isInstanceOf(InvalidRoleCompositionException::class.java).hasMessageContaining("overflow")
+    }
+
+    @Test
+    fun `mixed blood needs one plain villager`() {
+        // 5 wolves + 5 gods + mixed blood = 11: one villager left, accepted; one more god leaves none.
+        stubCreate()
+        roomService.createRoom(hostId, "Host", null, RoomConfigRequest(totalPlayers = 12, wolfCount = 5, roles = sixGods.take(5) + PlayerRole.MIXED_BLOOD))
+        assertThatThrownBy {
+            roomService.createRoom(hostId, "Host", null, RoomConfigRequest(totalPlayers = 12, wolfCount = 5, roles = sixGods + PlayerRole.MIXED_BLOOD))
+        }.isInstanceOf(InvalidRoleCompositionException::class.java).hasMessageContaining("at least one Villager")
+    }
+
+    @Test
+    fun `update toggles hasMixedBlood and the room role list shows it`() {
+        val room = room()
+        whenever(roomRepository.findByIdForUpdate(1)).thenReturn(Optional.of(room))
+        whenever(roomPlayerRepository.findByRoomId(1)).thenReturn(listOf(RoomPlayer(roomId = 1, userId = hostId, host = true)))
+        whenever(userRepository.findAllById(any())).thenReturn(emptyList())
+
+        roomService.updateBoard(hostId, 1, 12, 4, listOf(PlayerRole.WITCH, PlayerRole.MIXED_BLOOD))
+        assertThat(room.hasMixedBlood).isTrue()
+        roomService.updateBoard(hostId, 1, 12, 4, listOf(PlayerRole.WITCH))
+        assertThat(room.hasMixedBlood).isFalse()
+
+        room.hasMixedBlood = true
+        whenever(roomRepository.findById(1)).thenReturn(Optional.of(room))
+        assertThat(roomService.getRoom(1).config.roles).contains(PlayerRole.MIXED_BLOOD)
+    }
+
+    @Test
+    fun `buildGameConfig has a MIXED_BLOOD delay from werewolf timing`() {
+        stubCreate()
+        roomService.createRoom(hostId, "Host", null, RoomConfigRequest(totalPlayers = 12, wolfCount = 4, roles = listOf(PlayerRole.MIXED_BLOOD)))
+        verify(roomRepository).save(argThat<Room> {
+            config?.roleDelays?.get(PlayerRole.MIXED_BLOOD) == com.werewolf.model.RoleDelayConfig.MIXED_BLOOD_DEFAULT
+        })
+    }
+
     @Test
     fun `mech + both kings needs 4 wolves`() {
         val roles = listOf(PlayerRole.MECHANICAL_WOLF, PlayerRole.WHITE_WOLF_KING, PlayerRole.BLACK_WOLF_KING, PlayerRole.WITCH)

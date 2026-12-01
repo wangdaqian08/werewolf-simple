@@ -13,7 +13,7 @@
     <p v-else class="rp-hint" data-testid="role-pick-locked">{{ $t('rolePick.titleLocked') }}</p>
 
     <div class="rp-grid">
-      <div v-for="c in cards" :key="c.value" class="rp-cell">
+      <div v-for="c in shownCards" :key="c.value" class="rp-cell">
         <button
           type="button"
           class="rp-card"
@@ -40,10 +40,14 @@
       </div>
     </div>
 
-    <p v-if="paid" class="rp-note rp-note-gold" data-testid="role-pick-draw-note">
+    <p
+      v-if="paid && view.seats[paid] !== 0"
+      class="rp-note rp-note-gold"
+      data-testid="role-pick-draw-note"
+    >
       {{
         $t('rolePick.drawNote', {
-          camp: $t(`rolePick.camp${cap(paid)}`),
+          camp: $t(campKey(paid)),
           n: view.seats[paid],
           price: view.prices[paid] ?? 0,
         })
@@ -78,12 +82,26 @@ const cards: { value: RolePickChoice; icon: string; name: string; desc: string }
   { value: 'WOLF', icon: '🐺', name: 'rolePick.wolf', desc: 'rolePick.wolfDesc' },
   { value: 'GOD', icon: '✨', name: 'rolePick.god', desc: 'rolePick.godDesc' },
   { value: 'VILLAGER', icon: '🌾', name: 'rolePick.villager', desc: 'rolePick.villagerDesc' },
+  {
+    value: 'MIXED_BLOOD',
+    icon: '🧬',
+    name: 'rolePick.mixedBlood',
+    desc: 'rolePick.mixedBloodDesc',
+  },
 ]
+
+// The 混血兒 card only exists in a room that has one.
+const shownCards = computed(() =>
+  cards.filter((c) => c.value !== 'MIXED_BLOOD' || props.view.seats.MIXED_BLOOD > 0),
+)
 
 const paid = computed<PaidRolePick | null>(() =>
   props.view.choice && props.view.choice !== 'NONE' ? props.view.choice : null,
 )
-const cap = (c: PaidRolePick) => c.charAt(0) + c.slice(1).toLowerCase()
+const campKey = (c: PaidRolePick) =>
+  c === 'MIXED_BLOOD'
+    ? 'rolePick.mixedBlood'
+    : `rolePick.camp${c.charAt(0) + c.slice(1).toLowerCase()}`
 
 function tooPoor(c: PaidRolePick): boolean {
   const price = props.view.prices[c]

@@ -84,7 +84,7 @@ describe('RoleCardSheet', () => {
     )
 
   it.each([
-    ['MECHANICAL_WOLF', ['KNIGHT', 'GRAVEKEEPER', 'GARGOYLE']],
+    ['MECHANICAL_WOLF', ['KNIGHT', 'GRAVEKEEPER', 'GARGOYLE', 'MIXED_BLOOD']],
     ['GARGOYLE', ['MECHANICAL_WOLF']],
     ['KNIGHT', ['MECHANICAL_WOLF', 'GRAVEKEEPER']],
     ['GRAVEKEEPER', ['MECHANICAL_WOLF', 'KNIGHT']],
@@ -173,5 +173,31 @@ describe('RoleCardSheet', () => {
   it('a role card with no task shows no task line', () => {
     mount(RoleCardSheet, { props: { role: 'WITCH' }, attachTo: document.body })
     expect(document.body.querySelector('[data-testid="task-line"]')).toBeNull()
+  })
+
+  it('混血兒 card: villager-side styling, 8 rules, mutual exclusion with 機械狼', () => {
+    mount(RoleCardSheet, { props: { role: 'MIXED_BLOOD' }, attachTo: document.body })
+    expect(document.body.querySelector('.rc-name-zh')?.textContent).toBe('混血兒')
+    const rules = [...document.body.querySelectorAll('[data-testid="rc-rules"] li')]
+    expect(rules).toHaveLength(8)
+    expect(rules[0]?.textContent).toContain('陣營')
+    expect(rules[1]?.textContent).toContain('預言家')
+    expect(document.body.querySelector('.rc-label-village')).not.toBeNull()
+    expect(document.body.textContent).toContain('機械狼')
+  })
+  it('rc-mentor lists the 榜樣 when given, and is absent otherwise', () => {
+    mount(RoleCardSheet, {
+      props: { role: 'MIXED_BLOOD', mentor: mate('u5', 5, 'Eve') },
+      attachTo: document.body,
+    })
+    expect(document.body.querySelector('[data-testid="rc-mentor"]')?.textContent).toContain(
+      '我的榜樣',
+    )
+    expect(document.body.querySelector('[data-testid="rc-mentor"]')?.textContent).toContain(
+      '5號 · Eve',
+    )
+    document.body.innerHTML = ''
+    mount(RoleCardSheet, { props: { role: 'MIXED_BLOOD' }, attachTo: document.body })
+    expect(document.body.querySelector('[data-testid="rc-mentor"]')).toBeNull()
   })
 })

@@ -119,6 +119,10 @@ const ROLE_META: Record<PlayerRole, RoleMeta> = {
     emoji: '🖤',
     team: 'wolf',
   },
+  MIXED_BLOOD: {
+    emoji: '🧬',
+    team: 'village',
+  },
   MECHANICAL_WOLF: {
     emoji: '🤖',
     team: 'wolf',

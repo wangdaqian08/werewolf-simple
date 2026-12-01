@@ -11,6 +11,16 @@ enum class MechNightSkill { LEARN, CHECK_ROLE, CHECK_ALIGNMENT, POISON, PROTECT,
 object RoleRules {
     fun shootsOnDeath(p: GamePlayer): Boolean = p.role.shootsOnDeath || p.learnedRole?.shootsOnDeath == true
 
+    /**
+     * The side this player's personal result (rewards, tasks, stats) follows. The 混血兒 follows its
+     * mentor's role, fixed on night 1 (it does not change if the mentor dies); with no mentor it is good (D7).
+     * The win check, seer, gravekeeper and knight keep using [PlayerRole.isWolf].
+     */
+    fun onWolfSide(player: GamePlayer, players: List<GamePlayer>): Boolean =
+        if (player.role == PlayerRole.MIXED_BLOOD) {
+            player.mentorUserId?.let { id -> players.find { it.userId == id }?.role?.isWolf } ?: false
+        } else player.role.isWolf
+
     /** What the medium sees: the mechanical wolf shows its learned role once it has one. */
     fun mediumSees(p: GamePlayer): PlayerRole = p.learnedRole ?: p.role
 

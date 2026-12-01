@@ -140,8 +140,13 @@ class NightOrchestrator(
 
     // ── Public API ──────────────────────────────────────────────────────────
 
-    /** The roles that act tonight (only those present in the room); the wake order is the handlers' @Order. */
-    fun activeNightRoles(room: Room): List<PlayerRole> = buildList {
+    /**
+     * The roles that act on night [nightNumber] (only those present in the room); the wake order is the
+     * handlers' @Order. Callers pass the night number: during night init the game row still holds the
+     * previous day, so `context.game.dayNumber` would make night 2 look like night 1.
+     */
+    fun activeNightRoles(room: Room, nightNumber: Int): List<PlayerRole> = buildList {
+        if (room.hasMixedBlood && nightNumber == 1) add(PlayerRole.MIXED_BLOOD)
         if (room.hasGargoyle) add(PlayerRole.GARGOYLE)
         add(PlayerRole.WEREWOLF)
         if (room.hasWolfBeauty) add(PlayerRole.WOLF_BEAUTY)
@@ -154,8 +159,8 @@ class NightOrchestrator(
     }
 
     /** Ordered list of night sub-phases for this game. */
-    fun nightSequence(context: GameContext): List<NightSubPhase> {
-        val activeRoles = activeNightRoles(context.room)
+    fun nightSequence(context: GameContext, nightNumber: Int): List<NightSubPhase> {
+        val activeRoles = activeNightRoles(context.room, nightNumber)
 
         val sequence = handlers
             .filter { it.role in activeRoles }
@@ -165,8 +170,8 @@ class NightOrchestrator(
         return sequence
     }
 
-    fun firstSubPhase(context: GameContext): NightSubPhase =
-        nightSequence(context).firstOrNull() ?: NightSubPhase.WEREWOLF_PICK
+    fun firstSubPhase(context: GameContext, nightNumber: Int): NightSubPhase =
+        nightSequence(context, nightNumber).firstOrNull() ?: NightSubPhase.WEREWOLF_PICK
 
     /**
      * Initialise a new night phase and transition the game to NIGHT.
@@ -189,13 +194,13 @@ class NightOrchestrator(
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
                 override fun afterCommit() {
-                    broadcastNightInit(gameId, withWaiting)
+                    broadcastNightInit(gameId, newDayNumber, withWaiting)
                     launchRoleLoop(gameId, newDayNumber, withWaiting)
                 }
             })
         } else {
             // No transaction (e.g., tests or already in a coroutine context)
-            broadcastNightInit(gameId, withWaiting)
+            broadcastNightInit(gameId, newDayNumber, withWaiting)
             launchRoleLoop(gameId, newDayNumber, withWaiting)
         }
     }
@@ -273,8 +278,8 @@ class NightOrchestrator(
     }
 
     /**
-     * Advance from WAITING sub-phase to the first real sub-phase ([firstSubPhase]: GARGOYLE_PICK
-     * when the room has a gargoyle, else WEREWOLF_PICK).
+     * Advance from WAITING sub-phase to the first real sub-phase ([firstSubPhase]: MIXED_BLOOD_PICK
+     * on night 1 with a 混血兒, else GARGOYLE_PICK when the room has a gargoyle, else WEREWOLF_PICK).
      * Called by the debug endpoint or NightWaitingScheduler as a fallback.
      * In normal flow the night coroutine handles the WAITING delay automatically.
      */
@@ -283,7 +288,7 @@ class NightOrchestrator(
         val context = contextLoader.load(gameId)
         val nightPhase = context.nightPhase ?: return
         if (nightPhase.subPhase != NightSubPhase.WAITING) return // idempotent guard
-        val firstRealSubPhase = firstSubPhase(context)
+        val firstRealSubPhase = firstSubPhase(context, nightPhase.dayNumber)
         nightPhase.subPhase = firstRealSubPhase
         nightPhaseRepository.save(nightPhase)
 
@@ -624,7 +629,7 @@ class NightOrchestrator(
         val job = coroutineScope.launch {
             try {
                 initNightInternal(gameId, newDayNumber, previousGuardTarget, withWaiting)
-                broadcastNightInit(gameId, withWaiting)
+                broadcastNightInit(gameId, newDayNumber, withWaiting)
                 nightRoleLoop(gameId, newDayNumber, withWaiting)
             } catch (e: Exception) {
                 log.error("[startNightPhase] Night phase failed for game $gameId", e)
@@ -701,7 +706,7 @@ class NightOrchestrator(
         val gameConfig = context.room.config
             ?: throw IllegalArgumentException("[nightRoleLoop] Room.config is null for game $gameId — set GameConfig before starting night")
 
-        val activeRoles = activeNightRoles(context.room)
+        val activeRoles = activeNightRoles(context.room, dayNumber)
 
         val activeHandlers = handlers.filter { it.role in activeRoles }
         log.info("[nightRoleLoop] game=$gameId: roles=${activeHandlers.map { it.role }}")
@@ -816,7 +821,7 @@ class NightOrchestrator(
         nightTurnLedger.clear(gameId)
 
         val context = contextLoader.load(gameId)
-        val initialSubPhase = if (withWaiting) NightSubPhase.WAITING else firstSubPhase(context)
+        val initialSubPhase = if (withWaiting) NightSubPhase.WAITING else firstSubPhase(context, newDayNumber)
 
         val nightPhase = NightPhase(
             gameId = gameId,
@@ -824,7 +829,7 @@ class NightOrchestrator(
             subPhase = initialSubPhase,
             prevGuardTargetUserId = previousGuardTarget,
         )
-        handlers.filter { it.role in activeNightRoles(context.room) }.forEach { it.onNightInit(context, nightPhase) }
+        handlers.filter { it.role in activeNightRoles(context.room, newDayNumber) }.forEach { it.onNightInit(context, nightPhase) }
         nightPhaseRepository.save(nightPhase)
 
         val game = context.game
@@ -845,9 +850,9 @@ class NightOrchestrator(
      * Must be called AFTER the transaction that created the NightPhase has committed,
      * so the frontend's getGameState sees consistent DB state.
      */
-    private fun broadcastNightInit(gameId: Int, withWaiting: Boolean) {
+    private fun broadcastNightInit(gameId: Int, nightNumber: Int, withWaiting: Boolean) {
         val context = contextLoader.load(gameId)
-        val initialSubPhase = if (withWaiting) NightSubPhase.WAITING else firstSubPhase(context)
+        val initialSubPhase = if (withWaiting) NightSubPhase.WAITING else firstSubPhase(context, nightNumber)
 
         val audioSequence = audioService.calculatePhaseTransition(
             gameId = gameId,

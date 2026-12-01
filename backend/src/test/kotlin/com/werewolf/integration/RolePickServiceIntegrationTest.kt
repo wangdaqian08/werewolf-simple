@@ -33,7 +33,7 @@ class RolePickServiceIntegrationTest {
     private var seq = 0
 
     private fun ensureRolePickPerks() {
-        listOf("ROLE_PICK_WOLF", "ROLE_PICK_GOD", "ROLE_PICK_VILLAGER").forEach { code ->
+        listOf("ROLE_PICK_WOLF", "ROLE_PICK_GOD", "ROLE_PICK_VILLAGER", "ROLE_PICK_MIXED_BLOOD").forEach { code ->
             if (perkRepository.findById(code).isEmpty)
                 perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = 20))
         }
@@ -46,14 +46,14 @@ class RolePickServiceIntegrationTest {
     }
 
     /** 6 seats: 2 wolves + seer/witch/hunter + 1 villager by default. */
-    private fun newRoom(hostId: String, perksAllowed: Boolean = true, guard: Boolean = false): Int {
+    private fun newRoom(hostId: String, perksAllowed: Boolean = true, guard: Boolean = false, mixedBlood: Boolean = false): Int {
         ensureRolePickPerks()
         val room = roomRepository.save(
             Room(
                 roomCode = (100..999).random().toString(),
                 hostUserId = hostId,
                 totalPlayers = 6,
-                hasSeer = true, hasWitch = true, hasHunter = true, hasGuard = guard,
+                hasSeer = true, hasWitch = true, hasHunter = true, hasGuard = guard, hasMixedBlood = mixedBlood,
                 config = GameConfig(perksAllowed = perksAllowed),
             ),
         )
@@ -191,6 +191,28 @@ class RolePickServiceIntegrationTest {
     }
 
     @Test
+    fun `a board with mixed blood reports one MIXED_BLOOD seat and sells the card`() {
+        val host = newUser("h"); val roomId = newRoom(host, mixedBlood = true); fund(host, 100)
+
+        val view = rolePickService.choose(host, roomId, RolePickChoice.MIXED_BLOOD)
+
+        assertThat(view.seats[RolePickChoice.MIXED_BLOOD]).isEqualTo(1)
+        assertThat(view.choice).isEqualTo(RolePickChoice.MIXED_BLOOD)
+        assertThat(view.frozenCredits).isEqualTo(100 - walletService.balance(host)).isPositive()
+    }
+
+    @Test
+    fun `mixed blood card on a board without the role throws RolePickUnavailableException and charges nothing`() {
+        val host = newUser("h"); val roomId = newRoom(host); fund(host, 100)
+
+        assertThat(rolePickService.myPick(host, roomId).seats[RolePickChoice.MIXED_BLOOD]).isEqualTo(0)
+        assertThatThrownBy { rolePickService.choose(host, roomId, RolePickChoice.MIXED_BLOOD) }
+            .isInstanceOf(RolePickUnavailableException::class.java)
+        assertThat(rows(roomId, host)).isEmpty()
+        assertThat(walletService.balance(host)).isEqualTo(100)
+    }
+
+    @Test
     fun `perks disabled throws PerksDisabledException`() {
         val host = newUser("h"); val roomId = newRoom(host, perksAllowed = false); fund(host, 100)
         assertThatThrownBy { rolePickService.choose(host, roomId, RolePickChoice.WOLF) }
@@ -246,7 +268,7 @@ class RolePickServiceIntegrationTest {
         perkRepository.deleteById("ROLE_PICK_GOD")
         try {
             val prices = rolePickService.myPick(host, roomId).prices
-            assertThat(prices).containsOnlyKeys(RolePickChoice.WOLF, RolePickChoice.VILLAGER)
+            assertThat(prices).containsOnlyKeys(RolePickChoice.WOLF, RolePickChoice.VILLAGER, RolePickChoice.MIXED_BLOOD)
         } finally {
             ensureRolePickPerks()
         }

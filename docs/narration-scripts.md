@@ -20,9 +20,12 @@ are shown on the role's own screen, never read aloud.
 | 石像鬼 | `gargoyle_close_eyes.mp3` | 石像鬼请闭眼 |
 | 狼美人 | `wolf_beauty_open_eyes.mp3` | 狼美人请睁眼 |
 | 狼美人 | `wolf_beauty_close_eyes.mp3` | 狼美人请闭眼 |
+| 混血儿 | `mixed_blood_open_eyes.mp3` | 混血儿请睁眼，请选择你的榜样 |
+| 混血儿 | `mixed_blood_close_eyes.mp3` | 混血儿请闭眼 |
 
-All the files above are recorded (石像鬼 and 狼美人 added 2026-11-19, normalised to the
-existing clips: about −14.8 LUFS, true peak ≤ −1.3 dBFS, 24 kHz mono 48 kbps).
+All the files above are recorded (石像鬼 and 狼美人 added 2026-11-19, 混血儿 2026-12-01 with
+G = 8.2 dB, normalised to the existing clips: about −14.8 LUFS, true peak ≤ −1.3 dBFS,
+24 kHz mono 48 kbps). 混血儿 narrates on night 1 only, its one night step.
 
 骑士 needs no narration: the duel happens during the day, like 白狼王 and 白痴,
 which have no lines either.

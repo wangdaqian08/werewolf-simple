@@ -13,6 +13,7 @@
       <a href="#roles">Roles</a>
       <a href="#sheriff">Sheriff</a>
       <a href="#night-wolf">Night</a>
+      <a href="#night-mixed-blood">混血兒</a>
       <a href="#day">Day</a>
       <a href="#vote">Vote</a>
       <a href="#end">End</a>
@@ -412,6 +413,34 @@
       </div>
     </DemoSection>
 
+    <!-- ── 6f. Night — 混血兒 (interactive) ──────────────────────────── -->
+    <DemoSection
+      id="night-mixed-blood"
+      num="6f"
+      title="Night 1 — 混血兒 chooses a role model"
+      subtitle="No skip. After confirming, the card stays until night 1 ends."
+    >
+      <div class="demo-phone night">
+        <NightPhase
+          :key="`mb-${mixedBloodKey}`"
+          :night-phase="mixedBloodState"
+          :players="players"
+          :my-user-id="DEMO_ME_ID"
+          my-role="MIXED_BLOOD"
+          :mentor="mixedBloodMentor"
+          @night-action="onMixedBloodPick"
+        />
+      </div>
+      <button
+        v-if="mixedBloodMentor"
+        class="btn btn-secondary demo-reset-btn"
+        data-testid="demo-reset-night-mixed-blood"
+        @click="resetMixedBlood"
+      >
+        ↺ 再试一次 / Try again
+      </button>
+    </DemoSection>
+
     <!-- ── 7. Day phase (cycle through 2 sub-phases) ─────────────────── -->
     <DemoSection
       id="day"
@@ -517,6 +546,22 @@
               <div class="end-reveal-role">{{ ROLE_LABELS[p.role!] }}</div>
             </div>
           </section>
+          <div class="end-mb" data-testid="demo-mixed-blood-result">
+            <p>
+              {{ $t('result.mixedBloodSide', { n: 2, role: '狼人', camp: $t('result.campWolf') }) }}
+            </p>
+            <p
+              class="end-mb-result"
+              :class="endWinner === 'WEREWOLF' ? 'end-mb-win' : 'end-mb-lose'"
+            >
+              {{
+                $t('result.mixedBloodOutcome', {
+                  r: $t(endWinner === 'WEREWOLF' ? 'result.win' : 'result.lose'),
+                })
+              }}
+            </p>
+            <p class="end-mb-note">混血兒 1號 · {{ $t('result.mentorArrow', { n: 2 }) }}</p>
+          </div>
           <button class="btn btn-danger end-play-again">Play Again</button>
         </div>
       </div>
@@ -567,6 +612,7 @@ const ROLE_LABELS: Record<PlayerRole, string> = {
   GRAVEKEEPER: '守墓人',
   GARGOYLE: '石像鬼',
   WOLF_BEAUTY: '狼美人',
+  MIXED_BLOOD: '混血兒',
 }
 const SHERIFF_SUBPHASES: SheriffSubPhase[] = ['SIGNUP', 'SPEECH', 'VOTING', 'RESULT']
 const DAY_SUBPHASES: DaySubPhase[] = ['RESULT_HIDDEN', 'RESULT_REVEALED']
@@ -664,6 +710,24 @@ function resetGuard() {
   guardState.value = buildNightPhaseState('GUARD', 'GUARD_PICK')
 }
 
+const mixedBloodKey = ref(0)
+const mixedBloodState = buildNightPhaseState('MIXED_BLOOD', 'MIXED_BLOOD_PICK')
+const mixedBloodMentor = ref<{ userId: string; seatIndex: number; nickname: string } | null>(null)
+
+function onMixedBloodPick(type: string, targetUserId?: string) {
+  const target = players.value.find((p) => p.userId === targetUserId)
+  if (type === 'MIXED_BLOOD_PICK' && target)
+    mixedBloodMentor.value = {
+      userId: target.userId,
+      seatIndex: target.seatIndex,
+      nickname: target.nickname,
+    }
+}
+function resetMixedBlood() {
+  mixedBloodMentor.value = null
+  mixedBloodKey.value++
+}
+
 const waitingState = ref(buildNightPhaseState('VILLAGER', 'WAITING'))
 
 // ── Day & voting sections ────────────────────────────────────────────────
@@ -700,6 +764,26 @@ const endPlayers = computed<GamePlayer[]>(() =>
 </script>
 
 <style scoped>
+.end-mb {
+  margin: 0.75rem 0;
+  font-size: 0.875rem;
+}
+.end-mb p {
+  margin: 0 0 0.25rem;
+}
+.end-mb-result {
+  font-weight: 700;
+}
+.end-mb-win {
+  color: var(--green);
+}
+.end-mb-lose {
+  color: var(--red);
+}
+.end-mb-note {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
 .demo-page {
   min-height: 100vh;
   background: var(--bg);

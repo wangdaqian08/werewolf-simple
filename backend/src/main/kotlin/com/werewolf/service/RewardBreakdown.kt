@@ -49,6 +49,8 @@ object RewardBreakdown {
         val badgeHolders: Set<String>,
         /** userId → the days on which that player's exile vote landed on a wolf. */
         val wolfVoteDays: Map<String, List<Int>>,
+        /** Everyone whose personal result is the wolves' (RoleRules.onWolfSide). */
+        val wolfSideUserIds: Set<String>,
     )
 
     /**
@@ -112,6 +114,7 @@ object RewardBreakdown {
     fun wolfVoteDays(
         votes: List<Vote>,
         events: List<GameEvent>,
+        wolfSideUserIds: Set<String>,
         roleOf: (String) -> PlayerRole?,
     ): Map<String, List<Int>> {
         val tallied = finalVotes(votes, events)
@@ -122,14 +125,14 @@ object RewardBreakdown {
 
         return finalVote.entries
             .filter { (who, target) ->
-                roleOf(who.first)?.isWolf == false && target?.let { roleOf(it)?.isWolf } == true
+                roleOf(who.first) != null && who.first !in wolfSideUserIds && target?.let { roleOf(it)?.isWolf } == true
             }
             .groupBy({ it.key.first }, { it.key.second })
             .mapValues { (_, days) -> days.sorted() }
     }
 
     fun itemsFor(player: GamePlayer, facts: Facts, rewards: RewardProperties): List<Item> = buildList {
-        val isWolf = player.role.isWolf
+        val isWolf = player.userId in facts.wolfSideUserIds
         val won = if (facts.winner == WinnerSide.WEREWOLF) isWolf else !isWolf
         when {
             won -> add(Item(RewardReason.WIN, rewards.winBonus))

@@ -110,6 +110,7 @@
         :key="`sheriff-${gameStore.state.sheriffElection.subPhase}`"
         :role-history="gameStore.state?.roleHistory ?? null"
         :my-task="gameStore.state?.myTask ?? null"
+        :mentor="gameStore.state?.mixedBlood?.mentor ?? null"
         :wolf-teammates="gameStore.state?.wolfTeammates ?? []"
         :election="gameStore.state.sheriffElection"
         :my-user-id="userStore.userId ?? ''"
@@ -154,6 +155,7 @@
         :guard-skip-allowed="gameStore.state.guardSkipAllowed ?? false"
         :rejection-count="nightRejections"
         :narration="nightNarration"
+        :mentor="gameStore.state.mixedBlood?.mentor ?? null"
         @select-player="handleNightSelect"
         @confirm="handleNightConfirm"
         @wolf-skip="handleWolfSkip"
@@ -173,6 +175,7 @@
         :key="`voting-${gameStore.state.votingPhase.subPhase}-${gameStore.state.dayNumber}`"
         :role-history="gameStore.state?.roleHistory ?? null"
         :my-task="gameStore.state?.myTask ?? null"
+        :mentor="gameStore.state?.mixedBlood?.mentor ?? null"
         :wolf-teammates="gameStore.state?.wolfTeammates ?? []"
         :game-id="Number(route.params.gameId)"
         :voting-phase="gameStore.state.votingPhase"
@@ -208,6 +211,7 @@
         :key="`${gameStore.state.dayPhase.subPhase}-${gameStore.state.dayPhase.dayNumber}`"
         :role-history="gameStore.state?.roleHistory ?? null"
         :my-task="gameStore.state?.myTask ?? null"
+        :mentor="gameStore.state?.mixedBlood?.mentor ?? null"
         :wolf-teammates="gameStore.state?.wolfTeammates ?? []"
         :game-id="Number(route.params.gameId)"
         :day-phase="gameStore.state.dayPhase"
@@ -633,6 +637,7 @@ const NIGHT_TURN_ACTIONS = new Set([
   'GARGOYLE_CONFIRM',
   'WOLF_BEAUTY_CHARM',
   'WOLF_BEAUTY_SKIP',
+  'MIXED_BLOOD_PICK',
 ])
 
 // Wraps gameService.submitAction to always include the gameId from the route
@@ -920,7 +925,13 @@ async function handleWolfSkip() {
   await action({ actionType: 'WOLF_SKIP' })
 }
 async function handleNightAction(actionType: string, targetId?: string) {
-  await action({ actionType, targetId })
+  const res = await action({ actionType, targetId })
+  // The 混血兒 pick is private (nothing is broadcast), so re-read our own state to show the confirm card.
+  if (actionType === 'MIXED_BLOOD_PICK' && res?.success) {
+    const timerSeqAtFetch = gameStore.timerSeq
+    const state = await gameService.getState(String(route.params.gameId))
+    gameStore.setState(state, { timerSeqAtFetch })
+  }
 }
 async function handleGuardSkip() {
   await action({ actionType: 'GUARD_SKIP' })

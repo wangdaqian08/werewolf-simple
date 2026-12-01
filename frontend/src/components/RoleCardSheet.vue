@@ -28,6 +28,12 @@
               {{ $t('common.seatDot', { n: mate.seatIndex, name: mate.nickname }) }}
             </div>
           </div>
+          <div v-if="mentor" class="rc-section" data-testid="rc-mentor">
+            <div class="rc-section-title">{{ $t('roleCard.mentor') }}</div>
+            <div class="rc-mentor">
+              {{ $t('common.seatDot', { n: mentor.seatIndex, name: mentor.nickname }) }}
+            </div>
+          </div>
           <div v-if="excludes.length && !inGame" class="rc-section" data-testid="rc-excludes">
             <div class="rc-section-title">{{ $t('roleCard.excludes') }}</div>
             <div class="rc-excludes">
@@ -56,6 +62,7 @@ import { useScrollLock } from '@/composables/useScrollLock'
 import { t } from '@/i18n'
 import type { GamePlayer, RoleHistory as RoleHistoryData, MyTask } from '@/types'
 import {
+  isVillagerSideRole,
   excludedRoles,
   isWolfRole,
   roleDefinition,
@@ -75,6 +82,8 @@ const props = defineProps<{
   /** Own role card only: my 单局任务. */
   task?: MyTask | null
   teammates?: GamePlayer[]
+  /** 混血兒's own card: my 榜樣. */
+  mentor?: { seatIndex: number; nickname: string } | null
   history?: RoleHistoryData | null
   /** In a running game the role set is fixed, so which roles cannot share a room is noise. */
   inGame?: boolean
@@ -83,7 +92,7 @@ const emit = defineEmits<{ close: [] }>()
 useScrollLock(() => true)
 
 const team = computed(() =>
-  isWolfRole(props.role) ? 'wolf' : props.role === 'VILLAGER' ? 'village' : 'special',
+  isWolfRole(props.role) ? 'wolf' : isVillagerSideRole(props.role) ? 'village' : 'special',
 )
 const excludes = computed(() => excludedRoles(props.role))
 const rules = computed(() => t(`role.rules.${props.role}`).split('\n'))
@@ -202,6 +211,12 @@ const rules = computed(() => t(`role.rules.${props.role}`).split('\n'))
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--red);
+}
+/* Not the red 狼隊友 colour: red would read as "wolf". */
+.rc-mentor {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
 }
 .rc-mate-dead {
   color: var(--muted);

@@ -51,7 +51,7 @@ class UserStatsIntegrationTest {
 
     private fun seed(
         user: Login, role: PlayerRole, winner: WinnerSide?,
-        endedAt: LocalDateTime? = LocalDateTime.now(), score: Int = 0,
+        endedAt: LocalDateTime? = LocalDateTime.now(), score: Int = 0, wolfSide: Boolean? = null,
     ) {
         val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = user.userId, totalPlayers = 6))
         val gameId = gameRepository.save(Game(roomId = room.roomId!!, hostUserId = user.userId).also {
@@ -59,7 +59,7 @@ class UserStatsIntegrationTest {
             it.endedAt = endedAt
         }).gameId!!
         gamePlayerRepository.save(
-            GamePlayer(gameId = gameId, userId = user.userId, seatIndex = 1, role = role).also { it.scoreEarned = score },
+            GamePlayer(gameId = gameId, userId = user.userId, seatIndex = 1, role = role).also { it.scoreEarned = score; it.wolfSide = wolfSide },
         )
     }
 
@@ -87,6 +87,30 @@ class UserStatsIntegrationTest {
         assertThat(s.good.wins).isEqualTo(1)
         assertThat(s.good.losses).isEqualTo(0)
         assertThat(s.winRate).isEqualTo(66)
+    }
+
+    @Test
+    fun `a mixed blood counts on its stored side`() {
+        val u = login()
+        seed(u, PlayerRole.MIXED_BLOOD, WinnerSide.WEREWOLF, wolfSide = true)
+        seed(u, PlayerRole.MIXED_BLOOD, WinnerSide.WEREWOLF, wolfSide = false)
+        val s = userStatsService.statsFor(u.userId)
+        assertThat(s.wolf.wins).isEqualTo(1)
+        assertThat(s.wolf.losses).isEqualTo(0)
+        assertThat(s.good.wins).isEqualTo(0)
+        assertThat(s.good.losses).isEqualTo(1)
+    }
+
+    @Test
+    fun `ranked records count a mixed blood on its stored side`() {
+        val me = login()
+        val other = login()
+        repeat(5) { seed(other, PlayerRole.MIXED_BLOOD, WinnerSide.WEREWOLF, wolfSide = true) }
+        repeat(5) { seed(me, PlayerRole.SEER, WinnerSide.VILLAGER) }
+        val rec = gamePlayerRepository.findRankedRecords(
+            me.userId, PlayerRole.entries.filter { it.isWolf }, WinnerSide.WEREWOLF, WinnerSide.VILLAGER,
+        ).single { it.userId == other.userId }
+        assertThat(rec.wins).isEqualTo(5)
     }
 
     @Test

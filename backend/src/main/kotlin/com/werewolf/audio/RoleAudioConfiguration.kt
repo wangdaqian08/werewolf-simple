@@ -29,7 +29,8 @@ class RoleAudioConfiguration {
             KnightAudioConfig(),
             GravekeeperAudioConfig(),
             GargoyleAudioConfig(),
-            WolfBeautyAudioConfig()
+            WolfBeautyAudioConfig(),
+            MixedBloodAudioConfig()
         )
 
         RoleRegistry.registerAll(configs)

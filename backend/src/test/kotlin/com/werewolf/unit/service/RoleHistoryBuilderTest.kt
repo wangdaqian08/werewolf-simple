@@ -249,4 +249,17 @@ class RoleHistoryBuilderTest {
         assertThat(e.map { it["round"] to it["action"] }).containsExactly(1 to "KILL", 2 to "KILL", 2 to "CHARM")
         assertThat(target(e[2])).isEqualTo(mapOf("userId" to "guard", "nickname" to "N-guard", "seatIndex" to 3))
     }
+
+    @Test
+    fun `mixed blood history lists its night-1 pick once, and nothing before it picked`() {
+        val mb = player("mb", 10, PlayerRole.MIXED_BLOOD).also { it.mentorUserId = "seer" }
+        val nights = listOf(night(1), night(2))
+        val h = build(mb, game(GamePhase.NIGHT, 3), nights, players + mb)
+
+        assertThat(h!!["role"]).isEqualTo("MIXED_BLOOD")
+        val e = entries(h)
+        assertThat(e.map { it["round"] to it["action"] }).containsExactly(1 to "MENTOR")
+        assertThat(target(e[0])).isEqualTo(mapOf("userId" to "seer", "nickname" to "N-seer", "seatIndex" to 2))
+        assertThat(entries(build(mb.also { it.mentorUserId = null }, game(GamePhase.NIGHT, 3), nights, players + mb))).isEmpty()
+    }
 }

@@ -24,7 +24,12 @@ data class PlayerReview(
     val reward: MyReward?,
     /** The viewer's own 单局任务; null when they were dealt none. */
     val task: ReviewTask? = null,
+    /** The viewer's own camp and result when they were the 混血兒; null for everyone else. */
+    val mixedBlood: MyMixedBlood? = null,
 )
+
+/** [won] is null for a game with no winner. */
+data class MyMixedBlood(val wolfSide: Boolean, val won: Boolean?)
 
 /** Why the viewer earned what they did — the lines of [RewardBreakdown]. */
 enum class RewardReason { WIN, WOLF_SURVIVAL, PARTICIPATION, SHERIFF, WOLF_VOTE }
@@ -120,6 +125,10 @@ sealed interface MyNightAction {
     /** [exiled] = yesterday's vote-out, null when there was none; [result] is what the gravekeeper was told. */
     @JsonTypeName("GRAVEKEEPER")
     data class Gravekeeper(val exiled: PlayerSeat?, val result: GravekeeperResult?) : MyNightAction
+
+    /** The 混血兒's night-1 pick; null = it never picked. */
+    @JsonTypeName("MIXED_BLOOD")
+    data class MixedBlood(val target: PlayerSeat?) : MyNightAction
 
     /** The gargoyle's own turn: [role] is what it was told about [target]; [kill] only on nights it was the lone killer. */
     @JsonTypeName("GARGOYLE")

@@ -21,6 +21,7 @@ import com.werewolf.service.WalletService
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.assertj.core.api.Assertions.assertThat
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.junit.jupiter.MockitoSettings
@@ -189,5 +190,20 @@ class RewardSettlementServiceTest {
         stub(listOf(player("v1", PlayerRole.VILLAGER)))
         service.settle(gameId, WinnerSide.VILLAGER)
         verify(perkSettlementService).settleForGame(gameId, cancelled = false)
+    }
+
+    @Test
+    fun `settle writes wolfSide only on the mixed blood row`() {
+        fun settledWolfSide(mentor: PlayerRole?): Map<String, Boolean?> {
+            val wolf = player("w1", PlayerRole.WEREWOLF)
+            val mb = player("mb", PlayerRole.MIXED_BLOOD).also { m -> m.mentorUserId = mentor?.let { if (it.isWolf) "w1" else "v1" } }
+            val v = player("v1", PlayerRole.VILLAGER)
+            stub(listOf(wolf, mb, v))
+            service.settle(gameId, WinnerSide.VILLAGER)
+            return listOf(wolf, mb, v).associate { it.userId to it.wolfSide }
+        }
+        assertThat(settledWolfSide(PlayerRole.WEREWOLF)).containsEntry("mb", true).containsEntry("w1", null).containsEntry("v1", null)
+        assertThat(settledWolfSide(PlayerRole.VILLAGER)).containsEntry("mb", false)
+        assertThat(settledWolfSide(null)).containsEntry("mb", false)
     }
 }

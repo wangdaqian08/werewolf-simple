@@ -61,3 +61,13 @@ describe('RoleRevealCard — 机械狼 and 通灵师', () => {
     expect(wrapper.find('[data-testid="role-reveal-desc"]').text()).toContain('具體身份')
   })
 })
+
+describe('RoleRevealCard — 混血兒', () => {
+  it('shows the name with the green village label', () => {
+    const wrapper = mount(RoleRevealCard, { props: { role: 'MIXED_BLOOD', revealed: true } })
+    expect(wrapper.text()).toContain('混血兒')
+    expect(wrapper.text()).toContain('🧬')
+    expect(wrapper.find('.role-label-village').exists()).toBe(true)
+    expect(wrapper.find('.role-teammates').exists()).toBe(false)
+  })
+})

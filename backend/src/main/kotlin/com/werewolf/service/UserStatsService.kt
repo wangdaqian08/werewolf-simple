@@ -21,8 +21,10 @@ data class UserStats(
 data class RankedRecord(val userId: String, val games: Long, val wins: Long)
 
 /** One finished game from one player's seat; the JPQL constructor target. */
-data class FinishedResult(val gameId: Int, val role: PlayerRole, val winner: WinnerSide, val endedAt: LocalDateTime) {
-    val won: Boolean get() = role.isWolf == (winner == WinnerSide.WEREWOLF)
+data class FinishedResult(val gameId: Int, val role: PlayerRole, val winner: WinnerSide, val endedAt: LocalDateTime, val wolfSide: Boolean?) {
+    /** The 混血兒 stores its side; every other role has none stored and follows its role. */
+    val onWolfSide: Boolean get() = wolfSide ?: role.isWolf
+    val won: Boolean get() = onWolfSide == (winner == WinnerSide.WEREWOLF)
 }
 
 /** One player's 戰績分 and when the last game that added to it ended (earlier = reached it first). */
@@ -72,7 +74,7 @@ class UserStatsService(
         val mine = gamePlayerRepository.findFinishedResultsFor(userId).sortedWith(compareByDescending<FinishedResult> { it.endedAt }.thenByDescending { it.gameId })
         val wins = mine.count { it.won }
         val games = mine.size
-        val (wolfGames, goodGames) = mine.partition { it.role.isWolf }
+        val (wolfGames, goodGames) = mine.partition { it.onWolfSide }
         val percentile = if (games < MIN_GAMES_TO_RANK) null else {
             val others = gamePlayerRepository.findRankedRecords(
                 userId, PlayerRole.entries.filter { it.isWolf }, WinnerSide.WEREWOLF, WinnerSide.VILLAGER,

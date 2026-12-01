@@ -53,6 +53,8 @@ class GameService(
             return GameActionResult.Rejected("Knight and Gravekeeper cannot be on the same board")
         if (room.hasMechanicalWolf && room.hasGargoyle)
             return GameActionResult.Rejected("Mechanical Wolf and Gargoyle cannot be on the same board")
+        if (room.hasMechanicalWolf && room.hasMixedBlood)
+            return GameActionResult.Rejected("Mechanical Wolf and Mixed Blood cannot be on the same board")
 
         val roomPlayers = roomPlayerRepository.findByRoomId(roomId)
         if (roomPlayers.size < 4)
@@ -626,6 +628,19 @@ class GameService(
                 )
             },
             "myRolePick" to perkService.myRolePick(gameId, requestingUserId),
+            // Private: only the 混血兒 itself gets its mentor; camp and result only once the game is over.
+            "mixedBlood" to myPlayer?.takeIf { it.role == PlayerRole.MIXED_BLOOD }?.let { mb ->
+                val over = game.phase == GamePhase.GAME_OVER && game.winner != null
+                val wolfSide = RoleRules.onWolfSide(mb, players)
+                mapOf(
+                    "mentor" to mb.mentorUserId?.let { id ->
+                        players.find { it.userId == id }?.let { mapOf("userId" to id, "seatIndex" to it.seatIndex, "nickname" to displayNameFor(id)) }
+                    },
+                    "mentorRole" to if (over) players.find { it.userId == mb.mentorUserId }?.role?.name else null,
+                    "wolfSide" to if (over) wolfSide else null,
+                    "won" to if (over) wolfSide == (game.winner == WinnerSide.WEREWOLF) else null,
+                )
+            },
             // Wolves know each other all game (role card); everyone else gets an empty list.
             "wolfTeammates" to if (myPlayer?.role?.isPackWolf == true) {
                 players.filter { it.role.isPackWolf && it.userId != requestingUserId }.sortedBy { it.seatIndex }.map { it.userId }
@@ -662,7 +677,10 @@ class GameService(
                     "idiotRevealed" to p.idiotRevealed,
                     "removedByHost" to p.removedByHost,
                     "role"          to if (p.userId == requestingUserId || game.phase == GamePhase.GAME_OVER) p.role.name else null,
-                )
+                ) + if (game.phase == GamePhase.GAME_OVER && p.role == PlayerRole.MIXED_BLOOD)
+                    // The key is absent until then: the mentor is public only once the game is over (the role is too).
+                    mapOf("mentorSeatIndex" to players.find { it.userId == p.mentorUserId }?.seatIndex)
+                else emptyMap()
             },
         )
     }

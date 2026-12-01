@@ -149,6 +149,16 @@ class JsonWireFormatTest {
     fun `STOMP events keep their JSON shape`() = assertJson(events) { stompJson(it as DomainEvent) }
 
     @Test
+    fun `MIXED_BLOOD and MIXED_BLOOD_PICK serialize as their names`() = assertJson(
+        listOf(
+            DomainEvent.NightSubPhaseChanged(1, NightSubPhase.MIXED_BLOOD_PICK) to
+                    """{"type":"NightSubPhaseChanged","gameId":1,"subPhase":"MIXED_BLOOD_PICK"}""",
+            DomainEvent.RoleAssigned(1, "u1", PlayerRole.MIXED_BLOOD) to
+                    """{"type":"RoleAssigned","gameId":1,"userId":"u1","role":"MIXED_BLOOD"}""",
+        )
+    ) { stompJson(it as DomainEvent) }
+
+    @Test
     fun `every DomainEvent subtype has a pinned shape`() {
         assertThat(events.map { it.first::class }).containsExactlyInAnyOrderElementsOf(DomainEvent::class.sealedSubclasses)
     }

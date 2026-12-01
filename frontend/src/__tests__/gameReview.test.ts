@@ -70,9 +70,12 @@ function render(
   rewards: ReviewReward[] = [],
   rolePicks: ReviewRolePick[] = [],
   tasks: ReviewTask[] = [],
+  mixedBloodResult: GameReviewData['mixedBloodResult'] = null,
 ) {
   return mount(GameReview, {
-    props: { review: { winner, players: roster, rounds, rewards, rolePicks, tasks } },
+    props: {
+      review: { winner, players: roster, rounds, rewards, rolePicks, tasks, mixedBloodResult },
+    },
   })
 }
 const lines = (wrapper: ReturnType<typeof render>) =>
@@ -121,6 +124,18 @@ describe('GameReview', () => {
     expect(w.find('[data-testid="review-role-pick-1"]').text()).toContain('狼人')
     expect(w.find('[data-testid="review-role-pick-9"]').text()).toContain('未抽中')
     expect(w.find('[data-testid="review-role-pick-9"]').text()).toContain('神')
+  })
+
+  it('role picks: a 点将卡·混血兒 pick names the 混血兒', () => {
+    const mb = P(10, 'Mo', 'MIXED_BLOOD')
+    const w = render(
+      [],
+      'VILLAGER',
+      [...players, mb],
+      [],
+      [{ player: mb, choice: 'MIXED_BLOOD', tookEffect: true }],
+    )
+    expect(w.find('[data-testid="review-role-pick-10"]').text()).toContain('混血兒')
   })
 
   it('role picks: no section when nobody picked', () => {
@@ -630,5 +645,25 @@ describe('GameReview', () => {
     expect(w.get('[data-testid="review-task"] [data-testid="task-score"]').text()).toBe(
       '+30 戰績分',
     )
+  })
+  it('game review: night 1 shows the 混血兒 pick first, and the personal result at the end', () => {
+    const mb = P(3, 'Mix', 'MIXED_BLOOD')
+    const wrapper = render(
+      [{ day: 1, night: night({ mixedBlood: { actor: mb, target: w1 } }), events: [] }],
+      'WEREWOLF',
+      players,
+      [],
+      [],
+      [],
+      { player: mb, wolfSide: true, won: true },
+    )
+    const text = lines(wrapper)
+    expect(text).toContain('🧬 混血兒 3號 選擇 1號（狼人）為榜樣')
+    expect(text.findIndex((l) => l.startsWith('🧬 混血兒 3號 選擇'))).toBeLessThan(
+      text.findIndex((l) => l.startsWith('🐺')),
+    )
+    expect(
+      text.some((l) => l.includes('混血兒 3號') && l.includes('狼人陣營') && l.includes('勝利')),
+    ).toBe(true)
   })
 })

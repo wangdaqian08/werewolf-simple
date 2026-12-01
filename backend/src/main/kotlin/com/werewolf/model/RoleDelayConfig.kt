@@ -66,6 +66,9 @@ data class RoleDelayConfig(
         /** 石像鬼默认配置：同预言家（同机械狼） */
         val GARGOYLE_DEFAULT = SEER_DEFAULT
 
+        /** 混血儿默认配置：同预言家（单步选择，开局第一夜） */
+        val MIXED_BLOOD_DEFAULT = SEER_DEFAULT
+
         /** 狼美人默认配置：同守卫（单步选择） */
         val WOLF_BEAUTY_DEFAULT = GUARD_DEFAULT
 
@@ -86,6 +89,7 @@ data class RoleDelayConfig(
                 PlayerRole.GRAVEKEEPER -> GRAVEKEEPER_DEFAULT
                 PlayerRole.GARGOYLE -> GARGOYLE_DEFAULT
                 PlayerRole.WOLF_BEAUTY -> WOLF_BEAUTY_DEFAULT
+                PlayerRole.MIXED_BLOOD -> MIXED_BLOOD_DEFAULT
                 else -> RoleDelayConfig(30000L, 25000L) // 默认值
             }
         }
@@ -110,7 +114,8 @@ data class GameConfig(
         PlayerRole.MEDIUM to RoleDelayConfig.MEDIUM_DEFAULT,
         PlayerRole.GRAVEKEEPER to RoleDelayConfig.GRAVEKEEPER_DEFAULT,
         PlayerRole.GARGOYLE to RoleDelayConfig.GARGOYLE_DEFAULT,
-        PlayerRole.WOLF_BEAUTY to RoleDelayConfig.WOLF_BEAUTY_DEFAULT
+        PlayerRole.WOLF_BEAUTY to RoleDelayConfig.WOLF_BEAUTY_DEFAULT,
+        PlayerRole.MIXED_BLOOD to RoleDelayConfig.MIXED_BLOOD_DEFAULT
     ),
 
     /**

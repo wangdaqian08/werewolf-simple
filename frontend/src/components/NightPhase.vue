@@ -444,6 +444,19 @@
       :action-pending="actionPending"
       @action="sendNightAction"
     />
+    <!-- Night 1 only: the pick, then the confirm card (read from the server) until the night ends. -->
+    <MixedBloodTurn
+      v-else-if="
+        myRole === 'MIXED_BLOOD' &&
+        me?.isAlive &&
+        (subPhase === 'MIXED_BLOOD_PICK' || (mentor && nightPhase.dayNumber === 1))
+      "
+      :players="players"
+      :my-user-id="myUserId"
+      :mentor="mentor ?? null"
+      :action-pending="actionPending"
+      @action="sendNightAction"
+    />
     <MechWolfTurn
       v-else-if="
         (subPhase === 'MECH_WOLF_PICK' || subPhase === 'MECH_WOLF_RESULT') &&
@@ -544,6 +557,7 @@ import MediumTurn from '@/components/MediumTurn.vue'
 import GravekeeperTurn from '@/components/GravekeeperTurn.vue'
 import GargoyleTurn from '@/components/GargoyleTurn.vue'
 import WolfBeautyTurn from '@/components/WolfBeautyTurn.vue'
+import MixedBloodTurn from '@/components/MixedBloodTurn.vue'
 import {
   guardVariant,
   isGuardTarget,
@@ -569,6 +583,8 @@ const props = withDefaults(
     rejectionCount?: number
     // Host only: `night.narration.*` key of the line being narrated (see nightNarration.ts).
     narration?: string
+    // 混血兒 only: my 榜樣 once picked (state.mixedBlood.mentor).
+    mentor?: { userId: string; seatIndex: number; nickname: string } | null
   }>(),
   {
     // Vue 3 coerces a missing boolean prop to `false`, but the safe default
@@ -577,6 +593,7 @@ const props = withDefaults(
     // the prop (older mocks, tests, demo data) don't accidentally block
     // self-save for every witch.
     witchSelfSaveAllowed: true,
+    mentor: null,
   },
 )
 
@@ -705,6 +722,7 @@ const isMyTurn = computed(() => {
   if (sp === 'GRAVEKEEPER_RESULT') return role === 'GRAVEKEEPER'
   if (sp === 'GARGOYLE_PICK' || sp === 'GARGOYLE_RESULT') return role === 'GARGOYLE'
   if (sp === 'WOLF_BEAUTY_PICK') return role === 'WOLF_BEAUTY'
+  if (sp === 'MIXED_BLOOD_PICK') return role === 'MIXED_BLOOD'
   return false
 })
 
@@ -744,6 +762,7 @@ interface RoleMeta {
 const ROLE_META: Record<PlayerRole, RoleMeta> = {
   WEREWOLF: { emoji: '🐺', team: 'wolf' },
   VILLAGER: { emoji: '🌾', team: 'village' },
+  MIXED_BLOOD: { emoji: '🧬', team: 'village' },
   SEER: { emoji: '🔭', team: 'special' },
   WITCH: { emoji: '🔮', team: 'special' },
   HUNTER: { emoji: '🏹', team: 'special' },
@@ -793,6 +812,8 @@ const badgeSub = computed(() => {
       return props.nightPhase.wolfBeauty?.canCharm
         ? t('night.badge.wolfBeauty')
         : t('night.wolfBeauty.firstNight')
+    case 'MIXED_BLOOD_PICK':
+      return role === 'MIXED_BLOOD' ? t('night.badge.mixedBlood') : t('night.badge.closed')
     default:
       return ''
   }

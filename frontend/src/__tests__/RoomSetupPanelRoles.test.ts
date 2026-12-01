@@ -22,6 +22,7 @@ vi.mock('element-plus', async (importOriginal) => ({
 async function mountSetup(
   players = 1,
   roles: string[] = ['WEREWOLF', 'VILLAGER', 'SEER', 'WITCH', 'HUNTER'],
+  board = { totalPlayers: 9, wolfCount: 3 },
 ) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -31,8 +32,7 @@ async function mountSetup(
     hostId: 'u1',
     status: 'WAITING',
     config: {
-      totalPlayers: 9,
-      wolfCount: 3,
+      ...board,
       roles,
     },
     players: Array.from({ length: players }, (_, i) => ({
@@ -184,7 +184,7 @@ describe('RoomSetupPanel — 机械狼 and 騎士 never share a board', () => {
     expect(disabled(w, 'role-toggle-KNIGHT')).toBe(true)
     expect(card(w, 'KNIGHT').element.parentElement?.classList).toContain('card-blocked')
     expect(hint(w, 'KNIGHT').text()).toBe('⛓ 互斥')
-    expect(hint(w, 'MECHANICAL_WOLF').text()).toBe('排除 騎士、守墓人、石像鬼')
+    expect(hint(w, 'MECHANICAL_WOLF').text()).toBe('排除 騎士、守墓人、石像鬼、混血兒')
     await click(w, 'role-toggle-KNIGHT')
     expect(chipCount(w, 'KNIGHT')).toBe(0)
     expect(lastMessage()).toBe('騎士與機械狼不能同時選，請先關閉機械狼')
@@ -217,7 +217,7 @@ describe('RoomSetupPanel — 机械狼 and 騎士 never share a board', () => {
     )
     // The board itself is still flagged: each card names the role it excludes.
     expect(hint(w, 'KNIGHT').text()).toBe('排除 機械狼、守墓人')
-    expect(hint(w, 'MECHANICAL_WOLF').text()).toBe('排除 騎士、守墓人、石像鬼')
+    expect(hint(w, 'MECHANICAL_WOLF').text()).toBe('排除 騎士、守墓人、石像鬼、混血兒')
   })
 
   it('turning one off frees the other', async () => {
@@ -500,5 +500,65 @@ describe('RoomSetupPanel — 選擇角色 page', () => {
       '9 人 · 狼人 3 · 神職 3（2–4） · 村民 3',
     )
     expect(w.find('[data-testid="role-hint-VILLAGER"]').text()).toBe('×3 自動補')
+  })
+})
+
+describe('RoomSetupPanel — 混血兒 takes one villager seat', () => {
+  beforeEach(() => h.messageMock.mockReset())
+  const click = (w: Wrapper, id: string) => w.find(`[data-testid="${id}"]`).trigger('click')
+  const hint = (w: Wrapper, id: string) => w.find(`[data-testid="role-hint-${id}"]`)
+  const bar = (w: Wrapper) => w.find('[data-testid="role-count-bar"]').text().replace(/\s+/g, ' ')
+
+  it('sits in the 村民 group and costs a villager seat, not a god seat', async () => {
+    const w = await mountSetup()
+    const group = card(w, 'MIXED_BLOOD').element.closest('.role-card')?.parentElement
+    expect(group?.textContent).toContain('村民')
+    expect(bar(w)).toBe('9 人 · 狼人 3 · 神職 3（2–4） · 村民 3')
+    await click(w, 'role-toggle-MIXED_BLOOD')
+    expect(chipCount(w, 'MIXED_BLOOD')).toBe(1)
+    expect(chipCount(w, 'VILLAGER')).toBe(2)
+    expect(bar(w)).toBe('9 人 · 狼人 3 · 神職 3（2–4） · 村民 2 · 混血兒 1')
+  })
+
+  it('blocks 機械狼 both ways with the ⛓ tag', async () => {
+    const w = await mountSetup()
+    await click(w, 'role-toggle-MIXED_BLOOD')
+    expect(card(w, 'MECHANICAL_WOLF').element.parentElement?.classList).toContain('card-blocked')
+    expect(hint(w, 'MECHANICAL_WOLF').text()).toBe('⛓ 互斥')
+    expect(hint(w, 'MIXED_BLOOD').text()).toBe('排除 機械狼')
+    await click(w, 'role-toggle-MIXED_BLOOD') // off
+    await click(w, 'role-toggle-MECHANICAL_WOLF')
+    expect(card(w, 'MIXED_BLOOD').element.parentElement?.classList).toContain('card-blocked')
+    expect(hint(w, 'MIXED_BLOOD').text()).toBe('⛓ 互斥')
+  })
+
+  it('cannot be turned on when only one villager seat is left', async () => {
+    const w = await mountSetup(1, undefined, { totalPlayers: 6, wolfCount: 2 })
+    expect(bar(w)).toContain('村民 1')
+    await click(w, 'role-toggle-MIXED_BLOOD')
+    expect(chipCount(w, 'MIXED_BLOOD')).toBe(0)
+    expect(lastMessage()).toBe('至少要留 1 個村民名額')
+  })
+
+  it('stays on when the player count changes', async () => {
+    const w = await mountSetup()
+    await click(w, 'role-toggle-MIXED_BLOOD')
+    await click(w, 'player-count-increment')
+    expect(chipCount(w, 'MIXED_BLOOD')).toBe(1)
+    await click(w, 'player-count-decrement')
+    await click(w, 'player-count-decrement')
+    expect(chipCount(w, 'MIXED_BLOOD')).toBe(1)
+  })
+
+  it('add-wolf is disabled when the extra wolf would leave no plain villager', async () => {
+    const gods = ['SEER', 'WITCH', 'HUNTER', 'GUARD']
+    const board = { totalPlayers: 9, wolfCount: 3 }
+    const base = ['WEREWOLF', 'VILLAGER', ...gods]
+    const without = await mountSetup(1, base, board)
+    expect(
+      without.find('[data-testid="wolf-count-increment"]').attributes('disabled'),
+    ).toBeUndefined()
+    const withMb = await mountSetup(1, [...base, 'MIXED_BLOOD'], board)
+    expect(withMb.find('[data-testid="wolf-count-increment"]').attributes('disabled')).toBeDefined()
   })
 })

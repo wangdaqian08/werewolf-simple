@@ -94,7 +94,7 @@ class GravekeeperHandlerTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = PlayerRole::class, names = ["VILLAGER", "HUNTER", "KNIGHT"])
+    @EnumSource(value = PlayerRole::class, names = ["VILLAGER", "HUNTER", "KNIGHT", "MIXED_BLOOD"])
     fun `good exiled yesterday reads GOOD`(role: PlayerRole) {
         exile(day = 1, role = role)
         val np = night(2)

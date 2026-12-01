@@ -588,4 +588,38 @@ class PlayerReviewBuilderTest {
 
         assertThat(review.rounds.last().events.map { it::class }).containsExactly(PlayerDayEvent.Vote::class, PlayerDayEvent.CharmDeath::class)
     }
+
+    // ── 混血兒 ────────────────────────────────────────────────────────────────
+
+    private fun mixedBoard(mentor: String? = "seer") = board() +
+        GamePlayer(gameId = gameId, userId = "mb", seatIndex = 10, role = PlayerRole.MIXED_BLOOD).also { it.mentorUserId = mentor }
+
+    private fun mixedReview(viewer: String, mentor: String? = "seer", winner: WinnerSide = WinnerSide.WEREWOLF) = PlayerReviewBuilder.build(
+        Game(roomId = 1, hostUserId = "w1").also { it.phase = GamePhase.GAME_OVER; it.winner = winner },
+        mixedBoard(mentor), listOf(night(1), night(2)), emptyList(), emptySet(), viewer, emptyMap(), emptyList(),
+    ) { "N-$it" }
+
+    @Test
+    fun `player review of the mixed blood shows its pick and personal result`() {
+        val review = mixedReview("mb", mentor = "w1")
+
+        val action = review.rounds[0].night!!.action as MyNightAction.MixedBlood
+        // The game is over: the pick line names the role model's true role, wolf or good.
+        assertThat(action.target).isEqualTo(seat("w1", role = PlayerRole.WEREWOLF))
+        assertThat((mixedReview("mb", mentor = "seer").rounds[0].night!!.action as MyNightAction.MixedBlood).target)
+            .isEqualTo(seat("seer", role = PlayerRole.SEER))
+        assertThat(mapper.writeValueAsString(action)).contains("\"type\":\"MIXED_BLOOD\"")
+        assertThat(review.rounds[1].night!!.action).isNull()
+        assertThat(review.mixedBlood).isEqualTo(MyMixedBlood(wolfSide = true, won = true))
+        assertThat(mixedReview("mb", mentor = "w1", winner = WinnerSide.VILLAGER).mixedBlood!!.won).isFalse()
+    }
+
+    @Test
+    fun `player review of the mentor does not mention the pick`() {
+        val review = mixedReview("seer")
+
+        assertThat(review.mixedBlood).isNull()
+        assertThat(review.rounds[0].night!!.action).isInstanceOf(MyNightAction.Seer::class.java)
+        assertThat(mapper.writeValueAsString(review)).doesNotContain("MIXED_BLOOD", "mentor")
+    }
 }

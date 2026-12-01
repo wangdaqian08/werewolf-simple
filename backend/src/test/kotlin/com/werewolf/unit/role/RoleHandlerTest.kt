@@ -54,8 +54,9 @@ class RoleHandlerTest {
     // ── Wake order ────────────────────────────────────────────────────────────
 
     @Test
-    fun `night handlers wake in @Order - gargoyle, wolves, wolf beauty, mech wolf, witch, seer, medium, gravekeeper, guard`() {
+    fun `night handlers wake in @Order - mixed blood, gargoyle, wolves, wolf beauty, mech wolf, witch, seer, medium, gravekeeper, guard`() {
         val order = listOf(
+            com.werewolf.game.role.MixedBloodHandler::class,
             com.werewolf.game.role.GargoyleHandler::class,
             WerewolfHandler::class,
             com.werewolf.game.role.WolfBeautyHandler::class,
@@ -67,7 +68,7 @@ class RoleHandlerTest {
             GuardHandler::class,
         ).map { it.java.getAnnotation(org.springframework.core.annotation.Order::class.java).value }
 
-        assertThat(order).containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8)
+        assertThat(order).containsExactly(-1, 0, 1, 2, 3, 4, 5, 6, 7, 8)
     }
 
     // ── WerewolfHandler ───────────────────────────────────────────────────────
@@ -422,6 +423,17 @@ class RoleHandlerTest {
             val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
 
             assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+            val seerResult = (result as GameActionResult.Success).events[0] as DomainEvent.SeerResult
+            assertThat(seerResult.isWerewolf).isFalse()
+        }
+
+        @Test
+        fun `seer sees MIXED_BLOOD as not a werewolf`() {
+            val ctx = seerCtx(targetRole = PlayerRole.MIXED_BLOOD)
+            whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+
+            val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
+
             val seerResult = (result as GameActionResult.Success).events[0] as DomainEvent.SeerResult
             assertThat(seerResult.isWerewolf).isFalse()
         }

@@ -215,6 +215,24 @@ describe('nightRoleOrder (mechanical wolf / medium boards)', () => {
     expect(m.backendRolePerFile['seer_open_eyes.mp3']).toBeUndefined()
     expect(m.totalFiles).toBe(2 * (10 + 2) + 2 * 2)
   })
+
+  it('opens night 1 only with the mixed blood', () => {
+    const board = { mixedBlood: true }
+    expect(nightRoleOrder(board, 1).slice(0, 2)).toEqual([
+      'mixed_blood_open_eyes.mp3',
+      'mixed_blood_close_eyes.mp3',
+    ])
+    expect(nightRoleOrder(board, 2)).toEqual(NIGHT_ROLE_ORDER)
+    const lines = [
+      ...syntheticNightLines(7, {}, nightRoleOrder(board, 1)),
+      ...syntheticNightLines(7, {}, nightRoleOrder(board, 2)),
+    ]
+    expect(findNightOrderViolations(lines, '7', 2, board)).toEqual([])
+    const m = buildGameAudioManifest({ nights: 2, dayCues: 2, board })
+    expect(m.backendRolePerFile['mixed_blood_open_eyes.mp3']).toBe(1)
+    expect(m.backendRolePerFile['wolf_open_eyes.mp3']).toBe(2)
+    expect(m.totalFiles).toBe(10 + 8 + 2 * 2 + 2 * 2)
+  })
 })
 
 describe('countRoleAliveLines', () => {

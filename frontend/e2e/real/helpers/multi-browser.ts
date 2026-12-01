@@ -304,6 +304,7 @@ export async function setupGame(
       'GRAVEKEEPER',
       'GARGOYLE',
       'WOLF_BEAUTY',
+      'MIXED_BLOOD',
     ]
 
     // For each optional role, toggle to match desired state. Retry up to
