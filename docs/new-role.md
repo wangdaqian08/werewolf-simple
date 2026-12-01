@@ -20,7 +20,7 @@ and not only in a chat transcript.
 | 守墓人 `GRAVEKEEPER` | ✅ Done (PR #186) |
 | 石像鬼 `GARGOYLE` | ✅ Done (rules: `docs/superpowers/specs/2026-11-17-gargoyle-design.md`), board partner of 守墓人 |
 | 狼美人 `WOLF_BEAUTY` | ✅ Done (rules: `docs/superpowers/specs/2026-11-18-wolf-beauty-demon-hunter-design.md`) |
-| 混血兒 `MIXED_BLOOD` | ✅ Done (rules: `docs/superpowers/specs/2026-11-29-mixed-blood-design.md`); narration still 0-byte placeholders |
+| 混血兒 `MIXED_BLOOD` | ✅ Done (rules: `docs/superpowers/specs/2026-11-29-mixed-blood-design.md`); narration recorded 2026-12-01 |
 
 ## Roles
 

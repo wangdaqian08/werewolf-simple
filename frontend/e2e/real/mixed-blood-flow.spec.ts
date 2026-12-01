@@ -305,7 +305,7 @@ test.describe('Mixed blood (real backend)', () => {
       lines.filter((l) => l.includes('-> REJECTED') && gameTag.test(l)),
       'no action was rejected',
     ).toEqual([])
-    // The 混血兒's (0-byte) cues open night 1 only; nights 2 and 3 start with the wolves.
+    // The 混血兒's cues open night 1 only; nights 2 and 3 start with the wolves.
     expect(
       findNightOrderViolations(lines, game.gameId, 3, { mixedBlood: true, guard: false }),
     ).toEqual([])
