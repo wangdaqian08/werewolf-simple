@@ -215,7 +215,7 @@ Pure presentation:
 - **Touch targets**: Minimum 88x88 pixels for buttons
 - **Font sizes**: Minimum 24px for readability
 - **Layouts**: Use Tailwind responsive utilities for adaptation
-- Changed a screen that /help shows? Rerun frontend/scripts/help-screenshots.mjs (see its header) and commit the new public/help/*.webp.
+- Changed a screen that /help shows? Rerun frontend/scripts/help-screenshots.mjs (see its header) and commit the new public/help-img/*.webp.
 
 ### Current Style: Style C — Ink & Paper
 

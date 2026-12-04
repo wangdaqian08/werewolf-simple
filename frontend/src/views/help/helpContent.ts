@@ -44,10 +44,10 @@ export const REWARD_LABELS: Record<RewardReason, { label: string; detail: string
   PARTICIPATION: { label: '參與', detail: '輸了的好人陣營' },
   WOLF_SURVIVAL: { label: '狼人存活', detail: '狼人輸了，活到第幾天算幾天' },
   SHERIFF: { label: '警長', detail: '當選警長，或之後接過警徽' },
-  WOLF_VOTE: { label: '投出狼人', detail: '白天投中狼人，每天最多一次' },
+  WOLF_VOTE: { label: '投出狼人', detail: '好人白天投中狼人，每天最多一次' },
 }
 
-const img = (name: string, alt: string): Block => ({ kind: 'img', src: `/help/${name}.webp`, alt })
+const img = (name: string, alt: string): Block => ({ kind: 'img', src: `/help-img/${name}.webp`, alt })
 const line = (...segs: Seg[]): Block => ({ kind: 'line', segs })
 const k = (t: string): Seg => ({ t, s: 'k' })
 const red = (t: string): Seg => ({ t, s: 'red' })
@@ -79,7 +79,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: 'settings',
     icon: '⚙️',
     title: '2 房間設置',
-    sub: '房主建房時選，開局後不能改',
+    sub: '房主建房時選，之後不能改',
     blocks: [
       img('set-sheriff', '警長競選開關'),
       line(ON, '第一天白天先', k('競選警長'), '。'),
@@ -94,16 +94,10 @@ export const HELP_SECTIONS: HelpSection[] = [
       img('set-perks', '道具開關'),
       line(ON, '玩家可以花金幣用', k('點將卡、首夜免死'), '。'),
       img('set-win-condition', '勝利條件開關'),
-      line(
-        OFF,
-        '經典：狼人數',
-        k(' ≥ 好人'),
-        '，狼人贏；',
-        ON,
-        '困難：狼人要',
-        k('殺光好人'),
-        '。',
-      ),
+      line(OFF, k('經典（屠邊）'), '：狼人殺光所有村民，或殺光所有神，就贏。'),
+      line(ON, k('困難（屠城）'), '：狼人要殺光所有好人。'),
+      line(ON, '白天投票後，狼人不少於好人，而且好人沒有反擊手段，狼人也贏。'),
+      line('角色和人數可以在房間裡改。'),
       img('role-select-exclusive', '選擇角色頁：點通靈師時提示與預言家不能同時選'),
       line('選角色時，', red('互斥'), '的角色不能同時選，點了會提示原因。'),
     ],
@@ -180,7 +174,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       {
         kind: 'seal',
         cases: ['沒抽中', '遊戲取消', '房間沒開局'],
-        note: '遊戲結束時自動退回，不用申請。',
+        note: '自動退回，不用申請。',
       },
       { kind: 'sub', title: '首夜免死', price: 'NIGHT1_IMMUNITY' },
       line('第一夜被狼人刀，', k('你不會死'), '。'),
@@ -232,7 +226,8 @@ export const HELP_SECTIONS: HelpSection[] = [
         testid: 'help-refund-days',
         segs: (f) => ['付款後 ', red(`${f.refund.days} 天內`), '才能申請退款。'],
       },
-      line('金幣', red('已經花掉'), '的訂單不能退。'),
+      line('付款後', red('用過金幣'), '（已退回的不算），就不能自助退款。'),
+      line('在房間裡不能申請，請先離開房間。'),
       {
         kind: 'line',
         segs: (f) => [k(`${f.refund.windowDays} 天內`), `只能自助退 ${f.refund.maxPerWindow} 次。`],

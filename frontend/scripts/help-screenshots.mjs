@@ -1,5 +1,5 @@
 /**
- * Regenerates the real-game screenshots shown on the /help page (frontend/public/help/*.webp).
+ * Regenerates the real-game screenshots shown on the /help page (frontend/public/help-img/*.webp).
  *
  * Run (mock mode, no backend):
  *   shell 1:  npm run dev -- --port 5190 --strictPort
@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const BASE = process.env.HELP_BASE_URL ?? 'http://localhost:5190'
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'help')
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'help-img')
 const EXPECTED = [
   'lobby', 'room-invite', 'room-seats', 'room-start',
   'set-sheriff', 'set-speech-order', 'set-witch-self-save', 'set-no-kill', 'set-guard-skip',

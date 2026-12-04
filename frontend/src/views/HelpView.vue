@@ -28,10 +28,8 @@
       >
         <summary>
           <span class="ic">{{ s.icon }}</span>
-          <div>
-            <h2>{{ s.title }}</h2>
-            <small>{{ s.sub }}</small>
-          </div>
+          <h2>{{ s.title }}</h2>
+          <small>{{ s.sub }}</small>
         </summary>
         <div class="body">
           <template v-for="(b, i) in s.blocks" :key="i">
@@ -266,9 +264,10 @@ details {
 summary {
   list-style: none;
   cursor: pointer;
-  display: flex;
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
   padding: 14px 16px;
   min-height: 64px;
 }
@@ -278,12 +277,15 @@ summary::-webkit-details-marker {
 }
 
 summary .ic {
+  grid-row: 1 / 3;
   font-size: 24px;
   width: 32px;
   text-align: center;
 }
 
 summary h2 {
+  grid-column: 2;
+  grid-row: 1;
   font:
     600 20px/1.2 'Noto Serif SC',
     serif;
@@ -291,6 +293,8 @@ summary h2 {
 }
 
 summary small {
+  grid-column: 2;
+  grid-row: 2;
   display: block;
   color: var(--muted);
   font-size: 14px;
@@ -298,6 +302,8 @@ summary small {
 }
 
 summary::after {
+  grid-column: 3;
+  grid-row: 1 / 3;
   content: '';
   margin-left: auto;
   width: 10px;
