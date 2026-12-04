@@ -54,9 +54,12 @@ All items below were confirmed by the owner in a grilling session on 2026-12-04.
 1. **Route** `/help`, lazy-loaded `HelpView.vue`, no `requiresAuth`.
 2. **Entry**: a「?」button in the lobby top-right, next to ☰, visible to everyone
    (☰ itself stays login-only). Also one link at the top of `/account`.
-3. **Language**: Traditional Chinese only (the game's default). Text lives in
-   `zh.ts` under `help.*`. `en.ts` gets no keys now; the help page shows Chinese
-   in English mode until a later PR translates it. Screenshots are taken in zh.
+3. **Language**: Traditional Chinese only (the game's default). The page copy lives
+   in a zh-only content file `frontend/src/views/help/helpContent.ts`, not in the
+   i18n catalogs: `i18nParity.test.ts` requires en and zh to hold the same keys.
+   Only the short UI label for the「?」entry points (`common.help`) goes in both
+   catalogs. The help page shows Chinese in English mode until a later PR
+   translates it. Screenshots are taken in zh.
 4. **Numbers from the backend** (owner chose this, 2026-12-04): one new public
    endpoint `GET /api/help/facts` (`permitAll`, GET only, no user data) returns
    - every active perk with `perkCode`, `name`, `priceCredits`, role-pick cards
@@ -66,6 +69,8 @@ All items below were confirmed by the owner in a grilling session on 2026-12-04.
      list `/api/rewards/rules` serves after login);
    - the self-refund limits from `application.yml`: `self-refund-days` (14),
      `self-refund-window-days` (30), `self-refund-max-per-window` (1).
+   `JwtFilter.shouldNotFilter` skips this path, so an expired token on a public page
+   does not return 401 (which would log the visitor out and send them to the lobby).
    The page fills prices, rewards and refund days from it, so a change in the DB or
    yml shows on the page. If the call fails, number blocks are hidden and the rest of
    the page still shows. Top-up pack prices are not listed; section 7 says to see the
