@@ -47,7 +47,11 @@ export const REWARD_LABELS: Record<RewardReason, { label: string; detail: string
   WOLF_VOTE: { label: '投出狼人', detail: '好人白天投中狼人，每天最多一次' },
 }
 
-const img = (name: string, alt: string): Block => ({ kind: 'img', src: `/help-img/${name}.webp`, alt })
+const img = (name: string, alt: string): Block => ({
+  kind: 'img',
+  src: `/help-img/${name}.webp`,
+  alt,
+})
 const line = (...segs: Seg[]): Block => ({ kind: 'line', segs })
 const k = (t: string): Seg => ({ t, s: 'k' })
 const red = (t: string): Seg => ({ t, s: 'red' })

@@ -1364,8 +1364,22 @@ export const MOCK_MY_PERKS: MyPerkActivation[] = [
 // Newest-first, mirroring one page of the real endpoint (PaymentService.listOrders).
 // Active production packs only (V19 + V42: the 1.99 starter pack is retired).
 export const MOCK_PRODUCTS: CreditProduct[] = [
-  { productKey: 'value', name: '超值包', credits: 300, bonusCredits: 30, priceCents: 499, currency: 'aud' },
-  { productKey: 'big', name: '豪华包', credits: 700, bonusCredits: 100, priceCents: 999, currency: 'aud' },
+  {
+    productKey: 'value',
+    name: '超值包',
+    credits: 300,
+    bonusCredits: 30,
+    priceCents: 499,
+    currency: 'aud',
+  },
+  {
+    productKey: 'big',
+    name: '豪华包',
+    credits: 700,
+    bonusCredits: 100,
+    priceCents: 999,
+    currency: 'aud',
+  },
 ]
 
 export const MOCK_PAYMENT_ORDERS: PaymentOrderSummary[] = [

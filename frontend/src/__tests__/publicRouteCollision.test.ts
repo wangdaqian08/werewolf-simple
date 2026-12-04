@@ -7,8 +7,15 @@ import router from '@/router'
 // route makes a full page load of /<name> return 301 -> 403 instead of the SPA.
 describe('public/ vs router', () => {
   it('no top-level public entry shares a name with a top-level route', () => {
-    const routes = new Set(router.getRoutes().map((r) => r.path.split('/')[1]).filter(Boolean))
-    const entries = readdirSync(resolve(__dirname, '../../public')).map((f) => f.replace(/\.[^.]+$/, ''))
+    const routes = new Set(
+      router
+        .getRoutes()
+        .map((r) => r.path.split('/')[1])
+        .filter(Boolean),
+    )
+    const entries = readdirSync(resolve(__dirname, '../../public')).map((f) =>
+      f.replace(/\.[^.]+$/, ''),
+    )
     expect(entries.filter((e) => routes.has(e))).toEqual([])
   })
 })
