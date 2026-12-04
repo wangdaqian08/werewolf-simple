@@ -61,6 +61,44 @@ const scale = (ms: number): number => (process.env.CI ? ms * 2 : ms)
 /** "N號" not preceded by another digit (so 1號 never matches 11號). */
 const seatRe = (seat: number) => new RegExp(`(?<!\\d)${seat}號`)
 
+type MyReview = {
+  reward: { total: number; items: { reason: string }[] } | null
+  mixedBlood?: { wolfSide: boolean; won: boolean | null } | null
+}
+
+/** The page owner's 玩家視角復盤 (GET /review/me): its settled coins and their working. */
+async function myReview(page: Page, gameId: string): Promise<MyReview | null> {
+  return page.evaluate(async (id: string) => {
+    const res = await fetch(`/api/game/${id}/review/me`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('jwt')}` },
+    })
+    return res.ok ? res.json() : null
+  }, gameId)
+}
+
+/**
+ * The settlement paid the 混血兒 for the camp it followed: WIN when that camp won, else the
+ * loser base of that camp (a wolf side lives on WOLF_SURVIVAL, a good side on PARTICIPATION).
+ * The result page's coins equal the ledger total in the review.
+ */
+async function expectPaidAs(page: Page, gameId: string, wolfSide: boolean, won: boolean) {
+  const review = await myReview(page, gameId)
+  expect(review?.mixedBlood, 'personal review: side and result').toEqual({ wolfSide, won })
+  const reasons = review?.reward?.items.map((i) => i.reason) ?? []
+  const base = won ? 'WIN' : wolfSide ? 'WOLF_SURVIVAL' : 'PARTICIPATION'
+  expect(reasons, `paid base ${base}`).toContain(base)
+  expect(
+    reasons.filter((r) => ['WIN', 'WOLF_SURVIVAL', 'PARTICIPATION'].includes(r)),
+    'exactly one base',
+  ).toEqual([base])
+  // A wolf-side 混血兒 never earns the wolf-vote bonus (it is not a good voter).
+  if (wolfSide) expect(reasons).not.toContain('WOLF_VOTE')
+  const state = await fetchGameState(page, gameId)
+  expect(state?.settlement?.myEarned, 'result-page coins = review total').toBe(
+    review?.reward?.total,
+  )
+}
+
 function only(ctx: GameContext, role: RoleName): BotInfo {
   const holder = (ctx.roleMap[role] ?? [])[0]
   assertNonNull(holder, `board must have a ${role}`)
@@ -300,6 +338,7 @@ test.describe('Mixed blood (real backend)', () => {
       expect(mine?.mixedBlood?.wolfSide, 'M3: still wolf side after its 榜樣 died').toBe(true)
       const won = mine?.mixedBlood?.won
       expect(won, 'a wolf-side 混血兒 loses when good wins').toBe(false)
+      await expectPaidAs(mbPage, game.gameId, true, false)
       for (const page of [mbPage, seerPage]) {
         await page.waitForURL(/\/result\//, { timeout: scale(15_000) })
         await expect(page.getByTestId(`reveal-mentor-${mb.seat}`)).toContainText(
@@ -417,6 +456,7 @@ test.describe('Mixed blood (real backend)', () => {
       expect(mine?.winner, 'every wolf is out').toBe('VILLAGER')
       expect(mine?.mixedBlood?.wolfSide, 'a villager 榜樣 puts it on the good side').toBe(false)
       expect(mine?.mixedBlood?.won, 'a good-side 混血兒 wins when good wins').toBe(true)
+      await expectPaidAs(mbPage, game.gameId, false, true)
       for (const page of [mbPage, seerPage]) {
         await page.waitForURL(/\/result\//, { timeout: scale(15_000) })
         await expect(page.getByTestId(`reveal-mentor-${mb.seat}`)).toContainText(

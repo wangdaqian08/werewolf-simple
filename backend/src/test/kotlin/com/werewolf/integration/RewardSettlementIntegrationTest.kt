@@ -3,9 +3,14 @@ package com.werewolf.integration
 import com.werewolf.model.*
 import com.werewolf.repository.*
 import com.werewolf.service.ActionLogService
+import com.werewolf.service.GameReviewService
+import com.werewolf.service.GameService
 import com.werewolf.service.RewardSettlementService
+import com.werewolf.service.UserStatsService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
@@ -30,6 +35,9 @@ class RewardSettlementIntegrationTest {
     @Autowired lateinit var creditTransactionRepository: CreditTransactionRepository
     @Autowired lateinit var actionLogService: ActionLogService
     @Autowired lateinit var rewardSettlementService: RewardSettlementService
+    @Autowired lateinit var gameService: GameService
+    @Autowired lateinit var gameReviewService: GameReviewService
+    @Autowired lateinit var userStatsService: UserStatsService
 
     private fun user(id: String) = userRepository.save(User(userId = id, nickname = "N-$id"))
 
@@ -170,6 +178,53 @@ class RewardSettlementIntegrationTest {
         // No 榜樣 → good side: participation, not the wolves' win bonus.
         assertThat(earned(gameId)).isEqualTo(mapOf("mnW" to 20, "mnV" to 5, "mnM" to 5))
         assertThat(gamePlayerRepository.findByGameId(gameId).single { it.userId == "mnM" }.wolfSide).isFalse()
+    }
+
+    /**
+     * Every mentor × winner: the result page (state), both reviews, the stored side (stats) and the
+     * coins must give the 混血兒 the same side and result. Day 1 game: a losing wolf side is paid
+     * 4 (one day), a losing good side 5 (participation), a winner 20.
+     */
+    @ParameterizedTest(name = "mentor={0} winner={1} → wolfSide={2} won={3} paid={4}")
+    @CsvSource(
+        "WEREWOLF, WEREWOLF, true,  true,  20",
+        "WEREWOLF, VILLAGER, true,  false, 4",
+        "VILLAGER, VILLAGER, false, true,  20",
+        "VILLAGER, WEREWOLF, false, false, 5",
+        "SEER,     VILLAGER, false, true,  20",
+        "SEER,     WEREWOLF, false, false, 5",
+        "NONE,     VILLAGER, false, true,  20",
+        "NONE,     WEREWOLF, false, false, 5",
+    )
+    fun `the mixed blood's side and result agree on every screen and in the coins`(
+        mentor: String, winner: WinnerSide, wolfSide: Boolean, won: Boolean, paid: Int,
+    ) {
+        val t = "mx${mentor.take(2)}${winner.name.take(1)}${System.nanoTime() % 100_000}"
+        val ids = mapOf("WEREWOLF" to "${t}W", "VILLAGER" to "${t}V", "SEER" to "${t}S")
+        val mb = "${t}M"
+        val gameId = seed(
+            listOf(ids.getValue("WEREWOLF") to PlayerRole.WEREWOLF, ids.getValue("VILLAGER") to PlayerRole.VILLAGER,
+                ids.getValue("SEER") to PlayerRole.SEER, mb to PlayerRole.MIXED_BLOOD),
+        )
+        gameRepository.save(gameRepository.findById(gameId).orElseThrow().also { it.winner = winner })
+        gamePlayerRepository.saveAll(gamePlayerRepository.findByGameId(gameId).onEach { if (it.userId == mb) it.mentorUserId = ids[mentor] })
+
+        rewardSettlementService.settle(gameId, winner)
+
+        @Suppress("UNCHECKED_CAST")
+        val state = gameService.getGameState(gameId, mb)["mixedBlood"] as Map<String, Any?>
+        assertThat(state["wolfSide"]).describedAs("result page side").isEqualTo(wolfSide)
+        assertThat(state["won"]).describedAs("result page outcome").isEqualTo(won)
+        assertThat(state["mentorRole"]).isEqualTo(mentor.takeIf { it != "NONE" })
+        val review = gameReviewService.getReview(gameId, mb).mixedBloodResult
+        assertThat(review?.wolfSide to review?.won).describedAs("game review").isEqualTo(wolfSide to won)
+        val mine = gameReviewService.getPlayerReview(gameId, mb).mixedBlood
+        assertThat(mine?.wolfSide to mine?.won).describedAs("personal review").isEqualTo(wolfSide to won)
+        assertThat(gamePlayerRepository.findByGameId(gameId).single { it.userId == mb }.wolfSide).isEqualTo(wolfSide)
+        val stats = userStatsService.statsFor(mb)
+        val camp = if (wolfSide) stats.wolf else stats.good
+        assertThat(camp.wins to camp.losses).describedAs("stats").isEqualTo(if (won) 1 to 0 else 0 to 1)
+        assertThat(earned(gameId)[mb]).describedAs("coins").isEqualTo(paid)
     }
 
     @Test

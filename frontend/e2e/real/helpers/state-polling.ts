@@ -37,9 +37,14 @@ type GameStateMinimal = {
     wolfSide: boolean | null
     won: boolean | null
   } | null
+  /** Game-end coins, once settled at GAME_OVER. */
+  settlement?: { myEarned?: number | null } | null
 }
 
-export async function fetchGameState(hostPage: Page, gameId: string): Promise<GameStateMinimal | null> {
+export async function fetchGameState(
+  hostPage: Page,
+  gameId: string,
+): Promise<GameStateMinimal | null> {
   return hostPage.evaluate(async (id: string) => {
     const token = localStorage.getItem('jwt')
     if (!token) return null
@@ -227,7 +232,9 @@ export async function readUnvotedAlivePlayerIds(
     if (subPhase !== 'VOTING' && subPhase !== 'RE_VOTING') return [] as string[]
     const voted = new Set<string>(state?.votingPhase?.votedPlayerIds ?? [])
     // canVote=false: a revealed idiot stays alive but never votes again.
-    return ((state?.players ?? []) as Array<{ isAlive: boolean; userId: string; canVote?: boolean }>)
+    return (
+      (state?.players ?? []) as Array<{ isAlive: boolean; userId: string; canVote?: boolean }>
+    )
       .filter((p) => p.isAlive && p.canVote !== false && !voted.has(p.userId))
       .map((p) => p.userId)
   }, gameId)
@@ -269,8 +276,9 @@ export async function readHostSeat(hostPage: Page, gameId: string): Promise<numb
     })
     if (!res.ok) return null
     const state = await res.json()
-    const me = ((state?.players ?? []) as Array<{ userId: string; seatIndex?: number; seat?: number }>)
-      .find((p) => p.userId === userId)
+    const me = (
+      (state?.players ?? []) as Array<{ userId: string; seatIndex?: number; seat?: number }>
+    ).find((p) => p.userId === userId)
     if (!me) return null
     // The state DTO uses `seatIndex` in some places and `seat` in others —
     // accept either to stay forward-compatible with the GamePlayerDto shape.
@@ -394,7 +402,11 @@ export async function waitForPhaseIn(
  * (RESULT_HIDDEN → RESULT_REVEALED / BADGE_HANDOVER) or the reveal ended
  * the game. Returns the phase the game is in afterwards.
  */
-export async function waitForDayRevealed(hostPage: Page, gameId: string, timeoutMs = 15_000): Promise<string> {
+export async function waitForDayRevealed(
+  hostPage: Page,
+  gameId: string,
+  timeoutMs = 15_000,
+): Promise<string> {
   let phase = ''
   await waitForCondition(
     async () => {
@@ -416,7 +428,11 @@ export async function waitForDayRevealed(hostPage: Page, gameId: string, timeout
  * onto `.game-wrap`, so this proves the STOMP update reached this page and
  * the UI moved — the backend-state polls above only prove the server did.
  */
-export async function waitForUiSubPhase(page: Page, subPhase: string, timeoutMs = 15_000): Promise<void> {
+export async function waitForUiSubPhase(
+  page: Page,
+  subPhase: string,
+  timeoutMs = 15_000,
+): Promise<void> {
   await page
     .locator(`.game-wrap[data-phase-sub="${subPhase}"]`)
     .first()
