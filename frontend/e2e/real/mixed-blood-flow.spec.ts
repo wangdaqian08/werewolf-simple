@@ -88,17 +88,62 @@ function bot(
   expect(ok, `${action} by ${actor.nick} accepted`).toBe(true)
 }
 
+interface NightPlan {
+  poison?: BotInfo
+  seerChecks: BotInfo
+  /** The seer checks from its own page and the result card must show this alignment. */
+  seerPage?: { page: Page; expect: 'wolf' | 'village' }
+}
+
+/** The pack passes (the last wolf lives to the end), the witch acts, the seer checks; then the day. */
+async function playNight(
+  game: GameContext,
+  cast: { seer: BotInfo; witch: BotInfo; lastWolf: BotInfo },
+  plan: NightPlan,
+): Promise<void> {
+  await reach(game, 'WEREWOLF_PICK')
+  bot(game, 'WOLF_SKIP', cast.lastWolf)
+  await reach(game, 'WITCH_ACT')
+  bot(game, 'WITCH_ACT', cast.witch, {
+    payload: JSON.stringify(
+      plan.poison
+        ? { useAntidote: false, poisonTargetUserId: plan.poison.userId }
+        : { useAntidote: false },
+    ),
+  })
+  await reach(game, 'SEER_PICK')
+  if (plan.seerPage) {
+    const page = plan.seerPage.page
+    await waitForUiSubPhase(page, 'SEER_PICK')
+    await page.locator(`.player-grid [data-seat="${plan.seerChecks.seat}"]`).click()
+    await page.getByTestId('seer-check').click()
+    await reach(game, 'SEER_RESULT')
+    const card = page.getByTestId('seer-result-card')
+    await expect(card).toHaveAttribute('data-checked-seat', String(plan.seerChecks.seat), {
+      timeout: scale(10_000),
+    })
+    await expect(card).toHaveAttribute('data-alignment', plan.seerPage.expect)
+    await page.getByTestId('seer-done').click()
+  } else {
+    bot(game, 'SEER_CHECK', cast.seer, { target: plan.seerChecks.seat })
+    await reach(game, 'SEER_RESULT')
+    bot(game, 'SEER_CONFIRM', cast.seer)
+  }
+  expect(await waitForPhase(game.hostPage, game.gameId, 'DAY_DISCUSSION', 30_000)).toBe(true)
+}
+
 test.describe('Mixed blood (real backend)', () => {
   let ctx: GameContext | undefined
 
+  // Each test plays its own game: clean it up after each one.
   // eslint-disable-next-line no-empty-pattern
   test.afterEach(async ({}, testInfo) => {
-    if (ctx && testInfo.status === 'failed') await attachCompositeOnFailure(ctx.pages, testInfo)
-  })
-  test.afterAll(async () => {
-    if (!ctx) return
-    await cleanupRoomData(ctx.hostPage, ctx.roomCode)
-    await ctx.cleanup()
+    const game = ctx
+    ctx = undefined
+    if (!game) return
+    if (testInfo.status === 'failed') await attachCompositeOnFailure(game.pages, testInfo)
+    await cleanupRoomData(game.hostPage, game.roomCode)
+    await game.cleanup()
   })
 
   test('混血兒 picks a role model on night 1 and its result follows it', async ({
@@ -150,24 +195,7 @@ test.describe('Mixed blood (real backend)', () => {
         `wolves=${wolfB.seat},${wolfC.seat},${wolfD.seat} seer=${seer.seat} witch=${witch.seat}`,
     )
 
-    /** The pack passes (wolf D lives to the end), the witch acts, the seer checks; then the day. */
-    async function night(plan: { poison?: BotInfo; seerChecks: BotInfo }) {
-      await reach(game, 'WEREWOLF_PICK')
-      bot(game, 'WOLF_SKIP', wolfD as BotInfo)
-      await reach(game, 'WITCH_ACT')
-      bot(game, 'WITCH_ACT', witch, {
-        payload: JSON.stringify(
-          plan.poison
-            ? { useAntidote: false, poisonTargetUserId: plan.poison.userId }
-            : { useAntidote: false },
-        ),
-      })
-      await reach(game, 'SEER_PICK')
-      bot(game, 'SEER_CHECK', seer, { target: plan.seerChecks.seat })
-      await reach(game, 'SEER_RESULT')
-      bot(game, 'SEER_CONFIRM', seer)
-      expect(await waitForPhase(game.hostPage, game.gameId, 'DAY_DISCUSSION', 30_000)).toBe(true)
-    }
+    const night = (plan: NightPlan) => playNight(game, { seer, witch, lastWolf: wolfD }, plan)
 
     await test.step('mixed blood picks its role model on night 1', async () => {
       await hostStartsNight(game)
@@ -308,6 +336,102 @@ test.describe('Mixed blood (real backend)', () => {
     // The 混血兒's cues open night 1 only; nights 2 and 3 start with the wolves.
     expect(
       findNightOrderViolations(lines, game.gameId, 3, { mixedBlood: true, guard: false }),
+    ).toEqual([])
+    await assertNoBrowserErrors(game.errors, testInfo)
+    await game.assertNoBackendErrors(testInfo)
+  })
+
+  test('a 混血兒 who follows a villager wins with the good side; the seer sees it as good', async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(process.env.CI ? 720_000 : 360_000)
+
+    ctx = await setupGame(browser, {
+      totalPlayers: 12,
+      hasSheriff: false,
+      noKillAllowed: true,
+      roles: ROLES,
+      browserRoles: ['MIXED_BLOOD', 'SEER'],
+    })
+    const game = ctx
+    const logStart = readBackendLogLineCount()
+    game.markBackendLogPosition()
+
+    const mbPage = game.pages.get('MIXED_BLOOD')
+    const seerPage = game.pages.get('SEER')
+    assertNonNull(mbPage, 'MIXED_BLOOD browser page required')
+    assertNonNull(seerPage, 'SEER browser page required')
+    const mb = only(game, 'MIXED_BLOOD')
+    const seer = only(game, 'SEER')
+    const witch = only(game, 'WITCH')
+    const mentor = only(game, 'VILLAGER')
+    const [wolfA, wolfB, wolfC, wolfD] = game.roleMap.WEREWOLF ?? []
+    assertNonNull(wolfA, 'wolf A')
+    assertNonNull(wolfB, 'wolf B')
+    assertNonNull(wolfC, 'wolf C')
+    assertNonNull(wolfD, 'wolf D')
+    console.warn(
+      `[mixed-blood-good] game=${game.gameId} host=${game.hostRole} mb=${mb.seat} mentor=${mentor.seat} ` +
+        `wolves=${wolfA.seat},${wolfB.seat},${wolfC.seat},${wolfD.seat} seer=${seer.seat}`,
+    )
+    const night = (plan: NightPlan) => playNight(game, { seer, witch, lastWolf: wolfD }, plan)
+
+    await test.step('night 1: picks a villager; the seer checks the 混血兒 and sees good', async () => {
+      await hostStartsNight(game)
+      await reach(game, 'MIXED_BLOOD_PICK')
+      await mbPage
+        .getByTestId(`mixed-blood-target-${mentor.seat}`)
+        .click({ timeout: scale(10_000) })
+      await mbPage.getByTestId('mixed-blood-confirm').click()
+      await expect(mbPage.getByTestId('mixed-blood-picked')).toContainText(seatRe(mentor.seat), {
+        timeout: scale(10_000),
+      })
+      // M5: the seer reads the 混血兒 as good, whoever its 榜樣 is.
+      await night({
+        poison: wolfA,
+        seerChecks: mb,
+        seerPage: { page: seerPage, expect: 'village' },
+      })
+      const mine = await fetchGameState(mbPage, game.gameId)
+      expect(mine?.mixedBlood?.mentor?.seatIndex, 'the pick is stored').toBe(mentor.seat)
+      await captureSnapshot(game.pages, testInfo, 'good-n1')
+    })
+
+    await test.step('days 1–3 vote out the other wolves', async () => {
+      expect(await completeDay(game, testInfo, { targetSeat: wolfB.seat, label: 'mbg-d1' })).toBe(
+        'NIGHT',
+      )
+      await night({ seerChecks: wolfC })
+      expect(await completeDay(game, testInfo, { targetSeat: wolfC.seat, label: 'mbg-d2' })).toBe(
+        'NIGHT',
+      )
+      await night({ seerChecks: wolfD })
+      await completeDay(game, testInfo, { targetSeat: wolfD.seat, label: 'mbg-d3' })
+      expect(await waitForPhase(game.hostPage, game.gameId, 'GAME_OVER', 30_000), 'game over').toBe(
+        true,
+      )
+    })
+
+    await test.step('result: good side, and the 混血兒 wins', async () => {
+      const mine = await fetchGameState(mbPage, game.gameId)
+      expect(mine?.winner, 'every wolf is out').toBe('VILLAGER')
+      expect(mine?.mixedBlood?.wolfSide, 'a villager 榜樣 puts it on the good side').toBe(false)
+      expect(mine?.mixedBlood?.won, 'a good-side 混血兒 wins when good wins').toBe(true)
+      for (const page of [mbPage, seerPage]) {
+        await page.waitForURL(/\/result\//, { timeout: scale(15_000) })
+        await expect(page.getByTestId(`reveal-mentor-${mb.seat}`)).toContainText(
+          new RegExp(`→\\s*${mentor.seat}號`),
+        )
+      }
+      await expect(mbPage.getByTestId('my-mixed-blood-result')).toContainText('你的結果：勝利')
+      await captureSnapshot(game.pages, testInfo, 'good-result')
+    })
+
+    const lines = readBackendLogSince(logStart)
+    const gameTag = new RegExp(`game=${game.gameId}(?=[\\s:,])`)
+    expect(
+      lines.filter((l) => l.includes('-> REJECTED') && gameTag.test(l)),
+      'no action was rejected',
     ).toEqual([])
     await assertNoBrowserErrors(game.errors, testInfo)
     await game.assertNoBackendErrors(testInfo)

@@ -35,6 +35,18 @@ describe('MixedBloodTurn', () => {
     expect(w.emitted('action')![0]).toEqual(['MIXED_BLOOD_PICK', 'u4'])
   })
 
+  it('confirm stays disabled while the pick is being sent, so a double tap sends it once', async () => {
+    const w = mount(MixedBloodTurn, {
+      props: { players, myUserId: 'u1', mentor: null, actionPending: true },
+    })
+    await w.find('[data-testid="mixed-blood-target-2"]').trigger('click')
+    const confirm = w.find('[data-testid="mixed-blood-confirm"]')
+    expect(confirm.attributes('disabled')).toBeDefined()
+    expect(confirm.classes()).toContain('is-loading')
+    await w.setProps({ actionPending: false })
+    expect(confirm.attributes('disabled')).toBeUndefined()
+  })
+
   it('shows the confirm card instead of the grid once the mentor is known', () => {
     const w = mountTurn({ userId: 'u2', seatIndex: 2, nickname: 'Bob' })
     expect(w.find('[data-testid="mixed-blood-picked"]').text()).toContain('你的榜樣：2號 · Bob')

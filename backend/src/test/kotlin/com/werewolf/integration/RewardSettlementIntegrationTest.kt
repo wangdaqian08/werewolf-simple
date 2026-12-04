@@ -144,6 +144,35 @@ class RewardSettlementIntegrationTest {
     }
 
     @Test
+    fun `a good-side mixed blood wins with the village and is paid for voting out the wolf`() {
+        val gameId = seed(listOf("mgW" to PlayerRole.WEREWOLF, "mgV" to PlayerRole.VILLAGER, "mgS" to PlayerRole.SEER, "mgM" to PlayerRole.MIXED_BLOOD))
+        // Its 榜樣 is the villager.
+        gamePlayerRepository.saveAll(
+            gamePlayerRepository.findByGameId(gameId).onEach { if (it.userId == "mgM") it.mentorUserId = "mgV" },
+        )
+        val votes = listOf(vote(gameId, 1, "mgM", "mgW"))
+        actionLogService.recordVoteResult(gameId, 1, votes, mapOf("mgW" to 1.0), null, null)
+
+        rewardSettlementService.settle(gameId, WinnerSide.VILLAGER)
+
+        // 20 win bonus + 3 for voting out the wolf, like any good player.
+        assertThat(earned(gameId)).containsEntry("mgM", 23).containsEntry("mgV", 20).containsEntry("mgW", 4)
+        assertThat(gamePlayerRepository.findByGameId(gameId).associate { it.userId to it.wolfSide })
+            .containsEntry("mgM", false).containsEntry("mgV", null)
+    }
+
+    @Test
+    fun `a mixed blood that never picked counts as good`() {
+        val gameId = seed(listOf("mnW" to PlayerRole.WEREWOLF, "mnV" to PlayerRole.VILLAGER, "mnM" to PlayerRole.MIXED_BLOOD))
+
+        rewardSettlementService.settle(gameId, WinnerSide.WEREWOLF)
+
+        // No 榜樣 → good side: participation, not the wolves' win bonus.
+        assertThat(earned(gameId)).isEqualTo(mapOf("mnW" to 20, "mnV" to 5, "mnM" to 5))
+        assertThat(gamePlayerRepository.findByGameId(gameId).single { it.userId == "mnM" }.wolfSide).isFalse()
+    }
+
+    @Test
     fun `a PK candidate keeps the round-1 read the re-vote deleted`() {
         val gameId = seed(listOf("pkW" to PlayerRole.WEREWOLF, "pkV" to PlayerRole.VILLAGER, "pkS" to PlayerRole.SEER))
         // Round 1: both good players find the wolf, and pkV is tied onto the PK stage.
