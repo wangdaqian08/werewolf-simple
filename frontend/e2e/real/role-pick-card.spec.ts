@@ -1,8 +1,9 @@
 /**
  * Real-backend E2E: 点将卡 (role-pick card).
  *
- * The host buys the WOLF card (30 coins, frozen until game end), five bots
- * choose NONE and ready up (join-room.sh), the host starts, and the dealer
+ * The host buys the WOLF card (30 coins, frozen until game end when it takes
+ * effect; a card that misses is refunded at the deal — second describe), five
+ * bots choose NONE and ready up (join-room.sh), the host starts, and the dealer
  * honours the card: the host is a wolf and the role-reveal card says the
  * card took effect. A bot's own game state carries no role-pick data
  * (picks are private). Settlement at game end is covered by backend tests.
