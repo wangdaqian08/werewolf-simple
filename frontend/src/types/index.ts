@@ -623,6 +623,27 @@ export interface RewardRule {
   unit: string | null
 }
 
+/** A priced perk on the 功能介紹 page (role-pick cards included). */
+export interface HelpPerk {
+  perkCode: string
+  name: string
+  priceCredits: number
+}
+
+/** Self-refund limits: within `days` of payment, at most `maxPerWindow` per `windowDays`. */
+export interface HelpRefund {
+  days: number
+  windowDays: number
+  maxPerWindow: number
+}
+
+/** GET /api/help/facts — public numbers for the 功能介紹 page. */
+export interface HelpFacts {
+  perks: HelpPerk[]
+  rewards: RewardRule[]
+  refund: HelpRefund
+}
+
 /** One line of the total. `count`/`each` and `days`/`perDay` show the working where there is any. */
 export interface RewardItem {
   reason: RewardReason

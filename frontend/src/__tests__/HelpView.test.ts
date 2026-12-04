@@ -1,0 +1,166 @@
+/**
+ * HelpView (/help): nine closed sections, hash / TOC opens one, numbers come
+ * from /api/help/facts (hidden when it fails), role chips open the role card,
+ * back goes to the lobby when there is no history.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import HelpView from '@/views/HelpView.vue'
+import type { HelpFacts } from '@/types'
+
+const h = vi.hoisted(() => ({ getFactsMock: vi.fn() }))
+vi.mock('@/services/helpService', () => ({ helpService: { getFacts: h.getFactsMock } }))
+
+enableAutoUnmount(afterEach)
+
+const SECTION_IDS = [
+  'start',
+  'settings',
+  'roles',
+  'flow',
+  'coins',
+  'perks',
+  'topup',
+  'refund',
+  'faq',
+]
+
+const FACTS: HelpFacts = {
+  perks: [
+    { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', priceCredits: 30 },
+    { perkCode: 'ROLE_PICK_VILLAGER', name: '点将卡·村民', priceCredits: 10 },
+    { perkCode: 'ROLE_PICK_GOD', name: '点将卡·神', priceCredits: 25 },
+    { perkCode: 'ROLE_PICK_WOLF', name: '点将卡·狼人', priceCredits: 30 },
+    { perkCode: 'ROLE_PICK_MIXED_BLOOD', name: '点将卡·混血儿', priceCredits: 30 },
+  ],
+  rewards: [
+    { reason: 'WIN', group: 'BASE', label: '胜利方奖励', detail: '', amount: 20, unit: null },
+    {
+      reason: 'PARTICIPATION',
+      group: 'BASE',
+      label: '参与奖励',
+      detail: '',
+      amount: 5,
+      unit: null,
+    },
+    {
+      reason: 'WOLF_SURVIVAL',
+      group: 'BASE',
+      label: '狼人存活',
+      detail: '',
+      amount: 4,
+      unit: '天',
+    },
+    {
+      reason: 'SHERIFF',
+      group: 'BONUS',
+      label: '当选／持有警徽',
+      detail: '',
+      amount: 5,
+      unit: null,
+    },
+    { reason: 'WOLF_VOTE', group: 'BONUS', label: '投出狼人', detail: '', amount: 3, unit: '次' },
+  ],
+  refund: { days: 14, windowDays: 30, maxPerWindow: 1 },
+}
+
+async function mountHelp(path = '/help', facts: HelpFacts | Error = FACTS) {
+  if (facts instanceof Error) h.getFactsMock.mockRejectedValue(facts)
+  else h.getFactsMock.mockResolvedValue(facts)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'lobby', component: { template: '<div />' } },
+      { path: '/help', name: 'help', component: HelpView },
+    ],
+  })
+  await router.push(path)
+  await router.isReady()
+  const wrapper = mount(HelpView, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+const isOpen = (wrapper: Awaited<ReturnType<typeof mountHelp>>['wrapper'], id: string) =>
+  (wrapper.get(`[data-testid="help-section-${id}"]`).element as HTMLDetailsElement).open
+
+describe('HelpView', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('renders nine closed sections', async () => {
+    const { wrapper } = await mountHelp()
+    const sections = wrapper.findAll('[data-testid^="help-section-"]')
+    expect(sections).toHaveLength(9)
+    expect(sections.map((s) => s.attributes('data-testid'))).toEqual(
+      SECTION_IDS.map((id) => `help-section-${id}`),
+    )
+    for (const id of SECTION_IDS) expect(isOpen(wrapper, id)).toBe(false)
+  })
+
+  it('hash opens only that section', async () => {
+    const { wrapper } = await mountHelp('/help#perks')
+    for (const id of SECTION_IDS) expect(isOpen(wrapper, id)).toBe(id === 'perks')
+  })
+
+  it('unknown hash opens nothing', async () => {
+    const { wrapper } = await mountHelp('/help#foo')
+    for (const id of SECTION_IDS) expect(isOpen(wrapper, id)).toBe(false)
+  })
+
+  it('toc tap opens its section', async () => {
+    const { wrapper, router } = await mountHelp('/help#perks')
+    await wrapper.get('[data-testid="help-toc-settings"]').trigger('click')
+    await flushPromises()
+    expect(isOpen(wrapper, 'settings')).toBe(true)
+    expect(isOpen(wrapper, 'perks')).toBe(false)
+    expect(router.currentRoute.value.hash).toBe('#settings')
+  })
+
+  it('numbers come from facts', async () => {
+    const { wrapper } = await mountHelp()
+    expect(wrapper.get('[data-testid="help-price-ROLE_PICK_WOLF"]').text()).toContain('30')
+    expect(wrapper.get('[data-testid="help-reward-WIN"]').text()).toContain('20')
+    expect(wrapper.get('[data-testid="help-refund-days"]').text()).toContain('14')
+  })
+
+  it('missing perk hides only its price', async () => {
+    const facts = {
+      ...FACTS,
+      perks: FACTS.perks.filter((p) => p.perkCode !== 'ROLE_PICK_MIXED_BLOOD'),
+    }
+    const { wrapper } = await mountHelp('/help', facts)
+    expect(wrapper.find('[data-testid="help-price-ROLE_PICK_MIXED_BLOOD"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="help-price-ROLE_PICK_WOLF"]').exists()).toBe(true)
+  })
+
+  it('facts failure hides numbers only', async () => {
+    const { wrapper } = await mountHelp('/help', new Error('network'))
+    expect(wrapper.findAll('[data-testid^="help-price-"]')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid^="help-reward-"]')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="help-refund-days"]').exists()).toBe(false)
+    const seals = wrapper.findAll('[data-testid="help-seal"]')
+    expect(seals.length).toBeGreaterThanOrEqual(2)
+    for (const seal of seals) expect(seal.text()).toContain('沒生效，金幣全額退回')
+  })
+
+  it('role chip opens the role card', async () => {
+    const { wrapper } = await mountHelp()
+    const sheet = () => document.body.querySelector('[data-testid="role-card-sheet"]')
+    expect(sheet()).toBeNull()
+    await wrapper.get('[data-testid="help-role-SEER"]').trigger('click')
+    expect(sheet()).not.toBeNull()
+    ;(document.body.querySelector('[data-testid="role-card-close"]') as HTMLElement).click()
+    await flushPromises()
+    expect(sheet()).toBeNull()
+  })
+
+  it('back without history goes to lobby', async () => {
+    const { wrapper, router } = await mountHelp('/help')
+    await wrapper.get('[data-testid="help-back"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('lobby')
+  })
+})

@@ -23,6 +23,7 @@ import {
   MOCK_MIXED_BLOOD_OVER_WIN,
   MOCK_MIXED_BLOOD_OVER_LOSS,
   MOCK_GAME_STATE,
+  MOCK_HELP_FACTS,
   MOCK_LOGIN,
   MOCK_MY_PERKS,
   MOCK_PAYMENT_ORDERS,
@@ -593,6 +594,7 @@ export function setupMocks() {
   mock.onGet(/\/game\/result/).reply((_config) => [200, MOCK_GAME_RESULT])
   mock.onGet(/\/game\/[^/]+\/events/).reply(() => [200, MOCK_ACTION_LOG])
   mock.onGet('/rewards/rules').reply(() => [200, MOCK_REWARD_RULES])
+  mock.onGet('/help/facts').reply(200, MOCK_HELP_FACTS)
   const asMixedBlood = () => mockGameState.myRole === 'MIXED_BLOOD'
   mock
     .onGet(/\/game\/[^/]+\/review\/me$/)

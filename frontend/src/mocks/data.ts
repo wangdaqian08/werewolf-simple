@@ -13,6 +13,7 @@ import type {
   DayPhaseState,
   GameReview,
   GameState,
+  HelpFacts,
   KnownCamp,
   LoginResponse,
   MyPerkActivation,
@@ -1698,6 +1699,19 @@ export const MOCK_REWARD_RULES: RewardRule[] = [
     unit: '次',
   },
 ]
+
+// Public numbers for /help, at production values (perks table + application.yml).
+export const MOCK_HELP_FACTS: HelpFacts = {
+  perks: [
+    { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', priceCredits: 30 },
+    { perkCode: 'ROLE_PICK_VILLAGER', name: '点将卡·村民', priceCredits: 10 },
+    { perkCode: 'ROLE_PICK_GOD', name: '点将卡·神', priceCredits: 25 },
+    { perkCode: 'ROLE_PICK_WOLF', name: '点将卡·狼人', priceCredits: 30 },
+    { perkCode: 'ROLE_PICK_MIXED_BLOOD', name: '点将卡·混血儿', priceCredits: 30 },
+  ],
+  rewards: MOCK_REWARD_RULES,
+  refund: { days: 14, windowDays: 30, maxPerWindow: 1 },
+}
 
 export const MOCK_USER_STATS: UserStats = {
   games: 37,
