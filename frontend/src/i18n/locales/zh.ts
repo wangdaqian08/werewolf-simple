@@ -118,6 +118,7 @@ export default {
     unlock: '點擊任意處開啟聲音',
   },
   common: {
+    help: '功能介紹',
     back: '← 返回',
     backBtn: '‹ 返回',
     cancel: '取消',

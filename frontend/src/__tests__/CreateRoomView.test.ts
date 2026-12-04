@@ -288,3 +288,12 @@ describe('CreateRoomView 警長發言順序 toggle', () => {
     )
   })
 })
+
+describe('CreateRoomView help link', () => {
+  it('opens the settings help section in a new tab', async () => {
+    const link = (await mountCreateRoom()).find('[data-testid="create-help-link"]')
+    expect(link.attributes('href')).toBe('/help#settings')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toContain('noopener')
+  })
+})

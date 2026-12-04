@@ -1,7 +1,18 @@
 <template>
   <section class="rp-panel" data-testid="role-pick-panel">
     <div class="rp-title">
-      <span>{{ locked ? $t('rolePick.titleLocked') : $t('rolePick.title') }}</span>
+      <span>
+        {{ locked ? $t('rolePick.titleLocked') : $t('rolePick.title') }}
+        <a
+          class="help-dot"
+          data-testid="role-pick-help-link"
+          href="/help#perks"
+          target="_blank"
+          rel="noopener"
+          :aria-label="$t('common.help')"
+          >?</a
+        >
+      </span>
       <span v-if="balance !== null" class="rp-balance" data-testid="rp-balance">
         {{ $t('rolePick.balance', { n: balance }) }}
         <span v-if="view.frozenCredits > 0" class="rp-frozen" data-testid="role-pick-frozen">{{
@@ -143,6 +154,21 @@ function reason(c: PaidRolePick): string {
   letter-spacing: 0.1em;
   color: var(--gold);
   margin-bottom: 0.25rem;
+}
+.help-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -8px 0 -8px 0.25rem;
+  vertical-align: middle;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-decoration: none;
 }
 .rp-frozen {
   color: var(--muted);

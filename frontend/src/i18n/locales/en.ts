@@ -119,6 +119,7 @@ export default {
     unlock: 'Tap anywhere to enable sound',
   },
   common: {
+    help: 'Help',
     back: '← Back',
     backBtn: '‹ Back',
     cancel: 'Cancel',
