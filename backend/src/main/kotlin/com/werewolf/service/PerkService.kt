@@ -1,5 +1,6 @@
 package com.werewolf.service
 
+import com.werewolf.dto.HelpPerk
 import com.werewolf.model.*
 import com.werewolf.repository.PerkActivationRepository
 import com.werewolf.repository.PerkRepository
@@ -53,6 +54,10 @@ class PerkService(
             "priceCredits" to it.priceCredits,
         )
     }
+
+    /** Public price list for the help page: unlike [catalog], role-pick cards are included. */
+    @Transactional(readOnly = true)
+    fun priceList() = perkRepository.findByActiveTrue().map { HelpPerk(it.perkCode, it.name, it.priceCredits) }
 
     /** Caller's own activation history (most recent 50) for the account page. */
     @Transactional(readOnly = true)

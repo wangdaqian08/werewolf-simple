@@ -44,7 +44,8 @@ class JwtFilter(private val jwtUtil: JwtUtil) : OncePerRequestFilter() {
     override fun shouldNotFilter(request: HttpServletRequest): Boolean =
         request.servletPath.startsWith("/api/auth/") ||
         request.servletPath == "/api/user/login" ||
-        request.servletPath == "/api/health"
+        request.servletPath == "/api/health" ||
+        request.servletPath == "/api/help/facts"
 
     private fun extractToken(request: HttpServletRequest): String? {
         val header = request.getHeader("Authorization") ?: return null
