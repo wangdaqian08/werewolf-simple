@@ -92,14 +92,12 @@ describe('GameView role-reveal — role-pick result line', () => {
 
   it('shows the deduction line when the card took effect', async () => {
     const w = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 20 }))
-    expect(w.get('[data-testid="role-pick-result"]').text()).toBe('點將卡生效，遊戲結束扣除 20◈')
+    expect(w.get('[data-testid="role-pick-result"]').text()).toBe('點將卡生效，已花費 20◈')
   })
 
   it('shows the refund line when the card missed', async () => {
     const w = await mountWith(revealState({ choice: 'WOLF', tookEffect: false, price: 20 }))
-    expect(w.get('[data-testid="role-pick-result"]').text()).toBe(
-      '點將卡未抽中，20◈ 將在遊戲結束時退回',
-    )
+    expect(w.get('[data-testid="role-pick-result"]').text()).toBe('點將卡未抽中，20◈ 已退回')
   })
 
   it('hides the line while the role is still unrevealed', async () => {
