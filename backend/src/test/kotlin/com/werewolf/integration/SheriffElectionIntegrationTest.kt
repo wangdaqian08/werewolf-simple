@@ -194,12 +194,11 @@ class SheriffElectionIntegrationTest {
         assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase)
             .isEqualTo(ElectionSubPhase.SPEECH)
 
-        // SPEECH: g2 quits, advance until VOTING (handles random speaking order)
-        assertThat(action(g2.token, gameId, "SHERIFF_QUIT_CAMPAIGN").statusCode).isEqualTo(HttpStatus.OK)
+        // SPEECH: advance until VOTING (handles random speaking order)
         advanceSpeechUntilVoting(host.token, gameId)
 
         // VOTING: host, g3, g4, g5 vote for g1.
-        // g1 (RUNNING candidate) and g2 (quit during speech) cannot vote — auto-counted as ineligible.
+        // g1 and g2 (RUNNING candidates) cannot vote — auto-counted as ineligible.
         assertThat(action(host.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
         assertThat(action(g3.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
         assertThat(action(g4.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
@@ -218,6 +217,29 @@ class SheriffElectionIntegrationTest {
         assertThat(savedGame.sheriffUserId).isEqualTo(g1.userId)
         val g1Player = gamePlayerRepository.findByGameIdAndUserId(gameId, g1.userId).orElseThrow()
         assertThat(g1Player.sheriff).isTrue()
+    }
+
+    // ── Test 1b: Only one candidate → elected at once ─────────────────────────
+
+    @Test
+    fun `sheriff election - the only candidate is elected when sign-up ends, with no speech and no vote`() {
+        val (host, g1, g2, g3, g4, g5, roomId) = setupSheriffRoom("SE1b")
+        val gameId = startGameAndOpenSheriffElection(host, listOf(host, g1, g2, g3, g4, g5), roomId)
+
+        assertThat(action(g1.token, gameId, "SHERIFF_CAMPAIGN").statusCode).isEqualTo(HttpStatus.OK)
+        listOf(host, g2, g3, g4, g5).forEach {
+            assertThat(action(it.token, gameId, "SHERIFF_PASS").statusCode).isEqualTo(HttpStatus.OK)
+        }
+
+        val election = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
+        assertThat(election.subPhase).isEqualTo(ElectionSubPhase.RESULT)
+        assertThat(election.electedSheriffUserId).isEqualTo(g1.userId)
+        assertThat(gameRepository.findById(gameId).orElseThrow().sheriffUserId).isEqualTo(g1.userId)
+        assertThat(gamePlayerRepository.findByGameIdAndUserId(gameId, g1.userId).orElseThrow().sheriff).isTrue()
+
+        // The host dismisses RESULT as after a voted win.
+        assertThat(action(host.token, gameId, "SHERIFF_END_RESULT").statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(gameRepository.findById(gameId).orElseThrow().phase).isEqualTo(GamePhase.DAY_DISCUSSION)
     }
 
     // ── Test 2: Tie then appoint ──────────────────────────────────────────────

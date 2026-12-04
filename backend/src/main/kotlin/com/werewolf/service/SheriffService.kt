@@ -242,6 +242,7 @@ class SheriffService(
             )
             return GameActionResult.Success()
         }
+        if (running.size == 1) return electSole(election, running.single().userId, context)
 
         openSpeech(election, running, context)
         sheriffElectionRepository.save(election)
@@ -293,6 +294,7 @@ class SheriffService(
             )
             return GameActionResult.Success()
         }
+        if (candidates.size == 1) return electSole(election, candidates.single().userId, context)
 
         openSpeech(election, candidates, context)
         sheriffElectionRepository.save(election)
@@ -470,8 +472,8 @@ class SheriffService(
 
     /**
      * Enter SPEECH. A RANDOM room shuffles the candidates and the first speaks at once.
-     * A HOST_DRAW room lists them in seat order: one candidate speaks at once; with more,
-     * nobody speaks until the host sets the order (SHERIFF_SET_SPEECH_ORDER).
+     * A HOST_DRAW room lists them in seat order; nobody speaks until the host sets the
+     * order (SHERIFF_SET_SPEECH_ORDER). Always 2+ candidates: a lone one is elected at once.
      */
     private fun openSpeech(election: SheriffElection, running: List<SheriffCandidate>, context: GameContext) {
         election.subPhase = ElectionSubPhase.SPEECH
@@ -483,7 +485,7 @@ class SheriffService(
         election.speakingOrder = running.map { it.userId }
             .sortedBy { context.playerById(it)?.seatIndex ?: Int.MAX_VALUE }
             .joinToString(",")
-        election.currentSpeakerIdx = if (running.size == 1) 0 else NO_SPEAKER
+        election.currentSpeakerIdx = NO_SPEAKER
     }
 
     /**
@@ -525,15 +527,26 @@ class SheriffService(
         return GameActionResult.Success()
     }
 
-    /** A quit left one candidate before the host set the order: that one speaks now, as with a lone candidate. */
-    private fun startIfOneRunning(election: SheriffElection) {
-        if (election.currentSpeakerIdx != NO_SPEAKER) return
-        val order = election.speakingOrder?.split(",")?.filter { it.isNotBlank() } ?: return
-        val running = sheriffCandidateRepository.findByElectionId(election.id ?: error("Election has no ID"))
-            .filter { it.status == CandidateStatus.RUNNING }.map { it.userId }
-        if (running.size != 1) return
-        election.currentSpeakerIdx = order.indexOf(running.single())
+    /** The only candidate still running, or null when there are more (or none). */
+    private fun soleRunner(election: SheriffElection): String? =
+        sheriffCandidateRepository.findByElectionId(election.id ?: error("Election has no ID"))
+            .filter { it.status == CandidateStatus.RUNNING }.map { it.userId }.singleOrNull()
+
+    /**
+     * One candidate left (only one ran, or the rest quit): elected at once — no speech
+     * still to come, no vote. Lands on RESULT like a voted win; the host dismisses it.
+     */
+    private fun electSole(election: SheriffElection, winnerUserId: String, context: GameContext): GameActionResult {
+        hostTimerService.cancel(context.gameId)
+        election.subPhase = ElectionSubPhase.RESULT
+        election.electedSheriffUserId = winnerUserId
         sheriffElectionRepository.save(election)
+        electSheriff(winnerUserId, context)
+        actionLogService.recordSheriffResult(context.gameId, context.game.dayNumber, winnerUserId, emptyList(), emptyMap())
+        broadcastAfterCommit(context.gameId, DomainEvent.SheriffElected(context.gameId, winnerUserId))
+        broadcastAfterCommit(context.gameId,
+            DomainEvent.PhaseChanged(context.gameId, GamePhase.SHERIFF_ELECTION, ElectionSubPhase.RESULT.name))
+        return GameActionResult.Success()
     }
 
     private fun electSheriff(winnerUserId: String, context: GameContext) {
@@ -559,7 +572,7 @@ class SheriffService(
         candidate.status = CandidateStatus.QUIT
         sheriffCandidateRepository.save(candidate)
         if (endCampaignIfNoneRunning(context, election)) return GameActionResult.Success()
-        startIfOneRunning(election)
+        soleRunner(election)?.let { return electSole(election, it, context) }
 
         broadcastAfterCommit(
             context.gameId,
@@ -587,7 +600,7 @@ class SheriffService(
         // Past SIGNUP, losing the last running candidate would leave nobody to vote for or appoint.
         if (election.subPhase == ElectionSubPhase.SIGNUP) finishSignupDecision(election, candidates, context)
         else if (!endCampaignIfNoneRunning(context, election) && election.subPhase == ElectionSubPhase.SPEECH)
-            startIfOneRunning(election)
+            soleRunner(election)?.let { electSole(election, it, context) }
     }
 
     /** No running candidate left in the speaking order → straight to DAY_DISCUSSION/RESULT_HIDDEN. */

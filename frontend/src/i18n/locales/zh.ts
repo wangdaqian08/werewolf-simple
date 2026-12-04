@@ -939,6 +939,7 @@ export default {
     pass: '放棄',
     pickPrompt: '演講結束，選出你心中的警長。',
     powerNote: '放逐投票時警長的票按 {weight} 計算',
+    soleElected: '唯一候選人，自動當選',
     quit: '已退出',
     quitCampaign: '退出競選',
     quitCol: '退出競選',

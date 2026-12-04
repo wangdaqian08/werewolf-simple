@@ -188,6 +188,30 @@ describe('SheriffElection — sub-phase rendering', () => {
     expect(wrapper.text()).toContain('Alice')
   })
 
+  it.each([
+    ['a lone candidate elected without a vote', 0, 0, true],
+    ['a voted win', 3, 0, false],
+    ['a win where everyone else abstained', 0, 2, false],
+  ])('RESULT: the sole-elected line shows only for %s', (_label, votes, abstainCount, shown) => {
+    const wrapper = mount(SheriffElection, {
+      props: {
+        election: makeElection({
+          subPhase: 'RESULT',
+          result: {
+            sheriffId: 'u2',
+            sheriffNickname: 'Alice',
+            sheriffAvatar: '😊',
+            tally: [{ candidateId: 'u2', nickname: 'Alice', votes, voters: [] }],
+            abstainCount,
+            abstainVoters: [],
+          },
+        }),
+        ...DEFAULT_PROPS,
+      },
+    })
+    expect(wrapper.find('[data-testid="sheriff-sole-elected"]').exists()).toBe(shown)
+  })
+
   it('TIED: renders tied result screen', () => {
     const wrapper = mount(SheriffElection, {
       props: {

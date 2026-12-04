@@ -271,16 +271,33 @@ class SheriffServiceTest {
     }
 
     @Test
-    fun `startSpeech - a lone candidate speaks at once`() {
+    fun `startSpeech - a lone candidate is elected at once, no speech and no vote`() {
         whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(
             listOf(SheriffCandidate(electionId = electionId, userId = guestId, status = CandidateStatus.RUNNING))
         )
         val election = election(subPhase = ElectionSubPhase.SIGNUP)
+        val ctx = context(election = election)
 
-        sheriffService.handle(GameActionRequest(gameId, hostId, ActionType.SHERIFF_START_SPEECH), context(election = election))
+        sheriffService.handle(GameActionRequest(gameId, hostId, ActionType.SHERIFF_START_SPEECH), ctx)
 
-        assertThat(election.speakingOrder).isEqualTo(guestId)
-        assertThat(election.currentSpeakerIdx).isEqualTo(0)
+        assertSoleElected(election, ctx, guestId)
+    }
+
+    /** The lone candidate went straight to RESULT as sheriff, with SheriffElected + RESULT broadcast. */
+    private fun assertSoleElected(election: SheriffElection, ctx: GameContext, winner: String) {
+        assertThat(election.subPhase).isEqualTo(ElectionSubPhase.RESULT)
+        assertThat(election.electedSheriffUserId).isEqualTo(winner)
+        assertThat(ctx.game.sheriffUserId).isEqualTo(winner)
+        verify(actionLogService).recordSheriffResult(gameId, ctx.game.dayNumber, winner, emptyList(), emptyMap())
+        val events = argumentCaptor<DomainEvent>()
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), events.capture())
+        assertThat(events.allValues).anyMatch { it is DomainEvent.SheriffElected && it.sheriffUserId == winner }
+        assertThat(events.allValues).anyMatch {
+            it is DomainEvent.PhaseChanged && it.subPhase == ElectionSubPhase.RESULT.name
+        }
+        assertThat(events.allValues).noneMatch {
+            it is DomainEvent.PhaseChanged && it.subPhase in setOf(ElectionSubPhase.SPEECH.name, ElectionSubPhase.VOTING.name)
+        }
     }
 
     @Test
@@ -422,7 +439,8 @@ class SheriffServiceTest {
     }
 
     @Test
-    fun `quitCampaign - before the order is set, the last candidate left speaks at once`() {
+    fun `quitCampaign - before the order is set, the last candidate left is elected at once`() {
+        lateinit var ctx: GameContext
         val election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = "c:2,c:5", currentSpeakerIdx = SheriffService.NO_SPEAKER)
         whenever(sheriffCandidateRepository.findByElectionId(electionId))
             .thenReturn(listOf("c:2", "c:5").map { SheriffCandidate(electionId = electionId, userId = it, status = CandidateStatus.RUNNING) })
@@ -435,11 +453,38 @@ class SheriffServiceTest {
 
         val result = sheriffService.handle(
             GameActionRequest(gameId, "c:2", ActionType.SHERIFF_QUIT_CAMPAIGN),
-            context(election = election, players = orderPlayers),
+            context(election = election, players = orderPlayers).also { ctx = it },
         )
 
         assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-        assertThat(election.currentSpeakerIdx).isEqualTo(1)
+        assertSoleElected(election, ctx, "c:5")
+    }
+
+    @Test
+    fun `quitCampaign - mid-speech, the rest quitting elects the one left and stops the speech timer`() {
+        val election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = "c:2,c:5,c:7", currentSpeakerIdx = 0)
+        whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(listOf(
+            SheriffCandidate(electionId = electionId, userId = "c:2", status = CandidateStatus.RUNNING),
+            SheriffCandidate(electionId = electionId, userId = "c:5", status = CandidateStatus.QUIT),
+            SheriffCandidate(electionId = electionId, userId = "c:7", status = CandidateStatus.RUNNING),
+        ))
+        whenever(sheriffCandidateRepository.save(any<SheriffCandidate>())).thenAnswer { inv ->
+            (inv.arguments[0] as SheriffCandidate).also { saved ->
+                whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(listOf(
+                    saved,
+                    SheriffCandidate(electionId = electionId, userId = "c:5", status = CandidateStatus.QUIT),
+                    SheriffCandidate(electionId = electionId, userId = "c:7", status = CandidateStatus.RUNNING),
+                ))
+            }
+        }
+        whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
+        val ctx = context(election = election, players = orderPlayers + player("c:7", 7))
+
+        val result = sheriffService.handle(GameActionRequest(gameId, "c:2", ActionType.SHERIFF_QUIT_CAMPAIGN), ctx)
+
+        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+        assertSoleElected(election, ctx, "c:7")
+        verify(hostTimerService).cancel(gameId)
     }
 
     @Test
@@ -534,21 +579,24 @@ class SheriffServiceTest {
     // ── Group 3: quitCampaign() auto-night ────────────────────────────────────
 
     @Test
-    fun `quitCampaign - broadcasts SPEECH update when running candidates remain`() {
+    fun `quitCampaign - broadcasts SPEECH update when two or more running candidates remain`() {
         val otherCandidateId = "other:001"
-        val speakingOrder = "$guestId,$otherCandidateId"
+        val thirdCandidateId = "other:002"
+        val speakingOrder = "$guestId,$otherCandidateId,$thirdCandidateId"
         val election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = speakingOrder)
         val ctx = context(election = election)
 
         val guestCandidate = SheriffCandidate(electionId = electionId, userId = guestId, status = CandidateStatus.RUNNING)
         val otherCandidate = SheriffCandidate(electionId = electionId, userId = otherCandidateId, status = CandidateStatus.RUNNING)
+        val thirdCandidate = SheriffCandidate(electionId = electionId, userId = thirdCandidateId, status = CandidateStatus.RUNNING)
 
-        // First call returns the candidate list; second call (after save) returns updated list
+        // First call returns the candidate list; later calls (after save) return the updated list
         whenever(sheriffCandidateRepository.findByElectionId(electionId))
-            .thenReturn(listOf(guestCandidate, otherCandidate))
+            .thenReturn(listOf(guestCandidate, otherCandidate, thirdCandidate))
             .thenReturn(listOf(
                 SheriffCandidate(electionId = electionId, userId = guestId, status = CandidateStatus.QUIT),
                 otherCandidate,
+                thirdCandidate,
             ))
         whenever(sheriffCandidateRepository.save(any<SheriffCandidate>())).thenAnswer { it.arguments[0] }
 
@@ -1222,9 +1270,9 @@ class SheriffServiceTest {
     }
 
     @Test
-    fun `pass - auto-transitions to SPEECH when last alive player passes and running candidates exist`() {
+    fun `pass - the last player passing leaves one candidate, who is elected at once`() {
         // 3 of 4 decided (1 RUNNING + 2 QUIT). 4th player passes → all decided,
-        // 1 running candidate → SPEECH.
+        // 1 running candidate → elected, no speech and no vote.
         val priorDecisions = listOf(
             SheriffCandidate(electionId = electionId, userId = hostId, status = CandidateStatus.RUNNING),
             SheriffCandidate(electionId = electionId, userId = "p3", status = CandidateStatus.QUIT),
@@ -1236,12 +1284,7 @@ class SheriffServiceTest {
         val result = sheriffService.handle(req, ctx)
 
         assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-        assertThat(ctx.election!!.subPhase).isEqualTo(ElectionSubPhase.SPEECH)
-        val captor = argumentCaptor<DomainEvent>()
-        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), captor.capture())
-        assertThat(captor.allValues).anyMatch {
-            it is DomainEvent.PhaseChanged && it.subPhase == ElectionSubPhase.SPEECH.name
-        }
+        assertSoleElected(ctx.election!!, ctx, hostId)
     }
 
     @Test

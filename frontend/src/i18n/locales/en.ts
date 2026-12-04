@@ -958,6 +958,7 @@ export default {
     pass: 'Pass',
     pickPrompt: 'Speeches are over — pick the sheriff you want.',
     powerNote: "Sheriff's vote counts as {weight} during eliminations",
+    soleElected: 'Only candidate: elected without a vote',
     quit: 'Quit',
     quitCampaign: 'Quit Campaign',
     quitCol: 'Withdrew',
