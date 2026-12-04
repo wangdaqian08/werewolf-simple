@@ -130,9 +130,9 @@ class PerkService(
     /**
      * Bind every live activation in [roomId] to the started game; activations
      * held by a player dealt a wolf role are VOIDED — bound but inapplicable.
-     * The refund happens at game end via PerkSettlementService (refunding now
-     * would leak the wolf identity via the balance change; at game end roles
-     * are public).
+     * The VOID refund happens at game end via PerkSettlementService (refunding
+     * now would leak the wolf identity via the balance change; at game end roles
+     * are public). A role pick that missed is refunded here, at the deal.
      *
      * Race-proof: both steps are conditional bulk UPDATEs (no entity
      * mutation + save). A row refunded by a concurrent withdraw between a
@@ -148,6 +148,11 @@ class PerkService(
             val winners = players.filter { choice.matches(it.role) }.map { it.userId }
             if (winners.isNotEmpty()) perkActivationRepository.markTriggered(gameId, code, winners)
         }
+        // A role pick that missed is refunded now, so its holder sees at once that it cost nothing.
+        // Safe for privacy: only the holder sees their balance. markTriggered cleared the context: fresh read.
+        perkActivationRepository.findByGameId(gameId)
+            .filter { isRolePickCode(it.perkCode) && it.status == PerkActivationStatus.ACTIVE && it.triggeredAt == null }
+            .forEach { refundActivation(it) }
         val wolfUserIds = players.filter { it.role.isWolf }.map { it.userId }
         if (wolfUserIds.isEmpty()) return
         if (perkActivationRepository.voidWolfHolders(gameId, PERK_NIGHT1_IMMUNITY, wolfUserIds) > 0) {

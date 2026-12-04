@@ -454,7 +454,7 @@ class PerkServiceIntegrationTest {
     }
 
     @Test
-    fun `role-pick that did not match stays ACTIVE and untriggered`() {
+    fun `role-pick that did not match is refunded at the deal, and game-end settlement does not refund it again`() {
         ensureRolePickPerks()
         val a = newUser("a")
         val roomId = newRoom(a)
@@ -467,8 +467,43 @@ class PerkServiceIntegrationTest {
         )
 
         val row = perkActivationRepository.findByGameId(gameId).single()
-        assertThat(row.status).isEqualTo(PerkActivationStatus.ACTIVE)
+        assertThat(row.status).isEqualTo(PerkActivationStatus.REFUNDED)
         assertThat(row.triggeredAt).isNull()
+        assertThat(walletService.balance(a)).isEqualTo(20)
+        assertThat(perkService.myRolePick(gameId, a)).isEqualTo(mapOf("choice" to "GOD", "tookEffect" to false, "price" to 20))
+
+        perkSettlementService.settleForGame(gameId, cancelled = true)
+        assertThat(walletService.balance(a)).isEqualTo(20)
+        assertThat(creditTransactionRepository.findAll().filter { it.userId == a && it.type == CreditTxType.REFUND })
+            .hasSize(1)
+    }
+
+    @Test
+    fun `at the deal only the missed role-pick is refunded, the hit card and other perks stay live`() {
+        ensurePerk(); ensureRolePickPerks()
+        val hit = newUser("hit")
+        val miss = newUser("miss")
+        val roomId = newRoom(hit)
+        join(roomId, miss)
+        pick(roomId, hit, "ROLE_PICK_WOLF")
+        pick(roomId, miss, "ROLE_PICK_WOLF")
+        pick(roomId, miss, PERK_NIGHT1_IMMUNITY)
+        val gameId = 895_000 + seq
+
+        perkService.onGameStart(
+            roomId, gameId,
+            listOf(
+                GamePlayer(gameId = gameId, userId = hit, seatIndex = 0, role = PlayerRole.WEREWOLF),
+                GamePlayer(gameId = gameId, userId = miss, seatIndex = 1, role = PlayerRole.VILLAGER),
+            ),
+        )
+
+        val rows = perkActivationRepository.findByGameId(gameId).associateBy { it.userId to it.perkCode }
+        assertThat(rows.getValue(hit to "ROLE_PICK_WOLF").status).isEqualTo(PerkActivationStatus.ACTIVE)
+        assertThat(rows.getValue(miss to "ROLE_PICK_WOLF").status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(rows.getValue(miss to PERK_NIGHT1_IMMUNITY).status).isEqualTo(PerkActivationStatus.ACTIVE)
+        assertThat(walletService.balance(hit)).isEqualTo(0)
+        assertThat(walletService.balance(miss)).isEqualTo(20)
     }
 
     @Test

@@ -292,7 +292,7 @@ class RolePickServiceIntegrationTest {
     }
 
     @Test
-    fun `host board edit to zero villagers after a VILLAGER pick - game starts, pick untriggered, settlement refunds 20`() {
+    fun `host board edit to zero villagers after a VILLAGER pick - game starts, pick untriggered, refunded 20 at the deal`() {
         val host = newUser("h"); val roomId = newRoom(host)
         roomPlayerRepository.findByRoomIdAndUserId(roomId, host).get().let { it.seatIndex = 1; roomPlayerRepository.save(it) }
         val guests = (2..6).map { seat ->
@@ -314,8 +314,10 @@ class RolePickServiceIntegrationTest {
         val card = rows(roomId, picker).single()
         assertThat(card.gameId).isEqualTo(gameId)
         assertThat(card.triggeredAt).isNull()
-        assertThat(walletService.balance(picker)).isEqualTo(80)
+        assertThat(card.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(walletService.balance(picker)).isEqualTo(100)
 
+        // Game-end settlement leaves the refunded card alone: no second refund.
         perkSettlementService.settleForGame(gameId, cancelled = false)
 
         assertThat(rows(roomId, picker).single().status).isEqualTo(PerkActivationStatus.REFUNDED)
