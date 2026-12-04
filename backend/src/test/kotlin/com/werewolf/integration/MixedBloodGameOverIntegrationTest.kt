@@ -102,11 +102,11 @@ class MixedBloodGameOverIntegrationTest {
 
     // ── Setup ─────────────────────────────────────────────────────────────────
 
-    /** The test profile builds the schema without Flyway, so the perk catalog is seeded here. */
+    /** The test profile builds the schema without Flyway, so the perk catalog is seeded here (20, like the other tests). */
     private fun ensurePerks() {
         (CARD_CODES + IMMUNITY).forEach { code ->
             if (perkRepository.findById(code).isEmpty)
-                perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = 30))
+                perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = 20))
         }
     }
 

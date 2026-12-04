@@ -247,7 +247,9 @@ class OrphanedGameRecoveryIntegrationTest {
 
         val view = rolePickService.choose(picker, roomId, RolePickChoice.WOLF)
         assertThat(view.choice).isEqualTo(RolePickChoice.WOLF)
-        assertThat(walletService.balance(picker)).isEqualTo(80)
+        // The catalog is shared with other test classes: read the price instead of assuming the seed's 20.
+        val wolfPrice = perkRepository.findById("ROLE_PICK_WOLF").orElseThrow().priceCredits
+        assertThat(walletService.balance(picker)).isEqualTo(100 - wolfPrice)
     }
 
     // ── Abandoned live games (no restart needed) ─────────────────────────────
