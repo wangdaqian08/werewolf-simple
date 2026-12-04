@@ -288,7 +288,8 @@ class SheriffServiceTest {
         assertThat(election.subPhase).isEqualTo(ElectionSubPhase.RESULT)
         assertThat(election.electedSheriffUserId).isEqualTo(winner)
         assertThat(ctx.game.sheriffUserId).isEqualTo(winner)
-        verify(actionLogService).recordSheriffResult(gameId, ctx.game.dayNumber, winner, emptyList(), emptyMap())
+        // A one-entry, zero-vote tally: the review builders read it as elected, not host-appointed.
+        verify(actionLogService).recordSheriffResult(gameId, ctx.game.dayNumber, winner, emptyList(), mapOf(winner to 0))
         val events = argumentCaptor<DomainEvent>()
         verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), events.capture())
         assertThat(events.allValues).anyMatch { it is DomainEvent.SheriffElected && it.sheriffUserId == winner }
@@ -458,6 +459,38 @@ class SheriffServiceTest {
 
         assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
         assertSoleElected(election, ctx, "c:5")
+    }
+
+    /** RESULT after a lone election from sign-up: no speaking order, c:5 elected, c:7 never ran. */
+    private fun soleResultContext(): GameContext {
+        val election = election(subPhase = ElectionSubPhase.RESULT).also { it.electedSheriffUserId = "c:5" }
+        whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(listOf(
+            SheriffCandidate(electionId = electionId, userId = "c:5", status = CandidateStatus.RUNNING),
+            SheriffCandidate(electionId = electionId, userId = "c:7", status = CandidateStatus.QUIT),
+        ))
+        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
+        return context(election = election, players = listOf(player(hostId, 0), player("c:5", 5), player("c:7", 7)))
+    }
+
+    @Test
+    fun `onPlayerDeclaredOut - on a lone-elected RESULT, an unrelated player leaving keeps the RESULT screen`() {
+        val ctx = soleResultContext()
+
+        sheriffService.onPlayerDeclaredOut(ctx, "c:7")
+
+        assertThat(ctx.game.phase).isEqualTo(GamePhase.SHERIFF_ELECTION)
+        assertThat(ctx.election!!.subPhase).isEqualTo(ElectionSubPhase.RESULT)
+        verify(stompPublisher, never()).broadcastGame(eq(gameId), any())
+    }
+
+    @Test
+    fun `onPlayerDeclaredOut - on a lone-elected RESULT, the elected player leaving ends the campaign as before`() {
+        val ctx = soleResultContext()
+
+        sheriffService.onPlayerDeclaredOut(ctx, "c:5")
+
+        assertThat(ctx.game.phase).isEqualTo(GamePhase.DAY_DISCUSSION)
+        assertThat(ctx.game.subPhase).isEqualTo(DaySubPhase.RESULT_HIDDEN.name)
     }
 
     @Test

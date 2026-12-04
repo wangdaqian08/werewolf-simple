@@ -542,7 +542,10 @@ class SheriffService(
         election.electedSheriffUserId = winnerUserId
         sheriffElectionRepository.save(election)
         electSheriff(winnerUserId, context)
-        actionLogService.recordSheriffResult(context.gameId, context.game.dayNumber, winnerUserId, emptyList(), emptyMap())
+        // One entry with zero votes, so the review reads it as elected (an empty tally means host-appointed).
+        actionLogService.recordSheriffResult(
+            context.gameId, context.game.dayNumber, winnerUserId, emptyList(), mapOf(winnerUserId to 0),
+        )
         broadcastAfterCommit(context.gameId, DomainEvent.SheriffElected(context.gameId, winnerUserId))
         broadcastAfterCommit(context.gameId,
             DomainEvent.PhaseChanged(context.gameId, GamePhase.SHERIFF_ELECTION, ElectionSubPhase.RESULT.name))
@@ -598,9 +601,16 @@ class SheriffService(
             context.gameId, VoteContext.SHERIFF_ELECTION, context.game.dayNumber, userId
         ).ifPresent { voteRepository.delete(it) }
         // Past SIGNUP, losing the last running candidate would leave nobody to vote for or appoint.
-        if (election.subPhase == ElectionSubPhase.SIGNUP) finishSignupDecision(election, candidates, context)
-        else if (!endCampaignIfNoneRunning(context, election) && election.subPhase == ElectionSubPhase.SPEECH)
-            soleRunner(election)?.let { electSole(election, it, context) }
+        when (election.subPhase) {
+            ElectionSubPhase.SIGNUP -> finishSignupDecision(election, candidates, context)
+            // The sheriff is chosen: only losing that winner can cut the RESULT card short. A lone
+            // election from sign-up has no speaking order, so the check below would always fire.
+            ElectionSubPhase.RESULT ->
+                if (userId == election.electedSheriffUserId) endCampaignIfNoneRunning(context, election)
+            else ->
+                if (!endCampaignIfNoneRunning(context, election) && election.subPhase == ElectionSubPhase.SPEECH)
+                    soleRunner(election)?.let { electSole(election, it, context) }
+        }
     }
 
     /** No running candidate left in the speaking order → straight to DAY_DISCUSSION/RESULT_HIDDEN. */
