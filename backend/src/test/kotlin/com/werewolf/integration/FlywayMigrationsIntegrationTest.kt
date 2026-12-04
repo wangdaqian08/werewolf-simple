@@ -439,6 +439,26 @@ class FlywayMigrationsIntegrationTest {
     }
 
     @Test
+    fun `V46 halves the credits and the bonus of every pack, prices unchanged`() {
+        flyway().migrate()
+
+        val packs = sql {
+            createStatement().use { st ->
+                st.executeQuery("SELECT product_key, credits, bonus_credits, price_cents FROM products ORDER BY sort_order").use { rs ->
+                    generateSequence {
+                        if (rs.next()) listOf(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getInt(4)) else null
+                    }.toList()
+                }
+            }
+        }
+        assertThat(packs).containsExactly(
+            listOf("starter", 50, 0, 199),
+            listOf("value", 150, 15, 499),
+            listOf("big", 350, 50, 999),
+        )
+    }
+
+    @Test
     fun `V41 accepts DISPUTE_REVERSAL ledger rows and still rejects unknown types`() {
         flyway().migrate()
 

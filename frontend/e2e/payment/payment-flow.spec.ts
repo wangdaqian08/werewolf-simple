@@ -80,7 +80,7 @@ async function checkoutForm(page: Page): Promise<Frame> {
   return frame
 }
 
-/** Buys the value pack (330 credits / A$4.99) with [card] and waits for the return page. */
+/** Buys the value pack (165 credits / A$4.99) with [card] and waits for the return page. */
 async function buyValuePack(
   page: Page,
   request: APIRequestContext,
@@ -188,8 +188,8 @@ test('buy the value pack with the 4242 test card → credited, and the webhook i
   request,
 }) => {
   const p = await buyValuePack(page, request, '4242 4242 4242 4242')
-  await expect(page.getByTestId('pay-credits')).toHaveText(/\+330/, { timeout: 45_000 })
-  expect(await balance(request, p.token)).toBe(330)
+  await expect(page.getByTestId('pay-credits')).toHaveText(/\+165/, { timeout: 45_000 })
+  expect(await balance(request, p.token)).toBe(165)
   // The return page may credit first; either way the forwarded webhook must reach fulfill.
   await expectLog(
     new RegExp(`\\[payment\\] fulfill session=${p.sessionId} order=${p.orderNo} source=webhook`),
@@ -199,8 +199,8 @@ test('buy the value pack with the 4242 test card → credited, and the webhook i
 
 test('@no-webhook the return page alone credits the purchase', async ({ page, request }) => {
   const p = await buyValuePack(page, request, '4242 4242 4242 4242')
-  await expect(page.getByTestId('pay-credits')).toHaveText(/\+330/, { timeout: 45_000 })
-  expect(await balance(request, p.token)).toBe(330)
+  await expect(page.getByTestId('pay-credits')).toHaveText(/\+165/, { timeout: 45_000 })
+  expect(await balance(request, p.token)).toBe(165)
   await expectLog(
     new RegExp(
       `\\[payment\\] fulfill session=${p.sessionId} order=${p.orderNo} source=status-check outcome=CREDITED`,
@@ -212,7 +212,7 @@ test('@no-webhook the return page alone credits the purchase', async ({ page, re
 
 test('a full refund takes the credits back', async ({ page, request }) => {
   const p = await buyValuePack(page, request, '4242 4242 4242 4242')
-  await expect(page.getByTestId('pay-credits')).toHaveText(/\+330/, { timeout: 45_000 })
+  await expect(page.getByTestId('pay-credits')).toHaveText(/\+165/, { timeout: 45_000 })
 
   // What the owner does in the Dashboard: refund the whole charge.
   const session = await stripeApi('GET', `checkout/sessions/${p.sessionId}`)
@@ -231,7 +231,7 @@ test('a full refund takes the credits back', async ({ page, request }) => {
 
 test('the player refunds a purchase from 充值記錄', async ({ page, request }) => {
   const p = await buyValuePack(page, request, '4242 4242 4242 4242')
-  await expect(page.getByTestId('pay-credits')).toHaveText(/\+330/, { timeout: 45_000 })
+  await expect(page.getByTestId('pay-credits')).toHaveText(/\+165/, { timeout: 45_000 })
 
   await openAccount(page)
   await page.getByTestId('order-refund-btn').first().click()
