@@ -473,6 +473,22 @@ class SheriffServiceTest {
     }
 
     @Test
+    fun `onPlayerDeclaredOut - in SPEECH, declaring out the last rival elects the one left`() {
+        val election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = "c:2,c:5", currentSpeakerIdx = 0)
+        // One list instance: the service flips c:2 to QUIT on this entity, later reads see it.
+        val candidates = listOf("c:2", "c:5").map { SheriffCandidate(electionId = electionId, userId = it, status = CandidateStatus.RUNNING) }
+        whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(candidates)
+        whenever(sheriffCandidateRepository.save(any<SheriffCandidate>())).thenAnswer { it.arguments[0] }
+        whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
+        val ctx = context(election = election, players = orderPlayers)
+
+        sheriffService.onPlayerDeclaredOut(ctx, "c:2")
+
+        assertSoleElected(election, ctx, "c:5")
+        verify(hostTimerService).cancel(gameId)
+    }
+
+    @Test
     fun `onPlayerDeclaredOut - on a lone-elected RESULT, an unrelated player leaving keeps the RESULT screen`() {
         val ctx = soleResultContext()
 
