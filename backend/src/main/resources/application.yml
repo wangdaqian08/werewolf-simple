@@ -103,3 +103,7 @@ werewolf:
     abandon-after-minutes: 120
     # How often to check (10 min)
     abandon-sweep-interval-ms: 600000
+  # Public 功能介紹 page facts (see HelpController)
+  help:
+    # Browser/CDN cache lifetime of GET /api/help/facts (5 min)
+    facts-cache-seconds: 300
