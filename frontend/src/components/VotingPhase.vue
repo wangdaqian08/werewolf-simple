@@ -176,7 +176,9 @@
                 emoji="😊"
                 size="sm"
               />
-              <div class="vote-col-cname">{{ entry.nickname }}</div>
+              <div class="vote-col-cname">
+                {{ $t('common.seatDot', { n: entry.seatIndex, name: entry.nickname }) }}
+              </div>
               <div class="vote-col-count" :class="i === 0 ? 'tally-winner' : 'tally-muted'">
                 {{ entry.votes }}
               </div>
@@ -465,7 +467,9 @@
                         emoji="😊"
                         size="sm"
                       />
-                      <div class="vote-col-cname">{{ entry.nickname }}</div>
+                      <div class="vote-col-cname">
+                        {{ $t('common.seatDot', { n: entry.seatIndex, name: entry.nickname }) }}
+                      </div>
                       <div class="vote-col-count" :class="i === 0 ? 'tally-winner' : 'tally-muted'">
                         {{ entry.votes }}
                       </div>

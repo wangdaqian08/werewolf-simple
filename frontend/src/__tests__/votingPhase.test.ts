@@ -709,7 +709,7 @@ describe('VotingPhase — abstainers on the revealed tally', () => {
     idiotRevealed: false,
   }))
 
-  const mountResult = (abstainVoters: VotingState['abstainVoters']) => {
+  const mountResult = (abstainVoters: VotingState['abstainVoters'], extra: object = {}) => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const router = createRouter({
@@ -740,9 +740,27 @@ describe('VotingPhase — abstainers on the revealed tally', () => {
           ],
           abstainVoters,
         } as VotingState,
+        ...extra,
       },
     })
   }
+
+  it('each voted-for column names the seat before the nickname', () => {
+    const head = mountResult([]).find('.vote-col:not(.vote-col-abstain) .vote-col-cname')
+    expect(head.text()).toBe('2號 · P2')
+  })
+
+  it('the vote history columns name the seat too', async () => {
+    const wrapper = mountResult([], {
+      voteHistory: [
+        { dayNumber: 1, tally: [{ playerId: 'p3', nickname: 'P3', seatIndex: 3, votes: 2 }] },
+      ],
+    })
+    await wrapper.find('.history-btn').trigger('click')
+    const head = document.body.querySelector('.history-round .vote-col-cname')
+    expect(head?.textContent?.trim()).toBe('3號 · P3')
+    wrapper.unmount()
+  })
 
   it('shows a 棄票 column naming every abstainer', () => {
     const wrapper = mountResult([{ userId: 'p3', nickname: 'P3', seatIndex: 3 }])
