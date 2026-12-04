@@ -1,6 +1,6 @@
 # 功能介紹 page (/help) — design
 
-Date: 2026-12-04. Status: prototype approved by the owner; numbers-from-backend (A) chosen; this document waits for approval.
+Date: 2026-12-04. Status: approved by the owner 2026-12-04 (prototype, approach A, numbers from backend, grilling Q1–Q17).
 Prototype: https://claude.ai/artifact/HdNDxNRUpFzzzch8DdiznD
 
 ## Intent
@@ -49,7 +49,8 @@ Owner decisions:
 - Approach A. Prototype layout, sections, emphasis and the red refund seal approved.
 - Page is a sibling of 我的帳戶, not inside it.
 
-Calls made by the builder (owner may correct):
+All items below were confirmed by the owner in a grilling session on 2026-12-04.
+
 1. **Route** `/help`, lazy-loaded `HelpView.vue`, no `requiresAuth`.
 2. **Entry**: a「?」button in the lobby top-right, next to ☰, visible to everyone
    (☰ itself stays login-only). Also one link at the top of `/account`.
@@ -73,12 +74,32 @@ Calls made by the builder (owner may correct):
    `RoleCardSheet` — the same text the game shows. No role screenshots.
 6. **Screenshots**: `frontend/scripts/help-screenshots.mjs` starts from a running
    mock-mode dev server, viewport 417 px, deviceScaleFactor 2, locale zh-TW, hides
-   the version badge, and writes element screenshots to `frontend/public/help/`.
-   Script uses Playwright's own waits (no fixed sleeps). Command documented in the
-   script header and in the PR.
-7. **Mock data**: add what the screenshots need (one paid order for the refund
-   screenshot in section 8; any other missing state found while scripting).
+   the version badge, writes element screenshots, converts them to WebP and puts
+   them in `frontend/public/help/`. Images use `loading="lazy"`. Script uses
+   Playwright's own waits (no fixed sleeps). Rerun by hand after a UI change; no CI
+   screenshot diff. `CLAUDE.md` (UI section) gets one line: "changed a screen shown
+   on /help? rerun `scripts/help-screenshots.mjs`" (the repo has no PR template).
+7. **Mock data**: numbers in mock data match production (perk prices, active
+   packs only), so screenshots show real values. Page text numbers come from
+   `/api/help/facts` and are the authority. Add any missing state the screenshots
+   need (mock orders for section 8 already exist).
 8. **混血兒** is on main (#215): its role chip and its 點將卡 price are included.
+9. **In-game help links**: a small「?」in two places only — the create-room settings
+   (→ `/help#settings`) and the room 點將卡 panel (→ `/help#perks`). Both open in a
+   **new tab** (`target="_blank"`): leaving RoomView disconnects STOMP, and leaving
+   create-room loses unsaved settings.
+10. **Fold-out**: all nine sections start closed. A TOC tap or a `#section` hash
+    opens only that section and scrolls to it.
+11. **Back button**: `router.back()` if there is history, otherwise go to the lobby.
+12. **Cache**: `/api/help/facts` sends `Cache-Control: public, max-age=300`. No rate
+    limit.
+13. **Section 4** screenshots use the host's view (host buttons visible), one per phase.
+14. **Section 5 tasks**: one line, 單局任務 → 戰績分 (not coins). No per-task numbers.
+    Confirmed in code: `GameTasks` pays 戰績分 only.
+15. **Section 7**: screenshots of the pack list and terms consent only; the Stripe
+    page is one sentence, no screenshot.
+16. **Colour**: light only, like the game (the app has no dark mode).
+17. **One PR** for backend endpoint + page, branch `feat/help-page`.
 
 ## Content per section (sentences are final in the build, short form here)
 
@@ -90,8 +111,8 @@ Calls made by the builder (owner may correct):
    host declare-out → result & review. One screenshot per phase.
 5. 金幣與戰績分 — 戰績分 ≠ 金幣; how coins are earned, one line per reward rule from
    `/api/help/facts` (base: pick one of win / participation / wolf survival;
-   bonuses stack: sheriff, wolf vote); 單局任務 mentioned (builder confirms in code
-   whether a task pays coins; no number if it does not); account balance screenshot.
+   bonuses stack: sheriff, wolf vote); 單局任務 → 戰績分 (decision 14); account
+   balance screenshot.
 6. 點將卡 · 道具 — role-pick panel; must choose before ready; 「不使用」 is free;
    price grid; draw when over-subscribed; credits frozen, charged only on effect;
    red seal (沒抽中 / 遊戲取消 / 房間沒開局); 首夜免死 + red seal (沒被刀 / 被救 /
@@ -116,8 +137,9 @@ Calls made by the builder (owner may correct):
 - Unit test: `HelpView` renders nine sections; number blocks hidden on fetch failure.
 - Backend test: `GET /api/help/facts` returns 200 without a token, includes the
   role-pick prices, the reward rules and the refund limits; `/api/perks/my` still 401.
-- Mocked E2E: logged-out visitor opens `/help` from the lobby「?」button; sections
-  open; refund seal visible in section 6.
+- Mocked E2E (runs in the existing mocked job automatically): logged-out visitor →
+  lobby「?」→ `/help#perks` opens section 6 → red refund seal visible.
+- No real-backend E2E (the page changes no game state).
 - Prototype check (CLAUDE.md): production build vs prototype at desktop and phone
   width; report a short table.
 
