@@ -229,13 +229,13 @@ test('quit candidate does not appear as a vote column in result', async ({ page 
   await expect(page.getByText(/警長當選/i)).toBeVisible()
 
   // Running candidates (Tom, Alice, Bob) appear as their own vote columns
-  await expect(page.locator('.vote-col-cname', { hasText: 'Tom' })).toBeVisible()
-  await expect(page.locator('.vote-col-cname', { hasText: 'Alice' })).toBeVisible()
-  await expect(page.locator('.vote-col-cname', { hasText: 'Bob' })).toBeVisible()
+  await expect(page.locator('.vote-col-name', { hasText: 'Tom' })).toBeVisible()
+  await expect(page.locator('.vote-col-name', { hasText: 'Alice' })).toBeVisible()
+  await expect(page.locator('.vote-col-name', { hasText: 'Bob' })).toBeVisible()
 
   // Eve quit during SPEECH — she must NOT appear as a vote column of her own,
   // but IS shown inside the "退出競選" quit column
-  await expect(page.locator('.vote-col-cname', { hasText: 'Eve' })).not.toBeVisible()
+  await expect(page.locator('.vote-col-name', { hasText: 'Eve' })).not.toBeVisible()
   await expect(page.locator('.vote-col-quit')).toBeVisible()
   await expect(page.locator('.vote-col-quit').getByText('Eve')).toBeVisible()
 })

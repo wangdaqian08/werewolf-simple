@@ -486,6 +486,66 @@ describe('SheriffElection — abstain column is always shown on reveal', () => {
   )
 })
 
+describe('SheriffElection — tally shows seat and name, no avatars (same as the day vote)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const players = [1, 2, 3, 4].map((n) => ({
+    userId: `u${n}`,
+    nickname: `P${n}`,
+    seatIndex: n,
+    isAlive: true,
+    isSheriff: false,
+  }))
+  const result = {
+    sheriffId: 'u2',
+    sheriffNickname: 'P2',
+    tally: [
+      {
+        candidateId: 'u2',
+        nickname: 'P2',
+        seatIndex: 2,
+        votes: 1,
+        voters: [{ userId: 'u1', nickname: 'P1', seatIndex: 1 }],
+      },
+    ],
+    abstainCount: 1,
+    abstainVoters: [{ userId: 'u4', nickname: 'P4', seatIndex: 4 }],
+  }
+
+  it.each(['RESULT', 'TIED'] as const)('%s', (subPhase) => {
+    const wrapper = mount(SheriffElection, {
+      props: {
+        ...DEFAULT_PROPS,
+        players,
+        election: makeElection({
+          subPhase,
+          result,
+          candidates: [
+            { userId: 'u2', nickname: 'P2', status: 'RUNNING' },
+            { userId: 'u3', nickname: 'P3', status: 'QUIT' },
+          ],
+          speakingOrder: ['u2', 'u3'],
+        }),
+      },
+    })
+    const col = wrapper.find('.vote-columns .vote-col:not(.vote-col-abstain):not(.vote-col-quit)')
+    expect(col.find('.vote-col-seat').text()).toBe('2號')
+    expect(col.find('.vote-col-name').text()).toBe('P2')
+    expect(col.find('.vcol-row .vcol-seatno').text()).toBe('1號')
+    expect(col.find('.vcol-row .vcol-name').text()).toBe('P1')
+    expect(wrapper.find('.vote-col-abstain .vcol-seatno').text()).toBe('4號')
+    const quit = wrapper.find('.vote-col-quit')
+    expect(quit.find('.vote-col-seat').text()).toBe('退出競選')
+    expect(quit.find('.vcol-seatno').text()).toBe('3號')
+    expect(quit.find('.vcol-name').text()).toBe('P3')
+    expect(
+      wrapper.find('.vote-columns .vote-col-avatar, .vote-columns .vcol-avatar').exists(),
+    ).toBe(false)
+  })
+})
+
 describe('SheriffElection — my role chip', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

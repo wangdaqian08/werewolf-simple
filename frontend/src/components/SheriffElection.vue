@@ -466,14 +466,10 @@
           :class="t.votes === maxVotes ? 'vote-col-winner' : ''"
         >
           <div class="vote-col-head">
-            <Avatar
-              class="vote-col-avatar"
-              :avatar="election.candidates.find((c) => c.userId === t.candidateId)?.avatar"
-              :nickname="t.nickname"
-              emoji="😊"
-              size="sm"
-            />
-            <div class="vote-col-cname">{{ t.nickname }}</div>
+            <div class="vote-col-seat">
+              {{ $t('common.seat', { n: t.seatIndex ?? seatByUserId.get(t.candidateId) }) }}
+            </div>
+            <div class="vote-col-name">{{ t.nickname }}</div>
             <div
               class="vote-col-count"
               :class="t.votes === maxVotes ? 'tally-winner' : 'tally-muted'"
@@ -483,22 +479,15 @@
           </div>
           <div class="vote-col-body">
             <div v-for="v in t.voters" :key="v.userId" class="vcol-row">
-              <Avatar
-                class="vcol-avatar"
-                :avatar="v.avatar"
-                :nickname="v.nickname"
-                emoji="😊"
-                size="sm"
-              />
-              <span class="vcol-seat">{{ v.seatIndex }}</span>
+              <span class="vcol-seatno">{{ $t('common.seat', { n: v.seatIndex }) }}</span>
               <span class="vcol-name">{{ v.nickname }}</span>
             </div>
           </div>
         </div>
         <div class="vote-col vote-col-abstain">
           <div class="vote-col-head">
-            <div class="vote-col-avatar">—</div>
-            <div class="vote-col-cname">{{ $t('vote.abstainCol') }}</div>
+            <div class="vote-col-seat">{{ $t('vote.abstainCol') }}</div>
+            <div class="vote-col-name">&nbsp;</div>
             <div class="vote-col-count tally-abstain">{{ election.result.abstainCount }}</div>
           </div>
           <div class="vote-col-body">
@@ -506,14 +495,7 @@
               {{ $t('vote.none') }}
             </div>
             <div v-for="v in election.result.abstainVoters" :key="v.userId" class="vcol-row">
-              <Avatar
-                class="vcol-avatar"
-                :avatar="v.avatar"
-                :nickname="v.nickname"
-                emoji="😊"
-                size="sm"
-              />
-              <span class="vcol-seat">{{ v.seatIndex }}</span>
+              <span class="vcol-seatno">{{ $t('common.seat', { n: v.seatIndex }) }}</span>
               <span class="vcol-name">{{ v.nickname }}</span>
             </div>
           </div>
@@ -521,19 +503,15 @@
 
         <div v-if="quitCandidates.length" class="vote-col vote-col-quit">
           <div class="vote-col-head">
-            <div class="vote-col-avatar">❌</div>
-            <div class="vote-col-cname">{{ $t('sheriff.quitCol') }}</div>
+            <div class="vote-col-seat">{{ $t('sheriff.quitCol') }}</div>
+            <div class="vote-col-name">&nbsp;</div>
             <div class="vote-col-count tally-muted">—</div>
           </div>
           <div class="vote-col-body">
             <div v-for="c in quitCandidates" :key="c.userId" class="vcol-row">
-              <Avatar
-                class="vcol-avatar"
-                :avatar="c.avatar"
-                :nickname="c.nickname"
-                emoji="😊"
-                size="sm"
-              />
+              <span v-if="seatByUserId.has(c.userId)" class="vcol-seatno">
+                {{ $t('common.seat', { n: seatByUserId.get(c.userId) }) }}
+              </span>
               <span class="vcol-name">{{ c.nickname }}</span>
             </div>
           </div>
@@ -616,14 +594,10 @@
             :class="t.votes === maxVotes ? 'vote-col-winner' : ''"
           >
             <div class="vote-col-head">
-              <Avatar
-                class="vote-col-avatar"
-                :avatar="election.candidates.find((c) => c.userId === t.candidateId)?.avatar"
-                :nickname="t.nickname"
-                emoji="😊"
-                size="sm"
-              />
-              <div class="vote-col-cname">{{ t.nickname }}</div>
+              <div class="vote-col-seat">
+                {{ $t('common.seat', { n: t.seatIndex ?? seatByUserId.get(t.candidateId) }) }}
+              </div>
+              <div class="vote-col-name">{{ t.nickname }}</div>
               <div
                 class="vote-col-count"
                 :class="t.votes === maxVotes ? 'tally-winner' : 'tally-muted'"
@@ -633,14 +607,7 @@
             </div>
             <div class="vote-col-body">
               <div v-for="v in t.voters" :key="v.userId" class="vcol-row">
-                <Avatar
-                  class="vcol-avatar"
-                  :avatar="v.avatar"
-                  :nickname="v.nickname"
-                  emoji="😊"
-                  size="sm"
-                />
-                <span class="vcol-seat">{{ v.seatIndex }}</span>
+                <span class="vcol-seatno">{{ $t('common.seat', { n: v.seatIndex }) }}</span>
                 <span class="vcol-name">{{ v.nickname }}</span>
               </div>
             </div>
@@ -648,8 +615,8 @@
 
           <div class="vote-col vote-col-abstain">
             <div class="vote-col-head">
-              <div class="vote-col-avatar">—</div>
-              <div class="vote-col-cname">{{ $t('vote.abstainCol') }}</div>
+              <div class="vote-col-seat">{{ $t('vote.abstainCol') }}</div>
+              <div class="vote-col-name">&nbsp;</div>
               <div class="vote-col-count tally-abstain">{{ election.result.abstainCount }}</div>
             </div>
             <div class="vote-col-body">
@@ -657,14 +624,7 @@
                 {{ $t('vote.none') }}
               </div>
               <div v-for="v in election.result.abstainVoters" :key="v.userId" class="vcol-row">
-                <Avatar
-                  class="vcol-avatar"
-                  :avatar="v.avatar"
-                  :nickname="v.nickname"
-                  emoji="😊"
-                  size="sm"
-                />
-                <span class="vcol-seat">{{ v.seatIndex }}</span>
+                <span class="vcol-seatno">{{ $t('common.seat', { n: v.seatIndex }) }}</span>
                 <span class="vcol-name">{{ v.nickname }}</span>
               </div>
             </div>
@@ -672,19 +632,15 @@
 
           <div v-if="quitCandidates.length" class="vote-col vote-col-quit">
             <div class="vote-col-head">
-              <div class="vote-col-avatar">❌</div>
-              <div class="vote-col-cname">{{ $t('sheriff.quitCol') }}</div>
+              <div class="vote-col-seat">{{ $t('sheriff.quitCol') }}</div>
+              <div class="vote-col-name">&nbsp;</div>
               <div class="vote-col-count tally-muted">—</div>
             </div>
             <div class="vote-col-body">
               <div v-for="c in quitCandidates" :key="c.userId" class="vcol-row">
-                <Avatar
-                  class="vcol-avatar"
-                  :avatar="c.avatar"
-                  :nickname="c.nickname"
-                  emoji="😊"
-                  size="sm"
-                />
+                <span v-if="seatByUserId.has(c.userId)" class="vcol-seatno">
+                  {{ $t('common.seat', { n: seatByUserId.get(c.userId) }) }}
+                </span>
                 <span class="vcol-name">{{ c.nickname }}</span>
               </div>
             </div>
