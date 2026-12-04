@@ -204,8 +204,8 @@ export async function waitForSheriffSubPhase(
 /**
  * SPEECH opens with nobody speaking until the host draws a first speaker and
  * picks a direction (SheriffElection.vue order picker → SHERIFF_SET_SPEECH_ORDER).
- * Drives that through the host's DOM. No-op once speeches have started (a lone
- * candidate speaks at once). Returns the drawn seat, or null when it was a no-op.
+ * Drives that through the host's DOM. No-op once speeches have started.
+ * Returns the drawn seat, or null when it was a no-op.
  */
 export async function setSheriffSpeechOrderViaDom(
   hostPage: Page,
@@ -381,8 +381,21 @@ export async function runSheriffElection(
       `subPhase=${await readSheriffSubPhase(hostPage, gameId)}`,
   )
 
-  // Wait for backend to auto-transition SIGNUP → SPEECH.
-  const reachedSpeech = await waitForSheriffSubPhase(hostPage, gameId, 'SPEECH', 15_000)
+  // Wait for the backend to close sign-up: SPEECH, or RESULT when a lone
+  // candidate is elected at once (no speech, no vote — nothing left to drive).
+  const afterSignup = await waitForCondition(
+    async () => ['SPEECH', 'RESULT'].includes((await readSheriffSubPhase(hostPage, gameId)) ?? ''),
+    'sheriff sign-up closed',
+    15_000,
+  )
+    .then(() => readSheriffSubPhase(hostPage, gameId))
+    .catch(() => null)
+  if (afterSignup === 'RESULT') {
+    // eslint-disable-next-line no-console
+    console.warn('[sheriff] lone candidate elected at sign-up — leaving runSheriffElection')
+    return
+  }
+  const reachedSpeech = afterSignup === 'SPEECH'
   // eslint-disable-next-line no-console
   console.warn(
     `[sheriff] reachedSpeech=${reachedSpeech} current=${await readSheriffSubPhase(hostPage, gameId)}`,

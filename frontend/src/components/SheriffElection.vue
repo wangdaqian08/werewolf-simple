@@ -604,6 +604,9 @@
             <template #weight><b class="gold">1.5×</b></template>
           </i18n-t>
         </div>
+        <div v-if="soleElected" class="power-note" data-testid="sheriff-sole-elected">
+          {{ $t('sheriff.soleElected') }}
+        </div>
         <!-- Vote columns: one per candidate + abstain, sorted high→low -->
         <div class="vote-columns">
           <div
@@ -866,6 +869,12 @@ watch(
 )
 
 onUnmounted(stopDrawTimer)
+
+// The backend elects a lone candidate with no vote: one name, no ballots at all.
+const soleElected = computed(() => {
+  const r = props.election.result
+  return !!r && r.tally.length === 1 && r.tally[0]?.votes === 0 && r.abstainCount === 0
+})
 
 const maxVotes = computed(() =>
   props.election.result ? Math.max(...props.election.result.tally.map((t) => t.votes)) : 0,

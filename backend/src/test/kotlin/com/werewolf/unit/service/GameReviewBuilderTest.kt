@@ -262,6 +262,8 @@ class GameReviewBuilderTest {
         assertThat(sheriff(mapOf("seer" to listOf("w1", "witch"), "v" to listOf("guard")), winner = "seer").appointed).isFalse()
         assertThat(sheriff(mapOf("seer" to listOf("w1", "witch"), "v" to listOf("w2", "guard")), winner = "v").appointed).isTrue()
         assertThat(sheriff(emptyMap(), winner = "v").appointed).isTrue()
+        // The only candidate, elected with no vote (SheriffService.electSole logs a one-entry, zero-vote tally).
+        assertThat(sheriff(mapOf("v" to emptyList()), winner = "v").appointed).isFalse()
     }
 
     @Test

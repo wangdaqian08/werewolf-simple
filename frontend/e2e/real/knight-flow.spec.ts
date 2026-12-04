@@ -92,13 +92,16 @@ async function expectNoDuelItem(page: Page, isHost: boolean): Promise<void> {
   await expect(content).toBeHidden({ timeout: 5_000 })
 }
 
-/** SIGNUP → SPEECH: `campaigner` runs, every other alive player (the host included) passes. */
-async function campaignToSpeech(ctx: GameContext, campaigner: BotInfo): Promise<void> {
-  sheriff('campaign', { player: campaigner.nick, room: ctx.roomCode })
+/**
+ * SIGNUP → SPEECH: the `campaigners` run, every other alive player (the host included) passes.
+ * Needs two or more: a lone candidate is elected at once and SPEECH never opens.
+ */
+async function campaignToSpeech(ctx: GameContext, campaigners: BotInfo[]): Promise<void> {
+  for (const c of campaigners) sheriff('campaign', { player: c.nick, room: ctx.roomCode })
   const hostUserId = await readHostUserId(ctx.hostPage)
   const everyone = Object.values(ctx.roleMap).flatMap((b) => b ?? [])
   for (const userId of await readAlivePlayerIds(ctx.hostPage, ctx.gameId)) {
-    if (userId === campaigner.userId) continue
+    if (campaigners.some((c) => c.userId === userId)) continue
     const nick = userId === hostUserId ? 'HOST' : everyone.find((b) => b.userId === userId)?.nick
     if (nick) sheriff('pass', { player: nick, room: ctx.roomCode })
   }
@@ -107,7 +110,7 @@ async function campaignToSpeech(ctx: GameContext, campaigner: BotInfo): Promise<
 
 /** SPEECH → badge to `campaigner` → night result revealed (DAY_DISCUSSION/RESULT_REVEALED). */
 async function electAndReveal(ctx: GameContext, campaigner: BotInfo): Promise<void> {
-  // Bots vote for the candidate, the candidate and the host abstain.
+  // Bots vote for the candidate (the candidates themselves cannot vote), the host abstains.
   await advanceAllSheriffSpeeches(ctx.hostPage, ctx.gameId)
   expect(await waitForSheriffSubPhase(ctx.hostPage, ctx.gameId, 'VOTING', 15_000)).toBe(true)
   sheriff('vote', { target: campaigner.nick, room: ctx.roomCode })
@@ -186,7 +189,7 @@ test.describe('Knight duel during the sheriff campaign and against a wolf', () =
   test.setTimeout(process.env.CI ? 360_000 : 180_000)
 
   let ctx: GameContext
-  // victim = N1 wolf kill; campaigner = the only sheriff candidate (wins the badge).
+  // victim = N1 wolf kill, also runs for sheriff; campaigner = the bots' pick (wins the badge).
   // Both are non-host villagers, so the sheriff is never the duel's loser here.
   let victim: BotInfo
   let campaigner: BotInfo
@@ -226,7 +229,8 @@ test.describe('Knight duel during the sheriff campaign and against a wolf', () =
     await expectNoDuelItem(kp, kp === ctx.hostPage)
 
     // SIGNUP → SPEECH fires once every alive player has decided.
-    await campaignToSpeech(ctx, campaigner)
+    // The N1 victim still runs: night deaths only land at the reveal.
+    await campaignToSpeech(ctx, [campaigner, victim])
 
     await waitForUiSubPhase(kp, 'SPEECH')
     await expectNoDuelItem(kp, kp === ctx.hostPage)
@@ -381,7 +385,8 @@ test.describe('host is the knight', () => {
 
     await waitForUiSubPhase(ctx.hostPage, 'SIGNUP')
     await expectNoDuelItem(ctx.hostPage, true)
-    await campaignToSpeech(ctx, campaigner)
+    // The N1 victim still runs: night deaths only land at the reveal.
+    await campaignToSpeech(ctx, [campaigner, victim])
     await waitForUiSubPhase(ctx.hostPage, 'SPEECH')
     await expectNoDuelItem(ctx.hostPage, true)
   })

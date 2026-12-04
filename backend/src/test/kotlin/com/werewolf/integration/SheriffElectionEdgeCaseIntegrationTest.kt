@@ -219,18 +219,14 @@ class SheriffElectionEdgeCaseIntegrationTest {
         assertThat(g1Player.sheriff).isTrue()
     }
 
-    // ── Case 1.a: All candidates quit → auto-advance to DAY_DISCUSSION ──────────
+    // ── Case 1.a: The others quit → the last candidate is elected at once ───────
     //
-    // Bug: before the fix, quitCampaign landed on SHERIFF_ELECTION/RESULT when the
-    // last candidate quit during SPEECH. The host RESULT screen showed an empty winner
-    // card and empty tally — nothing to dismiss. Game 18 / room 22 (2026-05-09) was
-    // stuck in this state for 14+ hours.
-    //
-    // Fix: mirror startSpeech's empty-candidates branch — advance directly to
-    // DAY_DISCUSSION/RESULT_HIDDEN (same write as SHERIFF_END_RESULT performs).
+    // Since 2026-12-04 the last candidate left is elected with no vote, so the
+    // "everybody quit" dead-end (game 18 / room 22, 2026-05-09) can no longer be
+    // reached by quits; SheriffServiceTest still covers that branch.
 
     @Test
-    fun `sheriff election - all candidates quit auto-advances to DAY_DISCUSSION RESULT_HIDDEN`() {
+    fun `sheriff election - the others quitting elects the last candidate at once`() {
         val (players, roomId) = setupSheriffRoom("EC1a")
         val host = players[0]; val g1 = players[1]; val g2 = players[2]; val g3 = players[3]
         val g4 = players[4]; val g5 = players[5]
@@ -247,17 +243,18 @@ class SheriffElectionEdgeCaseIntegrationTest {
         assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase)
             .isEqualTo(ElectionSubPhase.SPEECH)
 
-        // All three quit during speech
+        // g1 and g2 quit during speech → g3 is the only one left
         assertThat(action(g1.token, gameId, "SHERIFF_QUIT_CAMPAIGN").statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase)
+            .isEqualTo(ElectionSubPhase.SPEECH)
         assertThat(action(g2.token, gameId, "SHERIFF_QUIT_CAMPAIGN").statusCode).isEqualTo(HttpStatus.OK)
-        // After g3 quits, no running candidates remain → auto-advance to DAY_DISCUSSION
-        assertThat(action(g3.token, gameId, "SHERIFF_QUIT_CAMPAIGN").statusCode).isEqualTo(HttpStatus.OK)
 
-        // Assert: game has advanced to DAY_DISCUSSION/RESULT_HIDDEN — no sheriff elected
+        val election = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
+        assertThat(election.subPhase).isEqualTo(ElectionSubPhase.RESULT)
+        assertThat(election.electedSheriffUserId).isEqualTo(g3.userId)
         val game = gameRepository.findById(gameId).orElseThrow()
-        assertThat(game.phase).isEqualTo(GamePhase.DAY_DISCUSSION)
-        assertThat(game.subPhase).isEqualTo(DaySubPhase.RESULT_HIDDEN.name)
-        assertThat(game.sheriffUserId).isNull()
+        assertThat(game.phase).isEqualTo(GamePhase.SHERIFF_ELECTION)
+        assertThat(game.sheriffUserId).isEqualTo(g3.userId)
     }
 
     // ── Case 1.b: All abstain → TIED → host appoints ─────────────────────────

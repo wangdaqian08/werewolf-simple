@@ -56,11 +56,14 @@ test.describe('API guards — the backend enforces what the UI hides', () => {
             })
             expect(await waitForPhase(ctx.hostPage, ctx.gameId, 'SHERIFF_ELECTION', 30_000)).toBe(true)
 
-            sheriff('campaign', { player: seer.nick, room: ctx.roomCode })
+            // Two candidates: a lone one is elected at once and VOTING never opens.
+            // The N1 victim can still run — night deaths only land at the reveal.
+            const candidates = [seer, villager]
+            for (const c of candidates) sheriff('campaign', { player: c.nick, room: ctx.roomCode })
             const hostUserId = await readHostUserId(ctx.hostPage)
             const everyone = Object.values(ctx.roleMap).flatMap((b) => b ?? [])
             for (const userId of await readAlivePlayerIds(ctx.hostPage, ctx.gameId)) {
-                if (userId === seer.userId) continue
+                if (candidates.some((c) => c.userId === userId)) continue
                 const nick =
                     userId === hostUserId ? 'HOST' : everyone.find((b) => b.userId === userId)?.nick
                 if (nick) sheriff('pass', { player: nick, room: ctx.roomCode })
