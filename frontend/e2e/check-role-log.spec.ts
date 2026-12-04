@@ -255,7 +255,7 @@ test('history columns show voter rows with avatar, seat, and name', async ({ pag
   const firstCol = day1.locator('.vote-col').first()
   await expect(firstCol.locator('.vcol-row')).toHaveCount(4)
   await expect(firstCol).toContainText('Alice')
-  await expect(firstCol).toContainText('#2') // Alice is seat 2
+  await expect(firstCol).toContainText('2號') // Alice is seat 2
 })
 
 test('history winner column has vote-col-winner class, others do not', async ({ page }) => {
