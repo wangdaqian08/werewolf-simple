@@ -666,4 +666,21 @@ describe('GameReview', () => {
       text.some((l) => l.includes('混血兒 3號') && l.includes('狼人陣營') && l.includes('勝利')),
     ).toBe(true)
   })
+  it('game review: a 混血兒 that never picked reads 未選擇榜樣 and counts as good', () => {
+    const mb = P(3, 'Mix', 'MIXED_BLOOD')
+    const wrapper = render(
+      [{ day: 1, night: night({ mixedBlood: { actor: mb, target: null } }), events: [] }],
+      'VILLAGER',
+      players,
+      [],
+      [],
+      [],
+      { player: mb, wolfSide: false, won: true },
+    )
+    const text = lines(wrapper)
+    expect(text).toContain('🧬 混血兒 3號 未選擇榜樣')
+    expect(
+      text.some((l) => l.includes('混血兒 3號') && l.includes('好人陣營') && l.includes('勝利')),
+    ).toBe(true)
+  })
 })
