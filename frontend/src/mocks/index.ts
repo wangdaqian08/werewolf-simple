@@ -23,9 +23,11 @@ import {
   MOCK_MIXED_BLOOD_OVER_WIN,
   MOCK_MIXED_BLOOD_OVER_LOSS,
   MOCK_GAME_STATE,
+  MOCK_HELP_FACTS,
   MOCK_LOGIN,
   MOCK_MY_PERKS,
   MOCK_PAYMENT_ORDERS,
+  MOCK_PRODUCTS,
   MOCK_PLAYER_REVIEW,
   MOCK_REWARD_RULES,
   MOCK_ROLE_ASSIGNMENTS,
@@ -184,6 +186,7 @@ export function setupMocks() {
   // ── Wallet / Perks / Payments (account page) ──────────────────────────────────
   mock.onGet('/wallet').reply(200, MOCK_WALLET)
   mock.onGet('/perks/my').reply(200, MOCK_MY_PERKS)
+  mock.onGet('/payment/products').reply(200, MOCK_PRODUCTS)
   mock.onGet('/payment/orders').reply(200, { orders: MOCK_PAYMENT_ORDERS, hasMore: false })
 
   // ── Admin credit grants (the mock user is the admin; mock PIN 1234) ─────────
@@ -591,6 +594,7 @@ export function setupMocks() {
   mock.onGet(/\/game\/result/).reply((_config) => [200, MOCK_GAME_RESULT])
   mock.onGet(/\/game\/[^/]+\/events/).reply(() => [200, MOCK_ACTION_LOG])
   mock.onGet('/rewards/rules').reply(() => [200, MOCK_REWARD_RULES])
+  mock.onGet('/help/facts').reply(200, MOCK_HELP_FACTS)
   const asMixedBlood = () => mockGameState.myRole === 'MIXED_BLOOD'
   mock
     .onGet(/\/game\/[^/]+\/review\/me$/)

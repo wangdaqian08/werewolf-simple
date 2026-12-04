@@ -7,11 +7,13 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+import type { CreditProduct } from '@/services/paymentService'
 import type {
   ActionLogEntry,
   DayPhaseState,
   GameReview,
   GameState,
+  HelpFacts,
   KnownCamp,
   LoginResponse,
   MyPerkActivation,
@@ -1360,11 +1362,31 @@ export const MOCK_MY_PERKS: MyPerkActivation[] = [
 ]
 
 // Newest-first, mirroring one page of the real endpoint (PaymentService.listOrders).
+// Active production packs only (V19 + V42: the 1.99 starter pack is retired).
+export const MOCK_PRODUCTS: CreditProduct[] = [
+  {
+    productKey: 'value',
+    name: '超值包',
+    credits: 300,
+    bonusCredits: 30,
+    priceCents: 499,
+    currency: 'aud',
+  },
+  {
+    productKey: 'big',
+    name: '豪华包',
+    credits: 700,
+    bonusCredits: 100,
+    priceCents: 999,
+    currency: 'aud',
+  },
+]
+
 export const MOCK_PAYMENT_ORDERS: PaymentOrderSummary[] = [
   {
     orderNo: 'WW20260611002',
-    productName: '入门包 / Starter Pack',
-    credits: 100,
+    productName: '超值包',
+    credits: 330,
     amountCents: 499,
     currency: 'aud',
     status: 'CREATED',
@@ -1372,12 +1394,13 @@ export const MOCK_PAYMENT_ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW20260610001',
-    productName: '畅玩包 / Plus Pack',
-    credits: 300,
+    productName: '豪华包',
+    credits: 800,
     amountCents: 999,
     currency: 'aud',
     status: 'COMPLETED',
     receiptUrl: 'https://pay.stripe.com/receipts/mock',
+    refund: { eligible: true },
     createdAt: '2026-06-10T19:55:00',
   },
 ]
@@ -1690,6 +1713,19 @@ export const MOCK_REWARD_RULES: RewardRule[] = [
     unit: '次',
   },
 ]
+
+// Public numbers for /help, at production values (perks table + application.yml).
+export const MOCK_HELP_FACTS: HelpFacts = {
+  perks: [
+    { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', priceCredits: 30 },
+    { perkCode: 'ROLE_PICK_VILLAGER', name: '点将卡·村民', priceCredits: 10 },
+    { perkCode: 'ROLE_PICK_GOD', name: '点将卡·神', priceCredits: 25 },
+    { perkCode: 'ROLE_PICK_WOLF', name: '点将卡·狼人', priceCredits: 30 },
+    { perkCode: 'ROLE_PICK_MIXED_BLOOD', name: '点将卡·混血儿', priceCredits: 30 },
+  ],
+  rewards: MOCK_REWARD_RULES,
+  refund: { days: 14, windowDays: 30, maxPerWindow: 1 },
+}
 
 export const MOCK_USER_STATS: UserStats = {
   games: 37,

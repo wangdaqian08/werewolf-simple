@@ -70,6 +70,12 @@ const router = createRouter({
       component: () => import('@/views/AccountView.vue'),
     },
     {
+      // Public 功能介紹 page: readable without login.
+      path: '/help',
+      name: 'help',
+      component: () => import('@/views/HelpView.vue'),
+    },
+    {
       // Admin credit grants. The view itself shows "admin only" to anyone else;
       // the backend refuses every admin call from a non-admin regardless.
       path: '/admin',

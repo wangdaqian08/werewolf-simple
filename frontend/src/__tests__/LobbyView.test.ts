@@ -63,6 +63,7 @@ async function mountLobby(path = '/') {
       { path: '/create-room', name: 'create-room', component: { template: '<div />' } },
       { path: '/room/:roomId', name: 'room', component: { template: '<div />' } },
       { path: '/game/:gameId', name: 'game', component: { template: '<div />' } },
+      { path: '/help', name: 'help', component: { template: '<div />' } },
     ],
   })
   await router.push(path)
@@ -516,5 +517,30 @@ describe('LobbyView: logging in again after the login expired', () => {
 
     expect(router.currentRoute.value.name).toBe('create-room')
     expect(sessionStorage.getItem('ww-resume')).toBeNull()
+  })
+})
+
+describe('LobbyView help entry', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    getProvidersMock.mockReset().mockResolvedValue({ guest: true })
+  })
+
+  it('logged out: shows the ? button without the account menu and opens /help', async () => {
+    const { wrapper, router } = await mountLobby()
+    expect(wrapper.find('[data-testid="account-menu-btn"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="help-btn"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('help')
+  })
+
+  it('logged in: shows both the ? button and the account menu', async () => {
+    localStorage.setItem('jwt', VALID_JWT())
+    localStorage.setItem('userId', 'u1')
+    localStorage.setItem('nickname', 'Alice')
+    const { wrapper } = await mountLobby()
+    expect(wrapper.find('[data-testid="help-btn"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="account-menu-btn"]').exists()).toBe(true)
   })
 })

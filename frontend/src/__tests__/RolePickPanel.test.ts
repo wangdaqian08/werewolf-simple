@@ -178,4 +178,11 @@ describe('RolePickPanel — 混血兒 card', () => {
     const w = await mountPanel({ view: view({ choice: 'MIXED_BLOOD' }) })
     expect(w.find('[data-testid="role-pick-draw-note"]').exists()).toBe(false)
   })
+
+  it('links to the perks help section in a new tab', async () => {
+    const link = (await mountPanel()).find('[data-testid="role-pick-help-link"]')
+    expect(link.attributes('href')).toBe('/help#perks')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toContain('noopener')
+  })
 })

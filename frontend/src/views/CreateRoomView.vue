@@ -15,7 +15,18 @@
       </div>
 
       <!-- Game settings -->
-      <div class="field-lbl">{{ $t('create.settings') }}</div>
+      <div class="field-lbl">
+        {{ $t('create.settings') }}
+        <a
+          class="help-dot"
+          data-testid="create-help-link"
+          href="/help#settings"
+          target="_blank"
+          rel="noopener"
+          :aria-label="$t('common.help')"
+          >?</a
+        >
+      </div>
       <div class="role-list">
         <div class="role-row row-on">
           <span class="role-emoji">⭐</span>
@@ -314,6 +325,21 @@ async function handleCreate() {
 <style scoped src="../assets/room-form.css"></style>
 
 <style scoped>
+.help-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -8px 0 -8px 0.25rem;
+  vertical-align: middle;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-decoration: none;
+}
 /*
  * Custom BGM dropdown.
  * The native <select> rendered the option list at a Chrome-controlled

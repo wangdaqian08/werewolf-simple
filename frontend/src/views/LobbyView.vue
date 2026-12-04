@@ -9,6 +9,15 @@
     >
       ☰
     </button>
+    <button
+      class="account-menu-btn help-btn"
+      :class="{ 'help-btn-next': userStore.isLoggedIn }"
+      data-testid="help-btn"
+      :aria-label="$t('common.help')"
+      @click="router.push({ name: 'help' })"
+    >
+      ?
+    </button>
     <div class="lobby-card">
       <InstallToHomeScreenPrompt />
 
@@ -602,6 +611,11 @@ function signInWithWechat() {
 
 .account-menu-btn:hover {
   color: var(--text);
+}
+
+/* Sits beside ☰ (top-left); the language flag owns the top-right corner. */
+.help-btn-next {
+  left: calc(1rem + 44px + 0.5rem);
 }
 
 .lobby-card {

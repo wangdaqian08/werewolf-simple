@@ -141,6 +141,7 @@ async function mountAccount(userId = 'google:abc') {
       { path: '/', name: 'lobby', component: { template: '<div />' } },
       { path: '/account', name: 'account', component: AccountView },
       { path: '/admin', name: 'admin', component: { template: '<div />' } },
+      { path: '/help', name: 'help', component: { template: '<div />' } },
     ],
   })
   await router.push('/account')
@@ -654,6 +655,15 @@ describe('AccountView money formatting and status fallbacks', () => {
     )
     const google = await mountAccount('google:abc')
     expect(google.wrapper.find('[data-testid="account-guest-note"]').exists()).toBe(false)
+  })
+})
+
+describe('AccountView help link', () => {
+  it('routes to /help', async () => {
+    const { wrapper, router } = await mountAccount()
+    await wrapper.find('[data-testid="account-help-link"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/help')
   })
 })
 

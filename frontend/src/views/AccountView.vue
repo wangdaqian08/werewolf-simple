@@ -6,6 +6,15 @@
       </button>
 
       <h1 class="title">{{ $t('account.title') }}</h1>
+      <p class="help-link-row">
+        <a
+          class="help-link"
+          data-testid="account-help-link"
+          href="/help"
+          @click.prevent="router.push({ name: 'help' })"
+          >{{ $t('common.help') }}</a
+        >
+      </p>
 
       <p v-if="!userStore.isLoggedIn" class="login-prompt" data-testid="account-login-prompt">
         {{ $t('account.signIn') }}
@@ -515,6 +524,17 @@ async function recheckProcessing(list: PaymentOrderSummary[]) {
   color: var(--red);
   text-align: center;
   margin: 0 0 0.25rem;
+}
+
+.help-link-row {
+  text-align: center;
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.help-link {
+  color: var(--muted);
+  text-decoration: underline;
 }
 
 .subtitle {

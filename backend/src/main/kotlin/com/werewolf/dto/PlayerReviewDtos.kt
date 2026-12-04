@@ -195,3 +195,7 @@ sealed interface PlayerDayEvent {
 }
 
 data class PlayerTally(val target: PlayerSeat, val votes: Double, val voters: List<PlayerSeat>)
+
+data class HelpPerk(val perkCode: String, val name: String, val priceCredits: Int)
+data class HelpRefund(val days: Long, val windowDays: Long, val maxPerWindow: Int)
+data class HelpFacts(val perks: List<HelpPerk>, val rewards: List<RewardRule>, val refund: HelpRefund)
