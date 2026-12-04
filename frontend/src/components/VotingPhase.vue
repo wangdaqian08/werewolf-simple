@@ -169,38 +169,23 @@
             :class="{ 'vote-col-winner': i === 0 }"
           >
             <div class="vote-col-head" :class="{ 'tally-chip-top': i === 0 }">
-              <Avatar
-                class="vote-col-avatar"
-                :avatar="entry.avatar"
-                :nickname="entry.nickname"
-                emoji="😊"
-                size="sm"
-              />
-              <div class="vote-col-cname">
-                {{ $t('common.seatDot', { n: entry.seatIndex, name: entry.nickname }) }}
-              </div>
+              <div class="vote-col-seat">{{ $t('common.seat', { n: entry.seatIndex }) }}</div>
+              <div class="vote-col-name">{{ entry.nickname }}</div>
               <div class="vote-col-count" :class="i === 0 ? 'tally-winner' : 'tally-muted'">
                 {{ entry.votes }}
               </div>
             </div>
             <div class="vote-col-body">
               <div v-for="v in entry.voters" :key="v.userId" class="vcol-row">
-                <Avatar
-                  class="vcol-avatar"
-                  :avatar="v.avatar"
-                  :nickname="v.nickname"
-                  emoji="😊"
-                  size="sm"
-                />
-                <span class="vcol-seat">{{ v.seatIndex }}</span>
+                <span class="vcol-seatno">{{ $t('common.seat', { n: v.seatIndex }) }}</span>
                 <span class="vcol-name">{{ v.nickname }}</span>
               </div>
             </div>
           </div>
           <div class="vote-col vote-col-abstain">
             <div class="vote-col-head">
-              <div class="vote-col-avatar">—</div>
-              <div class="vote-col-cname">{{ $t('vote.abstainCol') }}</div>
+              <div class="vote-col-seat">{{ $t('vote.abstainCol') }}</div>
+              <div class="vote-col-name">&nbsp;</div>
               <div class="vote-col-count tally-abstain">
                 {{ votingPhase.abstainVoters?.length ?? 0 }}
               </div>
@@ -210,14 +195,7 @@
                 {{ $t('vote.none') }}
               </div>
               <div v-for="v in votingPhase.abstainVoters" :key="v.userId" class="vcol-row">
-                <Avatar
-                  class="vcol-avatar"
-                  :avatar="v.avatar"
-                  :nickname="v.nickname"
-                  emoji="😊"
-                  size="sm"
-                />
-                <span class="vcol-seat">{{ v.seatIndex }}</span>
+                <span class="vcol-seatno">{{ $t('common.seat', { n: v.seatIndex }) }}</span>
                 <span class="vcol-name">{{ v.nickname }}</span>
               </div>
             </div>
@@ -460,30 +438,17 @@
                     :class="{ 'vote-col-winner': i === 0 }"
                   >
                     <div class="vote-col-head" :class="{ 'tally-chip-top': i === 0 }">
-                      <Avatar
-                        class="vote-col-avatar"
-                        :avatar="entry.avatar"
-                        :nickname="entry.nickname"
-                        emoji="😊"
-                        size="sm"
-                      />
-                      <div class="vote-col-cname">
-                        {{ $t('common.seatDot', { n: entry.seatIndex, name: entry.nickname }) }}
+                      <div class="vote-col-seat">
+                        {{ $t('common.seat', { n: entry.seatIndex }) }}
                       </div>
+                      <div class="vote-col-name">{{ entry.nickname }}</div>
                       <div class="vote-col-count" :class="i === 0 ? 'tally-winner' : 'tally-muted'">
                         {{ entry.votes }}
                       </div>
                     </div>
                     <div class="vote-col-body">
                       <div v-for="v in entry.voters" :key="v.userId" class="vcol-row">
-                        <Avatar
-                          class="vcol-avatar"
-                          :avatar="v.avatar"
-                          :nickname="v.nickname"
-                          emoji="😊"
-                          size="sm"
-                        />
-                        <span class="vcol-seat">#{{ v.seatIndex }}</span>
+                        <span class="vcol-seatno">{{ $t('common.seat', { n: v.seatIndex }) }}</span>
                         <span class="vcol-name">{{ v.nickname }}</span>
                       </div>
                     </div>

@@ -745,21 +745,46 @@ describe('VotingPhase — abstainers on the revealed tally', () => {
     })
   }
 
-  it('each voted-for column names the seat before the nickname', () => {
-    const head = mountResult([]).find('.vote-col:not(.vote-col-abstain) .vote-col-cname')
-    expect(head.text()).toBe('2號 · P2')
+  it('each voted-for column shows the seat on one line and the name on the next, with no avatar', () => {
+    const wrapper = mountResult([{ userId: 'p3', nickname: 'P3', seatIndex: 3 }])
+    const col = wrapper.find('.vote-col:not(.vote-col-abstain)')
+    expect(col.find('.vote-col-seat').text()).toBe('2號')
+    expect(col.find('.vote-col-name').text()).toBe('P2')
+    expect(col.find('.vcol-row .vcol-seatno').text()).toBe('1號')
+    expect(col.find('.vcol-row .vcol-name').text()).toBe('P1')
+    expect(wrapper.find('.vote-columns .vote-col-avatar').exists()).toBe(false)
+    expect(wrapper.find('.vote-columns .vcol-avatar').exists()).toBe(false)
+    expect(wrapper.find('.vote-col-abstain .vcol-seatno').text()).toBe('3號')
   })
 
-  it('the vote history columns name the seat too', async () => {
+  it('the vote history columns use the same seat-and-name layout', async () => {
     const wrapper = mountResult([], {
       voteHistory: [
-        { dayNumber: 1, tally: [{ playerId: 'p3', nickname: 'P3', seatIndex: 3, votes: 2 }] },
+        {
+          dayNumber: 1,
+          tally: [
+            {
+              playerId: 'p3',
+              nickname: 'P3',
+              seatIndex: 3,
+              votes: 1,
+              voters: [{ userId: 'p1', nickname: 'P1', seatIndex: 1 }],
+            },
+          ],
+        },
       ],
     })
-    await wrapper.find('.history-btn').trigger('click')
-    const head = document.body.querySelector('.history-round .vote-col-cname')
-    expect(head?.textContent?.trim()).toBe('3號 · P3')
-    wrapper.unmount()
+    try {
+      await wrapper.find('.history-btn').trigger('click')
+      const col = document.body.querySelector('.history-round .vote-col')!
+      expect(col.querySelector('.vote-col-seat')?.textContent?.trim()).toBe('3號')
+      expect(col.querySelector('.vote-col-name')?.textContent?.trim()).toBe('P3')
+      expect(col.querySelector('.vcol-row .vcol-seatno')?.textContent?.trim()).toBe('1號')
+      expect(col.querySelector('.vcol-row .vcol-name')?.textContent?.trim()).toBe('P1')
+      expect(col.querySelector('.vote-col-avatar, .vcol-avatar')).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('shows a 棄票 column naming every abstainer', () => {
