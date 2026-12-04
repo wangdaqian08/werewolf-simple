@@ -26,6 +26,7 @@ import {
   MOCK_LOGIN,
   MOCK_MY_PERKS,
   MOCK_PAYMENT_ORDERS,
+  MOCK_PRODUCTS,
   MOCK_PLAYER_REVIEW,
   MOCK_REWARD_RULES,
   MOCK_ROLE_ASSIGNMENTS,
@@ -184,6 +185,7 @@ export function setupMocks() {
   // ── Wallet / Perks / Payments (account page) ──────────────────────────────────
   mock.onGet('/wallet').reply(200, MOCK_WALLET)
   mock.onGet('/perks/my').reply(200, MOCK_MY_PERKS)
+  mock.onGet('/payment/products').reply(200, MOCK_PRODUCTS)
   mock.onGet('/payment/orders').reply(200, { orders: MOCK_PAYMENT_ORDERS, hasMore: false })
 
   // ── Admin credit grants (the mock user is the admin; mock PIN 1234) ─────────

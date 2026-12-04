@@ -7,6 +7,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+import type { CreditProduct } from '@/services/paymentService'
 import type {
   ActionLogEntry,
   DayPhaseState,
@@ -1360,11 +1361,17 @@ export const MOCK_MY_PERKS: MyPerkActivation[] = [
 ]
 
 // Newest-first, mirroring one page of the real endpoint (PaymentService.listOrders).
+// Active production packs only (V19 + V42: the 1.99 starter pack is retired).
+export const MOCK_PRODUCTS: CreditProduct[] = [
+  { productKey: 'value', name: '超值包', credits: 300, bonusCredits: 30, priceCents: 499, currency: 'aud' },
+  { productKey: 'big', name: '豪华包', credits: 700, bonusCredits: 100, priceCents: 999, currency: 'aud' },
+]
+
 export const MOCK_PAYMENT_ORDERS: PaymentOrderSummary[] = [
   {
     orderNo: 'WW20260611002',
-    productName: '入门包 / Starter Pack',
-    credits: 100,
+    productName: '超值包',
+    credits: 330,
     amountCents: 499,
     currency: 'aud',
     status: 'CREATED',
@@ -1372,12 +1379,13 @@ export const MOCK_PAYMENT_ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW20260610001',
-    productName: '畅玩包 / Plus Pack',
-    credits: 300,
+    productName: '豪华包',
+    credits: 800,
     amountCents: 999,
     currency: 'aud',
     status: 'COMPLETED',
     receiptUrl: 'https://pay.stripe.com/receipts/mock',
+    refund: { eligible: true },
     createdAt: '2026-06-10T19:55:00',
   },
 ]
