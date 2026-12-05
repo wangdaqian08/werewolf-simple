@@ -27,21 +27,18 @@ test('account page renders wallet, perk history and payment history', async ({ p
   await expect(page.getByTestId('account-payments')).toBeVisible()
   await expect(page.getByTestId('account-balance')).toContainText('250')
 
-  // Fixture-backed rows: ledger, all four perk statuses, two orders.
+  // Fixture-backed rows: ledger, all four perk statuses, one order.
   await expect(page.getByTestId('ledger-row').first()).toBeVisible()
   await expect(page.getByTestId('perk-row')).toHaveCount(4)
-  await expect(page.getByTestId('order-row')).toHaveCount(2)
+  await expect(page.getByTestId('order-row')).toHaveCount(1)
 
   // Row content assertions (testid-only, no text selectors).
   // MOCK_MY_PERKS[2] is VOID, MOCK_MY_PERKS[0] is ACTIVE.
   await expect(page.getByTestId('perk-row').nth(0)).toContainText('啟用中')
   await expect(page.getByTestId('perk-row').nth(2)).toContainText('未生效')
-  // Order rows are newest-first (mirrors the API contract): the pending
-  // order leads, the completed one follows.
-  await expect(page.getByTestId('order-row').first()).toContainText('A$4.99')
-  await expect(page.getByTestId('order-row').first()).toContainText('處理中')
-  await expect(page.getByTestId('order-row').nth(1)).toContainText('A$9.99')
-  await expect(page.getByTestId('order-row').nth(1)).toContainText('已完成')
+  // The API lists paid orders only, so the mock has no unpaid checkout.
+  await expect(page.getByTestId('order-row').first()).toContainText('A$9.99')
+  await expect(page.getByTestId('order-row').first()).toContainText('已完成')
 
   // Back returns to the lobby.
   await page.getByTestId('account-back-btn').click()

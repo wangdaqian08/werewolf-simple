@@ -246,12 +246,15 @@ class PaymentService(
 
     private fun orderIdFor(sessionId: String): Int? = paymentOrderRepository.findByStripeSessionId(sessionId).orElse(null)?.id
 
-    /** One page of the caller's own Stripe orders, newest first, for the account page. */
+    /**
+     * One page of the caller's own paid Stripe orders, newest first, for the account page.
+     * A checkout the player left without paying (CREATED, EXPIRED, FAILED) took no money, so it is not shown.
+     */
     @Transactional(readOnly = true)
     fun listOrders(userId: String, page: Int): Map<String, Any> {
         val productNames = productRepository.findAll().associate { it.id to it.name }
-        val slice = paymentOrderRepository.findByUserIdOrderByCreatedAtDescIdDesc(
-            userId, PageRequest.of(page.coerceAtLeast(0), props.ordersPageSize),
+        val slice = paymentOrderRepository.findByUserIdAndStatusInOrderByCreatedAtDescIdDesc(
+            userId, PaymentOrderStatus.SETTLED, PageRequest.of(page.coerceAtLeast(0), props.ordersPageSize),
         )
         val views = selfRefundPolicy.viewsFor(userId, slice.content)
         val orders = slice.content.map {
