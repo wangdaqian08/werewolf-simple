@@ -278,54 +278,6 @@ class NightOrchestrator(
     }
 
     /**
-     * Advance from WAITING sub-phase to the first real sub-phase ([firstSubPhase]: MIXED_BLOOD_PICK
-     * on night 1 with a 混血兒, else GARGOYLE_PICK when the room has a gargoyle, else WEREWOLF_PICK).
-     * Called by the debug endpoint or NightWaitingScheduler as a fallback.
-     * In normal flow the night coroutine handles the WAITING delay automatically.
-     */
-    @Transactional
-    fun advanceFromWaiting(gameId: Int) {
-        val context = contextLoader.load(gameId)
-        val nightPhase = context.nightPhase ?: return
-        if (nightPhase.subPhase != NightSubPhase.WAITING) return // idempotent guard
-        val firstRealSubPhase = firstSubPhase(context, nightPhase.dayNumber)
-        nightPhase.subPhase = firstRealSubPhase
-        nightPhaseRepository.save(nightPhase)
-
-        val audioSequence = audioService.calculateNightSubPhaseTransition(
-            gameId = gameId,
-            oldSubPhase = NightSubPhase.WAITING,
-            newSubPhase = firstRealSubPhase,
-        )
-
-        stompPublisher.broadcastGameAfterCommit(gameId, DomainEvent.NightSubPhaseChanged(gameId, firstRealSubPhase))
-        stompPublisher.broadcastGameAfterCommit(gameId, DomainEvent.AudioSequence(gameId, audioSequence))
-    }
-
-    /**
-     * Advance to a specific sub-phase after a scheduled delay.
-     * Kept for NightWaitingScheduler.scheduleAdvance compatibility.
-     */
-    @Transactional
-    fun advanceToSubPhase(gameId: Int, targetSubPhase: NightSubPhase?) {
-        if (targetSubPhase == null) return
-        val context = contextLoader.load(gameId)
-        val nightPhase = context.nightPhase ?: return
-        val oldSubPhase = nightPhase.subPhase
-        nightPhase.subPhase = targetSubPhase
-        nightPhaseRepository.save(nightPhase)
-
-        val audioSequence = audioService.calculateNightSubPhaseTransition(
-            gameId = gameId,
-            oldSubPhase = oldSubPhase,
-            newSubPhase = targetSubPhase,
-        )
-
-        stompPublisher.broadcastGameAfterCommit(gameId, DomainEvent.NightSubPhaseChanged(gameId, targetSubPhase))
-        stompPublisher.broadcastGameAfterCommit(gameId, DomainEvent.AudioSequence(gameId, audioSequence))
-    }
-
-    /**
      * End-of-night handler. Computes pending kills (wolf target unless saved
      * by witch antidote or guard, plus witch poison) but does NOT apply them
      * to `player.alive` yet — kills are deferred until the host clicks
