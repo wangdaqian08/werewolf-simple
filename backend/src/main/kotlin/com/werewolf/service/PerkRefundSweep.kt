@@ -4,6 +4,7 @@ import com.werewolf.model.PerkActivationStatus
 import com.werewolf.repository.GameRepository
 import com.werewolf.repository.PerkActivationRepository
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
@@ -14,7 +15,7 @@ import java.time.LocalDateTime
  * Safety net for perk activations whose room never started a game: there is
  * no /api/room/leave or room-disband endpoint, so an abandoned WAITING room
  * would otherwise strand the player's credits forever. Any activation still
- * ACTIVE with no bound game after [STALE_AFTER_HOURS] is refunded.
+ * ACTIVE with no bound game after `werewolf.rooms.stale-after-hours` is refunded.
  *
  * Activations bound to an IN-FLIGHT game are never touched here — they are
  * settled (CONSUMED/REFUNDED) by PerkSettlementService at game end. A second
@@ -28,6 +29,7 @@ class PerkRefundSweep(
     private val perkSettlementService: PerkSettlementService,
     private val gameRepository: GameRepository,
     txManager: PlatformTransactionManager,
+    @Value("\${werewolf.rooms.stale-after-hours}") private val staleAfterHours: Long,
 ) {
     private val log = LoggerFactory.getLogger(PerkRefundSweep::class.java)
 
@@ -35,9 +37,9 @@ class PerkRefundSweep(
     // (same pattern as OrphanedGameRecovery).
     private val txTemplate = TransactionTemplate(txManager)
 
-    @Scheduled(fixedDelayString = "\${werewolf.perks.sweep-interval-ms:3600000}")
+    @Scheduled(fixedDelayString = "\${werewolf.perks.sweep-interval-ms}")
     fun refundStaleActivations() {
-        val cutoff = LocalDateTime.now().minusHours(STALE_AFTER_HOURS)
+        val cutoff = LocalDateTime.now().minusHours(staleAfterHours)
         val stale = perkActivationRepository
             .findByStatusAndGameIdIsNullAndCreatedAtBefore(PerkActivationStatus.ACTIVE, cutoff)
         if (stale.isEmpty()) return
@@ -60,7 +62,7 @@ class PerkRefundSweep(
      * immediately). Per-activation idempotency lives in PerkSettlementService,
      * so racing a concurrent game-end settle is harmless.
      */
-    @Scheduled(fixedDelayString = "\${werewolf.perks.sweep-interval-ms:3600000}")
+    @Scheduled(fixedDelayString = "\${werewolf.perks.sweep-interval-ms}")
     fun settleLeftoversForEndedGames() {
         val leftovers = perkActivationRepository.findUnsettledForEndedGames()
         if (leftovers.isEmpty()) return
@@ -76,9 +78,5 @@ class PerkRefundSweep(
                 log.error("[perk-sweep] failed to settle leftovers for game {}", gameId, e)
             }
         }
-    }
-
-    companion object {
-        const val STALE_AFTER_HOURS = 24L
     }
 }

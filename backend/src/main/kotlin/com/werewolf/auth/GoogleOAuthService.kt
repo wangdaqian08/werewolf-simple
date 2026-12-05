@@ -14,9 +14,9 @@ import org.springframework.web.client.RestTemplate
 class GoogleOAuthService(
     @Value("\${app.oauth.google.client-id:}") private val clientId: String,
     @Value("\${app.oauth.google.client-secret:}") private val clientSecret: String,
-    @Value("\${app.oauth.google.token-uri:https://oauth2.googleapis.com/token}") private val tokenUri: String,
-    @Value("\${app.oauth.google.userinfo-uri:https://www.googleapis.com/oauth2/v3/userinfo}") private val userInfoUri: String,
-    @Value("\${app.oauth.google.redirect-uri:http://localhost:5173/auth/callback/google}") private val redirectUri: String,
+    @Value("\${app.oauth.google.token-uri}") private val tokenUri: String,
+    @Value("\${app.oauth.google.userinfo-uri}") private val userInfoUri: String,
+    @Value("\${app.oauth.google.redirect-uri}") private val redirectUri: String,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val restTemplate = RestTemplate()

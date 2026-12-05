@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Profile
  * same products as prod.
  */
 @Configuration
-@Profile("e2e")
+@Profile("e2e & !prod")
 class E2eProductSeeder {
 
     @Bean
