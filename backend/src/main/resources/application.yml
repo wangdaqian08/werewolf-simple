@@ -103,6 +103,14 @@ werewolf:
     abandon-after-minutes: 120
     # How often to check (10 min)
     abandon-sweep-interval-ms: 600000
+  rooms:
+    # Close a WAITING room idle this long; the same clock refunds perks held in it
+    stale-after-hours: 24
+    # How often StaleRoomSweep runs (1 h)
+    sweep-interval-ms: 3600000
+  perks:
+    # How often PerkRefundSweep runs (1 h)
+    sweep-interval-ms: 3600000
   # Public 功能介紹 page facts (see HelpController)
   help:
     # Browser/CDN cache lifetime of GET /api/help/facts (5 min)

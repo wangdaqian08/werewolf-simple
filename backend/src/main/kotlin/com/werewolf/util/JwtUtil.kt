@@ -11,7 +11,7 @@ import java.util.*
 @Component
 class JwtUtil(
     @Value("\${app.jwt.secret}") secret: String,
-    @Value("\${app.jwt.expiration-hours:2}") private val expirationHours: Long,
+    @Value("\${app.jwt.expiration-hours}") private val expirationHours: Long,
 ) {
     private val signingKey = run {
         val keyBytes = secret.toByteArray(StandardCharsets.UTF_8)
