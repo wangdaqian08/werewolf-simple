@@ -181,7 +181,7 @@
           {{ $t('lobby.wechat') }}
         </button>
 
-        <div class="oauth-divider">or</div>
+        <div class="oauth-divider">{{ $t('lobby.or') }}</div>
       </div>
 
       <!-- Authenticated → straight to Create / Join ─────────────────────── -->

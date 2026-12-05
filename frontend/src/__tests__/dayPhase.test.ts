@@ -760,3 +760,19 @@ describe('DayPhase — knight duel', () => {
     expect(wrapper.emitted('knight-duel')?.[0]).toEqual(['u2'])
   })
 })
+
+describe('DayPhase — Chinese UI shows Chinese only', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it.each([
+    ['peaceful night', 'u1', 'Peaceful night'],
+    ['dead player', 'u2', 'You were eliminated'],
+  ])('%s banner has no English line', (_, myUserId, english) => {
+    const wrapper = mount(DayPhase, {
+      props: { ...BASE_PROPS, myUserId, dayPhase: makeDay('RESULT_REVEALED') },
+    })
+    expect(wrapper.text()).not.toContain(english)
+  })
+})

@@ -136,3 +136,10 @@ describe('OAuthCallbackView', () => {
     expect(wrapper.find('[data-testid="oauth-error"]').exists()).toBe(true)
   })
 })
+
+describe('OAuthCallbackView — Chinese UI shows Chinese only', () => {
+  it('has no English subtitle', async () => {
+    const { wrapper } = await mountAt('/auth/callback/google?code=c&state=s')
+    expect(wrapper.text()).not.toContain('Signing you in')
+  })
+})

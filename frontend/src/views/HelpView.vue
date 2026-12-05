@@ -3,7 +3,6 @@
     <div class="wrap">
       <button class="back" data-testid="help-back" @click="goBack">← 返回</button>
       <h1>功能介紹</h1>
-      <p class="lead">一句話看懂一個功能。</p>
 
       <nav class="toc" aria-label="目錄">
         <a
@@ -209,12 +208,7 @@ h1 {
   font:
     700 34px/1.1 'Noto Serif SC',
     serif;
-  margin: 12px 0 4px;
-}
-
-.lead {
-  color: var(--muted);
-  margin: 0 0 20px;
+  margin: 12px 0 20px;
 }
 
 .toc {

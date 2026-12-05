@@ -2,7 +2,6 @@
   <div class="callback-wrap">
     <div class="callback-card">
       <h1 class="title">{{ $t('oauth.title') }}</h1>
-      <p v-if="$i18n.locale === 'zh'" class="subtitle">Signing you in</p>
 
       <p v-if="loading" class="status" data-testid="oauth-loading">{{ $t('oauth.verifying') }}</p>
 
@@ -100,13 +99,6 @@ onMounted(async () => {
   font-family: 'Noto Serif SC', serif;
   font-size: 1.75rem;
   color: var(--red);
-  margin: 0 0 0.25rem;
-}
-
-.subtitle {
-  color: var(--muted);
-  font-size: 0.875rem;
-  letter-spacing: 0.1em;
   margin: 0 0 1.5rem;
 }
 
