@@ -323,7 +323,10 @@ class ActionLogService(
         )
     }
 
-    fun getLog(gameId: Int): List<ActionLogEntryDto> {
+    /** Players of this game only, like the review and the /topic/game subscription. */
+    fun getLog(gameId: Int, userId: String): List<ActionLogEntryDto> {
+        if (!gamePlayerRepository.existsByGameIdAndUserId(gameId, userId))
+            throw ReviewForbiddenException("Only players of this game can see its log")
         val events = gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId)
         fun day(e: GameEvent) = (mapper.readValue(e.message, Map::class.java)["dayNumber"] as? Number)?.toInt()
         val nightDeaths = events.filter { it.eventType == "NIGHT_DEATH" }.map { day(it) to it.targetUserId }.toSet()
