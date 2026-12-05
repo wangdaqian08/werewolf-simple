@@ -17,7 +17,7 @@
 | 15 | 测试改写 git 跟踪的 12 张截图（`frontend/e2e/screenshots/*.png`） | 同意 | `git rm --cached` + `.gitignore` | PR 中 | #227 |
 | 23 | `E2eProductSeeder` 用 `@Profile("e2e")`，缺 `& !prod` | 如果只是加 `& !prod` 且不引起回归，可以执行 | 加 `& !prod`；对齐 `E2ePerkSeeder` | PR 中 | #227 |
 | 17 | 可调值写在代码里，违反 yml 规则（JwtUtil、GoogleOAuth、PerkRefundSweep、StaleRoomSweep、NightOrchestrator 默认值） | 同意 | 键移到 `application.yml`（加注释），删掉所有 `:default`；值保持不变。本 PR 做了：JwtUtil、GoogleOAuth 3 个 URI、两个 sweep 间隔、`STALE_AFTER_HOURS`（两处合成一个键 `werewolf.rooms.stale-after-hours`）。未做：夜晚计时默认值（`GameTimingProperties` 设计为 null = 用各角色默认值，改动牵涉 9 处测试和夜晚循环，另议）；AdminService 常量（随 #1 一起改） | PR 中 | #227 |
-| 10 | 任何登录用户能读任何对局的事件日志（`GET /api/game/{id}/events`） | 同意 | 加与复盘接口相同的玩家校验 + 测试 | 待做 | |
+| 10 | 任何登录用户能读任何对局的事件日志（`GET /api/game/{id}/events`） | 同意 | 加与复盘接口相同的玩家校验 + 测试 | PR 中 | #228 |
 
 ## B 组 — 已同意，但要先确认不产生回归
 
