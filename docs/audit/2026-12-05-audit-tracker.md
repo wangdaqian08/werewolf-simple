@@ -23,8 +23,8 @@
 
 | # | 问题 | owner 回复 | 下一步 | 状态 | PR |
 |---|------|-----------|--------|------|----|
-| 20 | VotingPhase 滚动锁写了两次 | 确定修复不会产生回归 | 删手写 `overflow` watch；验证历史面板 + 角色卡打开/关闭时页面锁定正常。删手写 overflow watch；mock E2E 改查 position: fixed | PR 中 | #229 |
-| 14 | 前端死代码（`clampWolfCount`、`getProfile`、`getRoomList`、audioService 4 个函数） | 同意，确保不回归 | 全仓库 grep 后删除；跑 vitest + 类型检查（`vue-tsc -b`）。删 clampWolfCount、getProfile、getRoomList、audioService 5 个函数（pause、preload、isAudioEnabled、clearCache、isBgmPlaying）；保留 getNarrationState（控制台诊断用，等 owner 决定） | PR 中 | #230 |
+| 20 | VotingPhase 滚动锁写了两次 | 确定修复不会产生回归 | 删手写 `overflow` watch；验证历史面板 + 角色卡打开/关闭时页面锁定正常。mock E2E 改查 position: fixed | PR 中 | #229 |
+| 14 | 前端死代码（`clampWolfCount`、`getProfile`、`getRoomList`、audioService 4 个函数） | 同意，确保不回归 | 全仓库 grep 后删除；跑 vitest + 类型检查（`vue-tsc -b`）。实际删 clampWolfCount、getProfile、getRoomList、audioService 5 个函数（审计写 4 个，grep 后实为 5 个）（pause、preload、isAudioEnabled、clearCache、isBgmPlaying）；保留 getNarrationState（控制台诊断用，等 owner 决定） | PR 中 | #230 |
 | 11 | 点玩家弹出 "Bad Request"（前端发 `SELECT_PLAYER`，后端没有此 action） | 同意，但先确保不影响现有功能，例如房主点击是否有操作 | 先列出所有点击路径（房主/玩家/各阶段），证明删除后无功能丢失，再改。PR 列出全部点击路径；无功能用到 SELECT_PLAYER，只产生错误提示 | PR 中 | #231 |
 | 12 | 只为一个 toast 加载整个 Element Plus（1.19 MB JS）；`@element-plus/icons-vue` 未使用 | 同意，不要产生回归 | 只引入 `ElMessage` + 其样式；对比 toast 外观；单独 PR。主 JS 1,188→343 kB，CSS 370→31 kB；toast 截图前后逐字节相同 | PR 中 | #232 |
 | 13 | 后端死代码（`advanceFromWaiting`、`advanceToSubPhase`、3 个 handler 的 `getAudioConfig` 等、`Perk.maxPerGame/params`） | 同意，不要产生回归 | 删除；把只测这些函数的测试改到真实路径；跑后端全量测试；单独 PR。数据库列 max_per_game / params 保留（不加 migration） | PR 中 | #233 |
