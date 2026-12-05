@@ -374,6 +374,10 @@ interface PaymentOrderRepository : JpaRepository<PaymentOrder, Int> {
     fun findReversedUpdatedSince(since: LocalDateTime): List<PaymentOrder>
 
     fun findByUserIdOrderByCreatedAtDescIdDesc(userId: String, pageable: Pageable): Slice<PaymentOrder>
+
+    fun findByUserIdAndStatusInOrderByCreatedAtDescIdDesc(
+        userId: String, statuses: Collection<PaymentOrderStatus>, pageable: Pageable,
+    ): Slice<PaymentOrder>
 }
 
 interface PaymentEventRepository : JpaRepository<PaymentEvent, String> {

@@ -118,10 +118,23 @@ class PaymentControllerTest {
     }
 
     @Test
+    fun `GET payment-orders hides checkouts that were never paid`() {
+        val (token, userId) = login("PayOrdUnpaid")
+        saveOrder(userId, PaymentOrderStatus.CREATED)
+        saveOrder(userId, PaymentOrderStatus.EXPIRED)
+        saveOrder(userId, PaymentOrderStatus.FAILED)
+        val paid = PaymentOrderStatus.SETTLED.map { saveOrder(userId, it).orderNo }
+
+        val (rows, _) = getOrders(token)
+
+        assertThat(rows.map { it["orderNo"] }).containsExactlyInAnyOrderElementsOf(paid)
+    }
+
+    @Test
     fun `GET payment-orders returns rows in most-recent-first order`() {
         val (token, userId) = login("PayOrdOrder")
         saveOrder(userId, PaymentOrderStatus.COMPLETED)
-        saveOrder(userId, PaymentOrderStatus.CREATED)
+        saveOrder(userId, PaymentOrderStatus.REFUNDED)
 
         val (rows, _) = getOrders(token)
 

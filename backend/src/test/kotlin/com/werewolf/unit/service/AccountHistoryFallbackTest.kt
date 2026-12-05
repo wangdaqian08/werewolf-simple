@@ -92,7 +92,7 @@ class AccountHistoryFallbackTest {
             mock(),
         )
         whenever(productRepository.findAll()).thenReturn(emptyList())
-        whenever(paymentOrderRepository.findByUserIdOrderByCreatedAtDescIdDesc(eq("google:u1"), any()))
+        whenever(paymentOrderRepository.findByUserIdAndStatusInOrderByCreatedAtDescIdDesc(eq("google:u1"), any(), any()))
             .thenReturn(
                 SliceImpl(
                     listOf(
