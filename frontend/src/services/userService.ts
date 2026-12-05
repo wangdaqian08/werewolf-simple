@@ -1,5 +1,5 @@
 import http from './http'
-import type { Leaderboard, LoginResponse, ProvidersResponse, User, UserStats } from '@/types'
+import type { Leaderboard, LoginResponse, ProvidersResponse, UserStats } from '@/types'
 
 export const userService = {
   async login(nickname: string): Promise<LoginResponse> {
@@ -19,11 +19,6 @@ export const userService = {
 
   async getProviders(): Promise<ProvidersResponse> {
     const { data } = await http.get<ProvidersResponse>('/auth/providers')
-    return data
-  },
-
-  async getProfile(): Promise<User> {
-    const { data } = await http.get<User>('/user/profile')
     return data
   },
 
