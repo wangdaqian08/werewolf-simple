@@ -235,9 +235,6 @@
           <span class="banner-icon">☑</span>
           <div>
             <div class="banner-title">{{ $t('day.youEliminatedLastNight') }}</div>
-            <div v-if="$i18n.locale === 'zh'" class="banner-sub">
-              You were eliminated last night
-            </div>
           </div>
         </div>
         <div
@@ -293,9 +290,6 @@
           <span class="banner-icon">❤️</span>
           <div>
             <div class="banner-title">{{ $t('day.peacefulNight') }}</div>
-            <div v-if="$i18n.locale === 'zh'" class="banner-sub">
-              Peaceful night — no one was eliminated
-            </div>
           </div>
         </div>
       </template>

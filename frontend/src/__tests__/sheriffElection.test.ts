@@ -586,3 +586,31 @@ describe('SheriffElection — my role chip', () => {
     expect(wrapper.find('[data-testid="my-role-chip"]').exists()).toBe(false)
   })
 })
+
+describe('SheriffElection — Chinese UI shows Chinese only', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const result = {
+    sheriffId: 'u2',
+    sheriffNickname: 'Alice',
+    tally: [{ candidateId: 'u2', nickname: 'Alice', seatIndex: 2, votes: 1, voters: [] }],
+    abstainCount: 0,
+    abstainVoters: [],
+  }
+
+  it.each([
+    ['VOTING', 'Speeches done'],
+    ['TIED', 'Tie vote'],
+    ['RESULT', 'Sheriff Elected'],
+  ] as const)('%s has no English line', (subPhase, english) => {
+    for (const isHost of [true, false]) {
+      const wrapper = mount(SheriffElection, {
+        props: { ...DEFAULT_PROPS, isHost, election: makeElection({ subPhase, result }) },
+      })
+      expect(wrapper.text(), `isHost=${isHost}`).not.toContain(english)
+      wrapper.unmount()
+    }
+  })
+})

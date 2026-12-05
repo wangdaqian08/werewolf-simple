@@ -317,9 +317,6 @@
     <template v-else-if="election.subPhase === 'VOTING'">
       <div class="info-banner-sm">
         <div class="muted sm">{{ $t('sheriff.pickPrompt') }}</div>
-        <div v-if="$i18n.locale === 'zh'" class="gold bold sm">
-          Speeches done — vote for sheriff
-        </div>
       </div>
 
       <div class="section-label">
@@ -454,7 +451,6 @@
     <template v-else-if="election.subPhase === 'TIED' && election.result">
       <div class="info-banner-sm">
         <div class="gold bold sm">{{ $t('sheriff.tiedAppoint') }}</div>
-        <div v-if="$i18n.locale === 'zh'" class="muted sm">Tie vote — host appoints sheriff</div>
       </div>
 
       <!-- Vote tally, sorted high→low -->
@@ -563,7 +559,6 @@
       <div class="result-content">
         <div class="result-medal">🏅</div>
         <div class="result-title-cn">{{ $t('sheriff.elected') }}</div>
-        <div v-if="$i18n.locale === 'zh'" class="result-title-en">Sheriff Elected</div>
         <div class="winner-card">
           <Avatar
             class="winner-avatar"
@@ -1333,7 +1328,6 @@ function speakerLabel(uid: string, idx: number) {
 
 .result-content > .result-medal,
 .result-content > .result-title-cn,
-.result-content > .result-title-en,
 .result-content > .winner-card {
   align-self: center;
 }
@@ -1348,11 +1342,6 @@ function speakerLabel(uid: string, idx: number) {
   font-weight: 700;
   color: var(--gold);
   letter-spacing: 0.2em;
-}
-
-.result-title-en {
-  font-size: 0.8125rem;
-  color: var(--muted);
 }
 
 .winner-card {
