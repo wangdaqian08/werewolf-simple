@@ -3,9 +3,7 @@ package com.werewolf.model
 import jakarta.persistence.*
 import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.DynamicUpdate
-import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.annotations.UpdateTimestamp
-import org.hibernate.type.SqlTypes
 import java.time.LocalDateTime
 
 /**
@@ -84,14 +82,6 @@ class Perk(
 
     @Column(nullable = false)
     val active: Boolean = true,
-
-    @Column(name = "max_per_game", nullable = false)
-    val maxPerGame: Int = 1,
-
-    // Free-form parameters for future perks (e.g. wolf-avoid probability)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "params")
-    val params: Map<String, Any>? = null,
 )
 
 @Entity
