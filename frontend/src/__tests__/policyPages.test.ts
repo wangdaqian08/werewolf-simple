@@ -17,7 +17,9 @@ describe('policy pages', () => {
   for (const page of PAGES) {
     it(`${page}.html names the business, the contact and the other pages`, () => {
       const html = read(page)
-      expect(html).toContain('Blue Vertex')
+      expect(html).toContain('Daqian Wang')
+      expect(html).toContain('ABN 95 312 428 488')
+      expect(html).not.toContain('Blue Vertex')
       expect(html).toContain('mailto:wangdaqian08@gmail.com')
       expect(html).toMatch(/Last updated/i)
       for (const other of PAGES.filter((p) => p !== page)) {

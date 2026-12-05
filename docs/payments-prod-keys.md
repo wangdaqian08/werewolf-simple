@@ -30,15 +30,17 @@ nightly **Payment E2E (Stripe sandbox)** workflow is green.
 Dashboard → Settings → Business → Public details (in the rehearsal sandbox and again in
 live mode):
 
-- Business name **Blue Vertex**, support email `wangdaqian08@gmail.com`, website
+- Business name **DAQIAN WANG** (sole trader, ABN 95 312 428 488; the policy pages say
+  the same), support email `wangdaqian08@gmail.com`, website
   `https://private.youplay123.online`.
 - Terms of service URL `https://private.youplay123.online/terms.html`, privacy policy URL
   `https://private.youplay123.online/privacy.html`.
-- **Statement descriptor:** short and recognisable, e.g. `BLUEVERTEX GAME`, so players
+- **Statement descriptor:** `YOUPLAY123 WEREWOLF`, shortened `YOUPLAY123`, so players
   recognise the charge on their bank statement (fewer "I don't recognise this" chargebacks).
 - **Payment methods** (Settings → Payment methods): with AUD, Stripe's dynamic payment
   methods also offer Klarna and Zip. The chosen first set is cards, Apple Pay and Google
-  Pay: switch Klarna and Zip off unless you want them.
+  Pay (plus Link): switch Klarna, Zip and the other non-card methods off. American Express
+  is blocked in code (`brands_blocked` on the Checkout Session), not in the Dashboard.
 
 ## 1. Restricted key
 

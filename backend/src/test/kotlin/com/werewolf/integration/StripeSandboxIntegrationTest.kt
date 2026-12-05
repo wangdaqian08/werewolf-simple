@@ -100,6 +100,9 @@ class StripeSandboxIntegrationTest {
         assertThat(session.customText?.termsOfServiceAcceptance?.message)
             .contains("${props.frontendBaseUrl}/terms.html")
             .contains("${props.frontendBaseUrl}/refunds.html")
+        // The owner does not accept American Express (higher fee).
+        assertThat(session.paymentMethodOptions?.card?.restrictions?.brandsBlocked)
+            .containsExactly("american_express")
 
         // Tidy up the sandbox — cleanup only, must never fail the test.
         try {

@@ -39,6 +39,20 @@ class StripeGatewayImpl : StripeGateway {
                     .putMetadata("userId", req.userId)
                     .build(),
             )
+            // The owner does not accept American Express (higher fee).
+            .setPaymentMethodOptions(
+                SessionCreateParams.PaymentMethodOptions.builder()
+                    .setCard(
+                        SessionCreateParams.PaymentMethodOptions.Card.builder()
+                            .setRestrictions(
+                                SessionCreateParams.PaymentMethodOptions.Card.Restrictions.builder()
+                                    .addBrandsBlocked(SessionCreateParams.PaymentMethodOptions.Card.Restrictions.BrandsBlocked.AMERICAN_EXPRESS)
+                                    .build(),
+                            )
+                            .build(),
+                    )
+                    .build(),
+            )
             .setSuccessUrl(req.successUrl)
             .setCancelUrl(req.cancelUrl)
             // Stripe refuses consent_collection without a Dashboard Terms URL unless this message is sent with it.
