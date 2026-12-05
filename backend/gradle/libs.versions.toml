@@ -9,7 +9,7 @@ spring-dependency-management = "1.1.7"
 # Kotlin plugins and the Kotlin libraries always use the same version.
 kotlin = "2.3.21"
 jjwt = "0.12.5"
-stripe = "33.0.0"
+stripe = "34.2.0"
 mockito-kotlin = "5.2.1"
 
 [libraries]

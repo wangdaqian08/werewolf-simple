@@ -70,9 +70,11 @@ Name it `werewolf-backend-prod` and copy the `rk_…` value; Stripe shows it onc
 Dashboard → Developers → Webhooks → "Add endpoint" (again once per mode):
 
 - URL: `https://private.youplay123.online/api/payment/webhook`
-- API version: **`2026-05-27.dahlia`**, the version stripe-java 33 is built for. The
-  backend re-reads every object from the API, so a mismatch does not lose events, but pin
-  it anyway so the payloads match the SDK.
+- API version: the backend reads only `data.object.id` from the raw event JSON and re-reads
+  every object from the API with stripe-java's own version (34.2.0 → `2026-11-18.endive`).
+  So the endpoint's version does not have to match the SDK. The live endpoint
+  `werewolf-prod` was made on `2026-05-27.dahlia` (stripe-java 33) and keeps working
+  after the SDK upgrade. A new endpoint can use the SDK's version.
 - Events (11). Each one only tells the backend to re-read the session or charge:
   - `checkout.session.completed`, `checkout.session.expired`,
     `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`
