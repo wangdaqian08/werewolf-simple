@@ -26,6 +26,13 @@ describe('i18n catalogs', () => {
     expect(Object.keys(Z).sort()).toEqual(Object.keys(E).sort())
   })
 
+  it('the night confirm and skip buttons in Chinese carry no English', () => {
+    const keys = ['confirmAttack', 'confirmPoison', 'confirmProtect', 'noKill', 'noProtect']
+    const hits = Object.entries(Z).filter(([k]) => keys.includes(k.split('.').pop() ?? ''))
+    expect(hits.length).toBeGreaterThanOrEqual(keys.length)
+    for (const [k, v] of hits) expect(v, k).not.toMatch(/[A-Za-z]/)
+  })
+
   it('no message is empty', () => {
     for (const [k, v] of [...Object.entries(E), ...Object.entries(Z)]) {
       expect(v.trim(), k).not.toBe('')

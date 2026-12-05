@@ -100,6 +100,14 @@ describe('HelpView', () => {
     for (const id of SECTION_IDS) expect(isOpen(wrapper, id)).toBe(false)
   })
 
+  it('shows no note about how the text was written', async () => {
+    const { wrapper } = await mountHelp()
+    for (const id of SECTION_IDS)
+      await wrapper.get(`[data-testid="help-section-${id}"] summary`).trigger('click')
+    expect(wrapper.text()).not.toContain('一句話看懂')
+    expect(wrapper.text()).not.toContain('同一份')
+  })
+
   it('hash opens only that section', async () => {
     const { wrapper } = await mountHelp('/help#perks')
     for (const id of SECTION_IDS) expect(isOpen(wrapper, id)).toBe(id === 'perks')

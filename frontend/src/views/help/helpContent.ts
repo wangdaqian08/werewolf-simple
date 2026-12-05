@@ -111,11 +111,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     icon: '🔮',
     title: '3 角色規則',
     sub: '點名字看規則',
-    blocks: [
-      { kind: 'roles' },
-      line('遊戲裡點角色卡右上角的 ', k('ⓘ'), '，也能看到同一張說明。'),
-      line({ t: '規則文字和遊戲裡是同一份。', s: 'mut' }),
-    ],
+    blocks: [{ kind: 'roles' }, line('遊戲裡點角色卡右上角的 ', k('ⓘ'), '，也能看到同一張說明。')],
   },
   {
     id: 'flow',
