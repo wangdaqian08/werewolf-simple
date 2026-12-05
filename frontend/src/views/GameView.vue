@@ -233,7 +233,6 @@
         @start-vote="handleStartVote"
         @vote="handleDayVote"
         @skip="handleDaySkip"
-        @select-player="handleDaySelectPlayer"
         @self-destruct="handleSelfDestruct"
         @knight-duel="handleKnightDuel"
         @declare-out="handleDeclareOut"
@@ -264,7 +263,6 @@
           :nickname="player.nickname"
           :avatar="player.avatar"
           :variant="playerSlotVariant(player)"
-          @click="onPlayerTap(player)"
         >
           <template v-if="player.isSheriff" #top>
             <div class="sheriff-badge">⭐</div>
@@ -895,9 +893,6 @@ async function handleDayVote(targetId: string) {
 async function handleDaySkip() {
   await action({ actionType: 'DAY_SKIP' })
 }
-async function handleDaySelectPlayer(userId: string) {
-  await action({ actionType: 'SELECT_PLAYER', targetId: userId })
-}
 
 async function handleTimerStart(gameId: number, durationSeconds: number) {
   try {
@@ -1117,12 +1112,6 @@ async function debugCandidateRun(userId: string, nickname: string, avatar: strin
 }
 async function debugCandidateRemove(userId: string) {
   await http.post('/debug/sheriff/candidate', { userId, action: 'REMOVE' })
-}
-
-function onPlayerTap(player: GamePlayer) {
-  if (!player.isAlive) return
-  // Send action to backend — backend validates whether this tap is a valid game action
-  action({ actionType: 'SELECT_PLAYER', targetId: player.userId })
 }
 
 onMounted(async () => {
