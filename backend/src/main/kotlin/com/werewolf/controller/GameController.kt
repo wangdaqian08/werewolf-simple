@@ -90,7 +90,12 @@ class GameController(
     @GetMapping("/{gameId}/events")
     fun getActionLog(
         @PathVariable gameId: Int,
-    ) = ResponseEntity.ok(actionLogService.getLog(gameId))
+        authentication: Authentication,
+    ): ResponseEntity<Any> = try {
+        ResponseEntity.ok(actionLogService.getLog(gameId, authentication.principal as String))
+    } catch (e: ReviewForbiddenException) {
+        ResponseEntity.status(403).body(mapOf("error" to e.message))
+    }
 
     @GetMapping("/{gameId}/review")
     fun getReview(

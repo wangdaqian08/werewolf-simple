@@ -5,7 +5,9 @@ import com.werewolf.repository.GameEventRepository
 import com.werewolf.repository.GamePlayerRepository
 import com.werewolf.repository.UserRepository
 import com.werewolf.service.ActionLogService
+import com.werewolf.service.ReviewForbiddenException
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.InjectMocks
@@ -387,14 +389,23 @@ class ActionLogServiceTest {
     // ── getLog ──────────────────────────────────────────────────────────────
 
     @Test
+    fun `getLog - refuses a user who is not a player of this game`() {
+        whenever(gamePlayerRepository.existsByGameIdAndUserId(gameId, "stranger")).thenReturn(false)
+
+        assertThatThrownBy { service.getLog(gameId, "stranger") }.isInstanceOf(ReviewForbiddenException::class.java)
+        verifyNoInteractions(gameEventRepository)
+    }
+
+    @Test
     fun `getLog - returns events in order mapped to dto`() {
         val events = listOf(
             GameEvent(gameId = gameId, eventType = "NIGHT_DEATH", message = "{}", targetUserId = "u1"),
             GameEvent(gameId = gameId, eventType = "VOTE_RESULT", message = "{}", targetUserId = null),
         )
         whenever(gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId)).thenReturn(events)
+        whenever(gamePlayerRepository.existsByGameIdAndUserId(gameId, "u1")).thenReturn(true)
 
-        val result = service.getLog(gameId)
+        val result = service.getLog(gameId, "u1")
 
         assertThat(result).hasSize(2)
         assertThat(result[0].eventType).isEqualTo("NIGHT_DEATH")
@@ -413,8 +424,9 @@ class ActionLogServiceTest {
             ev("CHARM_DEATH", """{"dayNumber":3,"wolfBeautyUserId":"beauty2","victimUserId":"vil"}""", "vil"),
         )
         whenever(gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId)).thenReturn(events)
+        whenever(gamePlayerRepository.existsByGameIdAndUserId(gameId, "u1")).thenReturn(true)
 
-        val result = service.getLog(gameId)
+        val result = service.getLog(gameId, "u1")
 
         assertThat(result.map { it.eventType to it.targetUserId }).containsExactly(
             "NIGHT_DEATH" to "beauty", "NIGHT_DEATH" to "seer", "VOTE_RESULT" to "beauty2", "CHARM_DEATH" to "vil",
