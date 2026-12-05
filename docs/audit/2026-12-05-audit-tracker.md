@@ -23,11 +23,11 @@
 
 | # | 问题 | owner 回复 | 下一步 | 状态 | PR |
 |---|------|-----------|--------|------|----|
-| 20 | VotingPhase 滚动锁写了两次 | 确定修复不会产生回归 | 删手写 `overflow` watch；验证历史面板 + 角色卡打开/关闭时页面锁定正常 | 待做 | |
-| 14 | 前端死代码（`clampWolfCount`、`getProfile`、`getRoomList`、audioService 4 个函数） | 同意，确保不回归 | 全仓库 grep 后删除；跑 vitest + 类型检查（`vue-tsc -b`） | 待做 | |
-| 11 | 点玩家弹出 "Bad Request"（前端发 `SELECT_PLAYER`，后端没有此 action） | 同意，但先确保不影响现有功能，例如房主点击是否有操作 | 先列出所有点击路径（房主/玩家/各阶段），证明删除后无功能丢失，再改 | 待做 | |
-| 12 | 只为一个 toast 加载整个 Element Plus（1.19 MB JS）；`@element-plus/icons-vue` 未使用 | 同意，不要产生回归 | 只引入 `ElMessage` + 其样式；对比 toast 外观；单独 PR | 待做 | |
-| 13 | 后端死代码（`advanceFromWaiting`、`advanceToSubPhase`、3 个 handler 的 `getAudioConfig` 等、`Perk.maxPerGame/params`） | 同意，不要产生回归 | 删除；把只测这些函数的测试改到真实路径；跑后端全量测试；单独 PR | 待做 | |
+| 20 | VotingPhase 滚动锁写了两次 | 确定修复不会产生回归 | 删手写 `overflow` watch；验证历史面板 + 角色卡打开/关闭时页面锁定正常。mock E2E 改查 position: fixed | PR 中 | #229 |
+| 14 | 前端死代码（`clampWolfCount`、`getProfile`、`getRoomList`、audioService 4 个函数） | 同意，确保不回归 | 全仓库 grep 后删除；跑 vitest + 类型检查（`vue-tsc -b`）。实际删 clampWolfCount、getProfile、getRoomList、audioService 5 个函数（审计写 4 个，grep 后实为 5 个）（pause、preload、isAudioEnabled、clearCache、isBgmPlaying）；保留 getNarrationState（控制台诊断用，等 owner 决定） | PR 中 | #230 |
+| 11 | 点玩家弹出 "Bad Request"（前端发 `SELECT_PLAYER`，后端没有此 action） | 同意，但先确保不影响现有功能，例如房主点击是否有操作 | 先列出所有点击路径（房主/玩家/各阶段），证明删除后无功能丢失，再改。PR 列出全部点击路径；无功能用到 SELECT_PLAYER，只产生错误提示 | PR 中 | #231 |
+| 12 | 只为一个 toast 加载整个 Element Plus（1.19 MB JS）；`@element-plus/icons-vue` 未使用 | 同意，不要产生回归 | 只引入 `ElMessage` + 其样式；对比 toast 外观；单独 PR。主 JS 1,188→343 kB，CSS 370→31 kB；toast 截图前后逐字节相同 | PR 中 | #232 |
+| 13 | 后端死代码（`advanceFromWaiting`、`advanceToSubPhase`、3 个 handler 的 `getAudioConfig` 等、`Perk.maxPerGame/params`） | 同意，不要产生回归 | 删除；把只测这些函数的测试改到真实路径；跑后端全量测试；单独 PR。数据库列 max_per_game / params 保留（不加 migration） | PR 中 | #233 |
 
 ## C 组 — 先复现，证明是 bug 后再定
 
@@ -55,5 +55,5 @@
 | 18 | 过期房间清理可能关闭正在用的房间 | 不用更改 | 不改 | 不改 |
 | 5 | 角色确认请求失败后无法重试，房主一直等 | 确认房主能否点用户右上角主动结束某人；先不改 | 可以：ROLE_REVEAL 阶段房主可用 "宣布出局"（`HostDeclareOutService.inWindow` 含 ROLE_REVEAL），该玩家被标记为已确认，游戏可继续；但该玩家会出局。玩家刷新页面也能重新确认 | 已解释，不改 |
 | 16 | 角色卡代码写死在列表里 | 没理解 → 2026-12-06 听懂了，问方案 | 方案：`tookEffect` 里把 4 个卡名列表换成 `isRolePickCode(code)`，以后新增的点将卡自动算作 "已生效"。等批准 | 等批准 |
-| 22 | 用原生 WebSocket 替换 SockJS | 2026-12-06：可以改，99% 用户不在公司/学校网络使用 | 移到 B 组：前端改连 `/ws/websocket`，删 `sockjs-client` 等；先查 e2e 辅助代码；单独 PR | 待做 |
+| 22 | 用原生 WebSocket 替换 SockJS | 2026-12-06：可以改，99% 用户不在公司/学校网络使用 | 移到 B 组：前端改连 `/ws/websocket`，删 `sockjs-client` 等；先查 e2e 辅助代码；单独 PR。PR #234：后端保留 .withSockJS() 兼容旧客户端；生产 Cloudflare tunnel 未验证 | PR 中 |
 | 21 | 夜晚信号竞态（人无法触发） | — | 未列入，不改 | 不改 |
