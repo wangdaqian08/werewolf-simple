@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
-import 'element-plus/dist/index.css'
+// Only ElMessage is used; it is imported where needed, so load just its styles.
+import 'element-plus/es/components/message/style/css'
 import './style.css'
 import './assets/game.css'
 import App from './App.vue'
@@ -21,6 +21,5 @@ const app = createApp(App)
 app.use(createPinia())
 app.use(router)
 app.use(i18n)
-app.use(ElementPlus)
 
 app.mount('#app')
