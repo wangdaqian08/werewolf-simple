@@ -43,9 +43,10 @@ test('night: WEREWOLF — teammates shown as blue cells', async ({ page }) => {
   await setup(page)
   await loadNight(page, 'WEREWOLF')
 
-  // Teammate cells have slot-teammate class (blue color)
-  const teammateCells = page.locator('.slot-teammate')
-  await expect(teammateCells.first()).toBeVisible()
+  // Exactly the teammates' seats (Alice = seat 2, Eve = seat 6) are blue (slot-teammate)
+  await expect(page.locator('.player-grid [data-seat="2"]')).toHaveClass(/slot-teammate/)
+  await expect(page.locator('.player-grid [data-seat="6"]')).toHaveClass(/slot-teammate/)
+  await expect(page.locator('.slot-teammate')).toHaveCount(2)
 })
 
 test('night: WEREWOLF — teammate list shows Alice and Eve', async ({ page }) => {

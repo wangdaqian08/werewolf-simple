@@ -586,7 +586,8 @@ export function makeNightScenario(
         nightPhase: {
           subPhase: 'WEREWOLF_PICK',
           dayNumber: 2,
-          teammates: ['Alice', 'Eve'], // u2=Alice, u6=Eve per MOCK_GAME_STATE players
+          teammates: ['2·Alice', '6·Eve'], // backend shape "seat·nick"; u2=Alice, u6=Eve
+          teammateUserIds: ['u2', 'u6'],
           wolfKiller: true,
         } satisfies NightPhaseState,
       }
