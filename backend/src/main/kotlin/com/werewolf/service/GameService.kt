@@ -194,6 +194,7 @@ class GameService(
                     base["teammates"] = teammates.map { tp ->
                         "${tp.seatIndex}·${userLookup[tp.userId]?.nickname ?: tp.userId}"
                     }
+                    base["teammateUserIds"] = teammates.map { it.userId } // the grid marks teammates by id
                     base["wolfBeautyUserId"] = players.firstOrNull { it.role == PlayerRole.WOLF_BEAUTY }?.userId
                 }
 

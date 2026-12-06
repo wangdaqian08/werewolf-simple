@@ -183,6 +183,23 @@ class GameServiceNightPhaseTest {
     }
 
     @Test
+    fun `getGameState - pack wolf gets the other pack wolves' userIds in teammateUserIds`() {
+        val wolf = player("u1", 1, PlayerRole.WEREWOLF)
+        val king = player("u2", 2, PlayerRole.WHITE_WOLF_KING)
+        val wolf3 = player("u4", 4, PlayerRole.WEREWOLF)
+        val villager = player("u3", 3, PlayerRole.VILLAGER)
+        val users = listOf(user("u1", "Wolf1"), user("u2", "King"), user("u3", "Dave"), user("u4", "Wolf3"))
+        setupGameAndPlayers(game(), listOf(wolf, king, villager, wolf3), users, NightSubPhase.WEREWOLF_PICK)
+        val np = nightPhase(subPhase = NightSubPhase.WEREWOLF_PICK)
+        whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, day)).thenReturn(Optional.of(np))
+
+        @Suppress("UNCHECKED_CAST")
+        val ids = nightPhaseResult(gameService.getGameState(gameId, "u1"))["teammateUserIds"] as List<String>
+        assertThat(ids).containsExactly("u2", "u4")
+        assertThat(nightPhaseResult(gameService.getGameState(gameId, "u3"))).doesNotContainKey("teammateUserIds")
+    }
+
+    @Test
     fun `getGameState - WHITE_WOLF_KING and WEREWOLF see each other as night teammates`() {
         val wolf = player("u1", 1, PlayerRole.WEREWOLF)
         val king = player("u2", 2, PlayerRole.WHITE_WOLF_KING)
@@ -216,6 +233,7 @@ class GameServiceNightPhaseTest {
         val night = nightPhaseResult(result)
 
         assertThat(night.containsKey("teammates")).isFalse()
+        assertThat(night.containsKey("teammateUserIds")).isFalse()
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -538,7 +556,7 @@ class GameServiceNightPhaseTest {
 
         val gargoyleState = gameService.getGameState(gameId, "u1")
         val gargoyleNight = nightPhaseResult(gargoyleState)
-        assertThat(gargoyleNight).doesNotContainKeys("teammates", "selectedTargetId")
+        assertThat(gargoyleNight).doesNotContainKeys("teammates", "teammateUserIds", "selectedTargetId")
         assertThat(gargoyleNight["wolfKiller"]).isEqualTo(false)
         assertThat(gargoyleState["wolfTeammates"] as List<*>).isEmpty()
 

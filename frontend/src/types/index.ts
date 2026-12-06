@@ -1108,7 +1108,8 @@ export interface NightPhaseState {
   subPhase: NightSubPhase
   dayNumber: number
   // Werewolf
-  teammates?: string[] // teammate nicknames (only sent to werewolves)
+  teammates?: string[] // teammate "seat·nick" display strings (only sent to pack wolves)
+  teammateUserIds?: string[] // same teammates by userId (the grid marks these seats)
   wolfKiller?: boolean // true when I am the one allowed to kill tonight (the pack, or the lone mechanical wolf)
   selectedTargetId?: string // player I've tapped as my target
   wolfBeautyUserId?: string | null // pack wolves only: which teammate is the 狼美人

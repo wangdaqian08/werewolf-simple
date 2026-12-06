@@ -30,9 +30,10 @@ const OTHER = 'u2'
 // ── wolfVariant ───────────────────────────────────────────────────────────────
 
 describe('wolfVariant', () => {
-  const state: Pick<NightPhaseState, 'selectedTargetId' | 'teammates'> = {
+  // Real backend shape: display strings are "seat·nick"; the grid matches by userId.
+  const state: Pick<NightPhaseState, 'selectedTargetId' | 'teammateUserIds'> = {
     selectedTargetId: undefined,
-    teammates: ['Bob'],
+    teammateUserIds: [OTHER],
   }
 
   it('dead player → dead', () => {
@@ -60,7 +61,17 @@ describe('wolfVariant', () => {
   })
 
   it('normal alive other player → alive', () => {
-    expect(wolfVariant(player({ userId: OTHER, nickname: 'Carol' }), state, ME)).toBe('alive')
+    expect(wolfVariant(player({ userId: 'u3', nickname: 'Carol' }), state, ME)).toBe('alive')
+  })
+
+  it('a non-teammate with the same nickname as a teammate → alive', () => {
+    expect(wolfVariant(player({ userId: 'u3', nickname: 'Bob' }), state, ME)).toBe('alive')
+  })
+
+  it('no teammateUserIds (lone wolf) → alive', () => {
+    expect(wolfVariant(player({ userId: OTHER }), { selectedTargetId: undefined }, ME)).toBe(
+      'alive',
+    )
   })
 
   it('dead takes priority over teammate', () => {
