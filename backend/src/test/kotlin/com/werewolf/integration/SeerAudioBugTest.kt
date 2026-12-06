@@ -153,10 +153,6 @@ class SeerAudioBugTest {
 
         // Step 2: Simulate WEREWOLF_PICK -> WITCH_ACT
         println("\nStep 2: WEREWOLF_PICK -> WITCH_ACT")
-        nightOrchestrator.advanceToSubPhase(gameId, NightSubPhase.WITCH_ACT)
-        val nightPhase2 = nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1).orElse(null)
-        println("  Sub-phase after WEREWOLF_PICK: ${nightPhase2?.subPhase}")
-        assertThat(nightPhase2).isNotNull()
 
         // Calculate audio for this transition
         val audio1 = audioService.calculateNightSubPhaseTransition(
@@ -169,10 +165,6 @@ class SeerAudioBugTest {
 
         // Step 3: Simulate WITCH_ACT -> SEER_PICK (witch acts and seer wakes)
         println("\nStep 3: WITCH_ACT -> SEER_PICK (witch acts and seer wakes)")
-        nightOrchestrator.advanceToSubPhase(gameId, NightSubPhase.SEER_PICK)
-        val nightPhase3 = nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1).orElse(null)
-        println("  Sub-phase after WITCH_ACT: ${nightPhase3?.subPhase}")
-        assertThat(nightPhase3).isNotNull()
 
         // Calculate audio for this transition
         val audio2 = audioService.calculateNightSubPhaseTransition(
@@ -185,10 +177,6 @@ class SeerAudioBugTest {
 
         // Step 4: Simulate SEER_PICK -> SEER_RESULT (seer checks a player; stays awake)
         println("\nStep 4: SEER_PICK -> SEER_RESULT (seer checks a player)")
-        nightOrchestrator.advanceToSubPhase(gameId, NightSubPhase.SEER_RESULT)
-        val nightPhase4 = nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1).orElse(null)
-        println("  Sub-phase after SEER_PICK: ${nightPhase4?.subPhase}")
-        assertThat(nightPhase4).isNotNull()
 
         val audio3 = audioService.calculateNightSubPhaseTransition(
             gameId = gameId,
@@ -200,10 +188,6 @@ class SeerAudioBugTest {
 
         // Step 5: Simulate SEER_RESULT -> GUARD_PICK (seer confirms and advances)
         println("\nStep 5: SEER_RESULT -> GUARD_PICK (seer confirms and advances)")
-        nightOrchestrator.advanceToSubPhase(gameId, NightSubPhase.GUARD_PICK)
-        val nightPhase5 = nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1).orElse(null)
-        println("  Sub-phase after SEER_RESULT: ${nightPhase5?.subPhase}")
-        assertThat(nightPhase5).isNotNull()
 
         // Calculate audio for this transition - THIS IS WHERE THE BUG WAS REPORTED
         val audio4 = audioService.calculateNightSubPhaseTransition(

@@ -21,24 +21,12 @@ object RoleRegistry {
         }
     }
 
-    fun getAudioConfig(role: PlayerRole): RoleAudioConfig? {
-        return roleConfigs[role]
-    }
-
     fun getOpenEyesAudio(role: PlayerRole): String? {
         return roleConfigs[role]?.openEyesAudio
     }
 
     fun getCloseEyesAudio(role: PlayerRole): String? {
         return roleConfigs[role]?.closeEyesAudio
-    }
-
-    fun getDefaultDelayMs(role: PlayerRole): Long? {
-        return roleConfigs[role]?.defaultDelayMs
-    }
-
-    fun isRegistered(role: PlayerRole): Boolean {
-        return roleConfigs.containsKey(role)
     }
 
     fun getRegisteredRoles(): List<PlayerRole> {

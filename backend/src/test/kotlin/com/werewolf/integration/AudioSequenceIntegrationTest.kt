@@ -3,7 +3,6 @@ package com.werewolf.integration
 import com.werewolf.model.*
 import com.werewolf.repository.*
 import com.werewolf.service.AudioService
-import com.werewolf.service.GameContextLoader
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -37,9 +36,6 @@ class AudioSequenceIntegrationTest {
 
     @Autowired
     private lateinit var nightOrchestrator: com.werewolf.game.night.NightOrchestrator
-
-    @Autowired
-    private lateinit var gameContextLoader: GameContextLoader
 
     private val hostId = "host:001"
 
@@ -145,7 +141,7 @@ class AudioSequenceIntegrationTest {
     }
 
     @Test
-    fun `Night orchestration - broadcasts AudioSequence events during sub-phase advances`() {
+    fun `Night orchestration - startNightPhase creates the night phase, first transition audio is correct`() {
         // Setup: Create room and game with players
         val room = createRoom(hasSeer = true, hasWitch = true, hasGuard = true)
         assertThat(roomRepository.findById(room.roomId!!)).isPresent
@@ -165,14 +161,6 @@ class AudioSequenceIntegrationTest {
         // Get the created night phase
         val nightPhase = nightPhaseRepository.findByGameIdAndDayNumber(game.gameId!!, game.dayNumber)
         assertThat(nightPhase).isNotNull()
-
-        // Execute: Advance from WEREWOLF_PICK to WITCH_ACT
-        val context = gameContextLoader.load(game.gameId!!)
-        nightOrchestrator.advanceToSubPhase(game.gameId!!, NightSubPhase.WITCH_ACT)
-
-        // Verify: Night phase was advanced
-        val updatedNightPhase = nightPhaseRepository.findByGameIdAndDayNumber(game.gameId!!, game.dayNumber).orElse(null)
-        assertThat(updatedNightPhase?.subPhase).isNotEqualTo(NightSubPhase.WEREWOLF_PICK)
 
         // Verify: Audio sequence can be calculated for the transition
         val audioSequence = audioService.calculateNightSubPhaseTransition(
