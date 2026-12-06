@@ -17,10 +17,9 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
- * Audit #7 repro: the WerewolfHandler kill lock (killConfirmed) is set inside the
- * WOLF_KILL transaction but is never released when that transaction rolls back.
- * NightTurnLedger is released on rollback (GameActionDispatcher.nightTurn), the kill
- * lock is not, so every retry is refused and the night loop waits forever.
+ * Audit #7: the WerewolfHandler kill lock (killConfirmed) is set inside the WOLF_KILL /
+ * WOLF_SKIP transaction and must be freed when that transaction does not commit.
+ * Before the fix every retry was refused and the night loop waited forever.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -39,11 +38,11 @@ class WolfKillLockRollbackIntegrationTest {
     private data class Night(val gameId: Int, val wolf1: String, val wolf2: String, val victim: String)
 
     /** A game at NIGHT 1, WEREWOLF_PICK: 2 wolves + 2 villagers. */
-    private fun nightAtWerewolfPick(): Night {
+    private fun nightAtWerewolfPick(noKillAllowed: Boolean = false): Night {
         val tag = System.nanoTime()
         val ids = listOf("w1", "w2", "v1", "v2").map { "guest:kl-$it-$tag" }
         ids.forEach { userRepository.save(User(userId = it, nickname = it.takeLast(8))) }
-        val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = ids[2], totalPlayers = 4))
+        val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = ids[2], totalPlayers = 4, config = GameConfig(noKillAllowed = noKillAllowed)))
         val gameId = gameRepository.save(
             Game(roomId = room.roomId!!, hostUserId = ids[2]).also {
                 it.phase = GamePhase.NIGHT
@@ -85,5 +84,28 @@ class WolfKillLockRollbackIntegrationTest {
             s.assertThat(nightPhaseRepository.findByGameIdAndDayNumber(n.gameId, 1).orElseThrow().wolfTargetUserId)
                 .`as`("stored wolf target").isEqualTo(n.victim)
         }
+    }
+
+    @Test
+    fun `a WOLF_SKIP whose transaction rolls back leaves the wolves free to kill`() {
+        val n = nightAtWerewolfPick(noKillAllowed = true)
+
+        TransactionTemplate(transactionManager).executeWithoutResult { tx ->
+            assertThat(dispatcher.dispatch(req(n, n.wolf1, ActionType.WOLF_SKIP))).isInstanceOf(GameActionResult.Success::class.java)
+            tx.setRollbackOnly()
+        }
+
+        assertThat(dispatcher.dispatch(req(n, n.wolf2, ActionType.WOLF_KILL))).isInstanceOf(GameActionResult.Success::class.java)
+        assertThat(nightPhaseRepository.findByGameIdAndDayNumber(n.gameId, 1).orElseThrow().wolfTargetUserId).isEqualTo(n.victim)
+    }
+
+    @Test
+    fun `a committed WOLF_KILL keeps the lock, so a teammate cannot change the target (prod game 15)`() {
+        val n = nightAtWerewolfPick()
+
+        assertThat(dispatcher.dispatch(req(n, n.wolf1, ActionType.WOLF_KILL))).isInstanceOf(GameActionResult.Success::class.java)
+        val select = dispatcher.dispatch(req(n, n.wolf2, ActionType.WOLF_SELECT))
+
+        assertThat(select).isEqualTo(GameActionResult.Rejected("Kill already confirmed by teammate"))
     }
 }
