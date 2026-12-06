@@ -49,7 +49,8 @@ test.describe('Wolf teammate marking', () => {
     await ctx?.cleanup()
   })
 
-  test.afterEach(async (_fixtures, testInfo) => {
+  // eslint-disable-next-line no-empty-pattern -- Playwright needs a destructured first arg
+  test.afterEach(async ({}, testInfo) => {
     if (testInfo.status === 'failed' && ctx?.pages)
       await attachCompositeOnFailure(ctx.pages, testInfo)
   })
