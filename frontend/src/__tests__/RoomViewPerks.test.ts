@@ -10,6 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import RoomView from '@/views/RoomView.vue'
 import { useRoomStore } from '@/stores/roomStore'
+import { roomService } from '@/services/roomService'
 import type { Perk, PerkActivation, Room, RoomPlayer } from '@/types'
 
 const h = vi.hoisted(() => {
@@ -104,6 +105,7 @@ async function mountRoom(myUserId: string, r: Room = room()) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useRoomStore().setRoom(r)
+  vi.mocked(roomService.getRoom).mockResolvedValue(r) // RoomView re-reads the room on mount
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [

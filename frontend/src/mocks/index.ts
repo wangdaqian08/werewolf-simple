@@ -246,6 +246,7 @@ export function setupMocks() {
     mockHostId = MOCK_ROOM_AS_GUEST.hostId
     mockPlayers = [...MOCK_ROOM_AS_GUEST.players]
     mockTotalPlayers = MOCK_ROOM_AS_GUEST.config.totalPlayers
+    mockRoomConfig = MOCK_ROOM_AS_GUEST.config
     return [200, MOCK_ROOM_AS_GUEST]
   })
   mock.onPost('/room/leave').reply(200)
@@ -271,8 +272,13 @@ export function setupMocks() {
     )
     return [200]
   })
-  mock.onGet(`/room/${MOCK_ROOM_AS_HOST.roomId}`).reply(200, MOCK_ROOM_AS_HOST)
-  mock.onGet(`/room/${MOCK_ROOM_AS_GUEST.roomId}`).reply(200, MOCK_ROOM_AS_GUEST)
+  // Like the backend: the room the player is in comes back as it is now (RoomView re-reads it on mount).
+  for (const base of [MOCK_ROOM_AS_HOST, MOCK_ROOM_AS_GUEST]) {
+    mock.onGet(`/room/${base.roomId}`).reply(() => [
+      200,
+      base.roomId === mockRoomId ? { ...base, config: mockRoomConfig, players: mockPlayers } : base,
+    ])
+  }
   mock.onGet('/room/list').reply(200, [MOCK_ROOM_AS_HOST])
 
   // ── Debug: start game (fires GAME_STARTED on room topic, then ROLE_REVEAL) ───
