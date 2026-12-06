@@ -480,11 +480,9 @@ describe('RoomView — re-reads the room on mount (audit #8)', () => {
 
   it('shows the guests NOT_READY again, not the READY copy from game start', async () => {
     const { wrapper } = await mountRoom('u2', allReadyRoom(), '/room/1', afterCancel())
-    expect([2, 3, 4].map((s) => wrapper.find(`[data-testid="not-ready-tag-${s}"]`).exists())).toEqual([
-      true,
-      true,
-      true,
-    ])
+    expect(
+      [2, 3, 4].map((s) => wrapper.find(`[data-testid="not-ready-tag-${s}"]`).exists()),
+    ).toEqual([true, true, true])
     expect(wrapper.find('.count-ready').text()).toBe('1')
   })
 

@@ -274,10 +274,14 @@ export function setupMocks() {
   })
   // Like the backend: the room the player is in comes back as it is now (RoomView re-reads it on mount).
   for (const base of [MOCK_ROOM_AS_HOST, MOCK_ROOM_AS_GUEST]) {
-    mock.onGet(`/room/${base.roomId}`).reply(() => [
-      200,
-      base.roomId === mockRoomId ? { ...base, config: mockRoomConfig, players: mockPlayers } : base,
-    ])
+    mock
+      .onGet(`/room/${base.roomId}`)
+      .reply(() => [
+        200,
+        base.roomId === mockRoomId
+          ? { ...base, config: mockRoomConfig, players: mockPlayers }
+          : base,
+      ])
   }
   mock.onGet('/room/list').reply(200, [MOCK_ROOM_AS_HOST])
 
