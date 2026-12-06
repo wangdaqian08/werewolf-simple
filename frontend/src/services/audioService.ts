@@ -837,37 +837,6 @@ class AudioService {
     }
   }
 
-  /**
-   * Diagnostics snapshot of the narration queue — the counterpart to
-   * [getBgmState]. Narration state lives in private fields, so a console or an
-   * e2e helper can otherwise only reach it through `as any`. These are exactly
-   * the fields that separate "muted" from "parked by the autoplay policy" from
-   * "the cue never arrived".
-   */
-  getNarrationState(): {
-    muted: boolean
-    userInteracted: boolean
-    isPlayingQueue: boolean
-    pendingGestureResume: boolean
-    queue: string[]
-    primed: string[]
-    cached: string[]
-    msSinceLastStart: number | null
-  } {
-    return {
-      muted: this.muted,
-      userInteracted: this.userInteracted,
-      isPlayingQueue: this.isPlayingQueue,
-      pendingGestureResume: this.pendingGestureResume,
-      queue: this.audioQueue.map((q) => q.filename),
-      primed: [...this.primedFiles],
-      cached: [...this.audioCache.keys()],
-      msSinceLastStart: this.lastPlaybackStartTime
-        ? Math.round(performance.now() - this.lastPlaybackStartTime)
-        : null,
-    }
-  }
-
   /** Compute the target HTMLAudioElement.volume from current state. */
   private computeBgmTargetVolume(): number {
     if (this.muted) return 0
