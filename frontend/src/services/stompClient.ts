@@ -1,5 +1,4 @@
 import { Client, type IMessage, type StompSubscription } from '@stomp/stompjs'
-import SockJS from 'sockjs-client'
 import { onSessionExpired } from './http'
 import { useUserStore } from '@/stores/userStore'
 
@@ -16,12 +15,9 @@ export function createStompClient(token: string): Client {
     return client as Client
   }
 
-  // Use SockJS for better browser compatibility and fallback
-  // Vite proxy handles the WebSocket connection: /ws -> ws://localhost:8080/ws
+  // Native WebSocket on Spring's raw endpoint behind the SockJS one (same host; vite proxies /ws in dev).
   client = new Client({
-    webSocketFactory: () => {
-      return new SockJS('/ws')
-    },
+    brokerURL: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/websocket`,
     connectHeaders: { Authorization: `Bearer ${token}` },
     reconnectDelay: 3000,
     heartbeatIncoming: 10000,

@@ -46,13 +46,12 @@ export function recordPayloads(page: Page): PayloadLog {
   const log: PayloadLog = { bodies: [] }
   page.on('websocket', (ws) =>
     ws.on('framereceived', (f) => {
-      // SockJS wraps STOMP frames in a JSON array: a["MESSAGE\n…\n\n{body}\u0000"]
-      if (typeof f.payload !== 'string' || !f.payload.startsWith('a[')) return
-      for (const frame of JSON.parse(f.payload.slice(1)) as string[]) {
-        const at = frame.indexOf('\n\n') // STOMP: headers, blank line, body
-        if (frame.startsWith('MESSAGE') && at >= 0) {
-          log.bodies.push({ src: 'stomp', body: frame.slice(at + 2).replace(/\0$/, '') })
-        }
+      // Native WebSocket: one raw STOMP frame per message, "MESSAGE\n…\n\n{body}\u0000"
+      const frame = f.payload
+      if (typeof frame !== 'string') return
+      const at = frame.indexOf('\n\n') // STOMP: headers, blank line, body
+      if (frame.startsWith('MESSAGE') && at >= 0) {
+        log.bodies.push({ src: 'stomp', body: frame.slice(at + 2).replace(/\0$/, '') })
       }
     }),
   )
