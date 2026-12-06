@@ -440,21 +440,6 @@ class AudioService {
   }
 
   /**
-   * Pause an audio file
-   * @param filename - The audio filename
-   */
-  pause(filename: string): void {
-    try {
-      const audio = this.audioCache.get(filename)
-      if (audio) {
-        audio.pause()
-      }
-    } catch (error) {
-      console.warn(`[AudioService] Error pausing ${filename}:`, error)
-    }
-  }
-
-  /**
    * Stop an audio file (pause and reset)
    * @param filename - The audio filename
    */
@@ -521,18 +506,6 @@ class AudioService {
    */
   getGlobalVolume(): number {
     return this.globalVolume
-  }
-
-  /**
-   * Preload an audio file
-   * @param filename - The audio filename to preload
-   */
-  preload(filename: string): void {
-    try {
-      this.getAudio(filename)
-    } catch (error) {
-      console.warn(`[AudioService] Error preloading ${filename}:`, error)
-    }
   }
 
   /**
@@ -653,27 +626,12 @@ class AudioService {
     for (const fn of this.blockedListeners) fn(blocked)
   }
 
-  /**
-   * Check if audio playback is enabled (user has interacted with the page)
-   */
-  isAudioEnabled(): boolean {
-    return this.userInteracted
-  }
-
   private persistMute(): void {
     try {
       localStorage.setItem(MUTE_STORAGE_KEY, String(this.muted))
     } catch {
       // localStorage unavailable
     }
-  }
-
-  /**
-   * Clear all cached audio instances (useful for cleanup)
-   */
-  clearCache(): void {
-    this.stopAll()
-    this.audioCache.clear()
   }
 
   /**
@@ -848,10 +806,6 @@ class AudioService {
 
   getBgmVolume(): number {
     return this.bgmBaseVolume
-  }
-
-  isBgmPlaying(): boolean {
-    return !!this.bgmAudioEl && !this.bgmAudioEl.paused
   }
 
   /**

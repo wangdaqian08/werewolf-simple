@@ -9,8 +9,3 @@ export function wolfBounds(totalPlayers: number): WolfBounds {
   const base = Math.floor(totalPlayers / 3)
   return { min: Math.max(1, base - 1), max: base + 1, default: base }
 }
-
-export function clampWolfCount(totalPlayers: number, wolfCount: number): number {
-  const { min, max } = wolfBounds(totalPlayers)
-  return Math.min(Math.max(wolfCount, min), max)
-}
