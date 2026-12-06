@@ -92,6 +92,8 @@ async function mountRoom(
   myUserId: string,
   room: Room = allReadyRoom(),
   path = '/room/1',
+  // What GET /room/{id} returns on mount; defaults to the cached room.
+  server: Room = room,
 ): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
   localStorage.setItem('jwt', makeJwt(3600))
   localStorage.setItem('userId', myUserId)
@@ -99,8 +101,9 @@ async function mountRoom(
 
   const pinia = createPinia()
   setActivePinia(pinia)
-  // Pre-seed the room so onMounted does not fetch it (we control the reconnect fetch).
+  // Pre-seed the store as Lobby/CreateRoom (or an earlier visit) leaves it.
   useRoomStore().setRoom(room)
+  h.getRoomMock.mockResolvedValue(server)
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -114,6 +117,7 @@ async function mountRoom(
   await router.isReady()
   const wrapper = mount(RoomView, { global: { plugins: [pinia, router] } })
   await flushPromises()
+  h.getRoomMock.mockClear() // tests count only the fetches after mount
   return { wrapper, router }
 }
 
@@ -455,5 +459,36 @@ describe('RoomView — who is not ready', () => {
   it('puts the language toggle in the back row, not floating over the page', async () => {
     const { wrapper } = await mountRoom('u2')
     expect(wrapper.find('.top-row [data-testid="lang-toggle"]').exists()).toBe(true)
+  })
+})
+
+// Audit #8: the store still holds the room as it was when the game started (or
+// IN_GAME from a mid-game rejoin). After the game ends — e.g. cancelled — the
+// lobby's 重新加入 opens this page again; it must show the server's room, not that copy.
+describe('RoomView — re-reads the room on mount (audit #8)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    h.fakeClient.onConnect = null
+    h.subscribeToTopicMock.mockReset()
+  })
+  afterEach(() => vi.clearAllMocks())
+
+  function afterCancel(): Room {
+    const room = allReadyRoom()
+    return { ...room, players: room.players.map((p) => ({ ...p, status: 'NOT_READY' })) }
+  }
+
+  it('shows the guests NOT_READY again, not the READY copy from game start', async () => {
+    const { wrapper } = await mountRoom('u2', allReadyRoom(), '/room/1', afterCancel())
+    expect(
+      [2, 3, 4].map((s) => wrapper.find(`[data-testid="not-ready-tag-${s}"]`).exists()),
+    ).toEqual([true, true, true])
+    expect(wrapper.find('.count-ready').text()).toBe('1')
+  })
+
+  it('does not send the player back to the ended game (no room → game → result loop)', async () => {
+    const cachedInGame: Room = { ...allReadyRoom(), status: 'IN_GAME', activeGameId: 7 }
+    const { router } = await mountRoom('u2', cachedInGame, '/room/1', afterCancel())
+    expect(router.currentRoute.value.name).toBe('room')
   })
 })

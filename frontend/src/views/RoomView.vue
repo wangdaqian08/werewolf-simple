@@ -610,14 +610,13 @@ useConnectionLifecycle({
 
 onMounted(async () => {
   const roomId = route.params.roomId as string
-  if (!roomStore.room) {
-    try {
-      const room = await roomService.getRoom(roomId)
-      roomStore.setRoom(room)
-    } catch {
-      router.push({ name: 'lobby' })
-      return
-    }
+  // Always re-read: a cached room can be from before a game (all READY, or IN_GAME → loop).
+  try {
+    const room = await roomService.getRoom(roomId)
+    roomStore.setRoom(room)
+  } catch {
+    router.push({ name: 'lobby' })
+    return
   }
   loading.value = false
 
