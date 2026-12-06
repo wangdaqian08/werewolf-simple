@@ -177,37 +177,54 @@ test('non-shooter keeps the vote screen (with role-history row) while a voted-ou
 
 // ── HIGH: Body scroll lock ────────────────────────────────────────────────────
 
+// useScrollLock pins <body> (position: fixed) — overflow:hidden does not stop mobile Safari.
+const bodyPosition = (page: Page) =>
+  page.evaluate(() => document.body.style.position)
+
 test('body scroll locks when history panel opens', async ({ page }) => {
   await goToVotingScenario(page, 'Voting')
-  const before = await page.evaluate(() => document.body.style.overflow)
-  expect(before).not.toBe('hidden')
+  expect(await bodyPosition(page)).toBe('')
 
   await page.locator('.history-btn').click()
-  const locked = await page.evaluate(() => document.body.style.overflow)
-  expect(locked).toBe('hidden')
+  await expect.poll(() => bodyPosition(page)).toBe('fixed')
 })
 
 test('body scroll restores when history panel closes via X', async ({ page }) => {
   await goToVotingScenario(page, 'Voting')
   await page.locator('.history-btn').click()
+  await expect.poll(() => bodyPosition(page)).toBe('fixed')
   await page.locator('.history-close').click()
-  const overflow = await page.evaluate(() => document.body.style.overflow)
-  expect(overflow).toBe('')
+  await expect.poll(() => bodyPosition(page)).toBe('')
 })
 
 test('body scroll locks when role card opens', async ({ page }) => {
   await goToVotingScenario(page, 'Voting')
   await page.locator('.my-role-chip').click()
-  const locked = await page.evaluate(() => document.body.style.overflow)
-  expect(locked).toBe('hidden')
+  await expect.poll(() => bodyPosition(page)).toBe('fixed')
 })
 
 test('body scroll restores when role card closes via X', async ({ page }) => {
   await goToVotingScenario(page, 'Voting')
   await page.locator('.my-role-chip').click()
+  await expect.poll(() => bodyPosition(page)).toBe('fixed')
   await page.locator('.role-card-overlay .history-close').click()
-  const overflow = await page.evaluate(() => document.body.style.overflow)
-  expect(overflow).toBe('')
+  await expect.poll(() => bodyPosition(page)).toBe('')
+})
+
+test('role card then history panel lock and unlock in turn, no overflow left behind', async ({
+  page,
+}) => {
+  await goToVotingScenario(page, 'Voting')
+  await page.locator('.my-role-chip').click()
+  await expect.poll(() => bodyPosition(page)).toBe('fixed')
+  await page.locator('.role-card-overlay .history-close').click()
+  await expect.poll(() => bodyPosition(page)).toBe('')
+  await page.locator('.history-btn').click()
+  await expect.poll(() => bodyPosition(page)).toBe('fixed')
+  await page.locator('.history-close').click()
+  await expect.poll(() => bodyPosition(page)).toBe('')
+  // The old hand-written overflow lock is gone; nothing leaves it behind.
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('')
 })
 
 // ── HIGH: Hunter-shot banner absent when round has no hunter shot ─────────────
