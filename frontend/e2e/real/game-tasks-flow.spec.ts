@@ -166,6 +166,11 @@ test.describe('Game tasks (real backend)', () => {
     // ── Privacy: until now the host's page never received another seat's task ──
     const scanned = hostLog.bodies.slice(scanFrom)
     expect(scanned.length, 'host payloads after pinning').toBeGreaterThan(0)
+    // Guards the frame parser in recordPayloads: no STOMP bodies means the scan saw nothing.
+    expect(
+      scanned.filter((b) => b.src === 'stomp').length,
+      'STOMP bodies recorded',
+    ).toBeGreaterThan(0)
     const leaks = scanned.filter((b) => othersTasks.some((t) => b.body.includes(`"${t}"`)))
     expect(
       leaks.map((b) => b.src),
