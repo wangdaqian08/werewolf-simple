@@ -1030,14 +1030,6 @@ export function setupMocks() {
           dayPhase: makeDayRevealed(),
         }
         pushGameStateUpdate()
-      } else if (actionType === 'SELECT_PLAYER') {
-        mockGameState = {
-          ...mockGameState,
-          dayPhase: mockGameState.dayPhase
-            ? { ...mockGameState.dayPhase, selectedPlayerId: targetId }
-            : undefined,
-        }
-        pushGameStateUpdate()
       } else if (actionType === 'DAY_ADVANCE') {
         const voting = makeVotingScenario('DAY_VOTING')
         mockGameState = {

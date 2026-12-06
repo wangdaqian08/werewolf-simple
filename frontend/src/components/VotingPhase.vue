@@ -892,7 +892,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearInterval(intervalId)
-  document.body.style.overflow = ''
 })
 
 const formattedTime = computed(() => {
@@ -917,10 +916,6 @@ const teammatePlayers = computed(() =>
 )
 const showLog = ref(false)
 const showSettings = ref(false)
-
-watch([showHistory, showRoleCard], ([h, r]) => {
-  document.body.style.overflow = h || r ? 'hidden' : ''
-})
 
 // ── Slot variants ─────────────────────────────────────────────────────────────
 function votingSlotVariant(player: GamePlayer) {

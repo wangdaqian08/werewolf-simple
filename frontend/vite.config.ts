@@ -29,8 +29,6 @@ export default defineConfig({
     },
     define: {
         __APP_VERSION__: JSON.stringify(pickAppVersion(process.env.APP_VERSION, gitDescribe())),
-        // Fix for SockJS: add global polyfill
-        global: 'globalThis',
     },
     server: {
         // Vite full-reloads every open page when an .html file under its root
