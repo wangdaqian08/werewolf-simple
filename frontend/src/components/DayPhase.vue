@@ -534,7 +534,6 @@ const emit = defineEmits<{
   startVote: []
   vote: [targetId: string]
   skip: []
-  selectPlayer: [userId: string]
   'self-destruct': [targetUserId?: string]
   'declare-out': [targetUserId: string]
   'knight-duel': [targetUserId: string]
@@ -628,7 +627,6 @@ function onTap(player: GamePlayer) {
   if (props.dayPhase.subPhase === 'RESULT_HIDDEN' || props.dayPhase.subPhase === 'RESULT_REVEALED')
     return
   localSelected.value = player.userId
-  emit('selectPlayer', player.userId)
 }
 </script>
 
