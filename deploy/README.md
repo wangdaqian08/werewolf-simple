@@ -224,6 +224,16 @@ PAYMENTS_ENABLED=false   # off by default; turn on only after the go-live runboo
 Recreate after editing it:
 `docker compose --env-file .env.prod up -d --force-recreate backend frontend`.
 
+### Admin account
+
+The `/admin` credit page is open only to the user ids in `ADMIN_USER_IDS`
+(never a guest id; the backend refuses to start with one). To set yourself:
+
+1. Sign in with Google on the live site once.
+2. Read your id: `docker compose exec werewolf-db psql -U <user> -d <db> -c "select user_id, nickname from users where user_id like 'google:%' order by created_at desc limit 5;"`
+3. Add `ADMIN_USER_IDS=google:<id>` (and `ADMIN_PIN=<4 digits>`) to the env file,
+   then `docker compose up -d --force-recreate backend`.
+
 Google Cloud Console → APIs & Services → Credentials → the OAuth client →
 **Authorized redirect URIs** must include
 `https://private.youplay123.online/auth/callback/google`, or Google rejects the

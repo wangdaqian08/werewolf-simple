@@ -1,5 +1,6 @@
 package com.werewolf.integration.controller
 
+import com.werewolf.auth.AuthService
 import com.werewolf.integration.TestConstants.FIELD_NICKNAME
 import com.werewolf.integration.TestConstants.FIELD_TOKEN
 import com.werewolf.integration.TestConstants.FIELD_USER
@@ -23,22 +24,26 @@ import org.springframework.http.ResponseEntity
 import org.springframework.test.context.ActiveProfiles
 
 /**
- * /api/admin contract: only the hard-coded admin (guest "Ray") may search
- * players and grant credits; a grant needs the ADMIN_PIN, 1..100 credits and a
+ * /api/admin contract: only the ids in werewolf.admin.user-ids (here a Google
+ * id; never a guest) may search players and grant credits; a grant needs the ADMIN_PIN, 1..100 credits and a
  * player that exists, and is journaled as ADMIN_GRANT.
  */
 @AutoConfigureTestRestTemplate
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = ["werewolf.admin.pin=4321"])
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = ["werewolf.admin.pin=4321", "werewolf.admin.user-ids=google:admin-test"])
 @ActiveProfiles("test")
 class AdminControllerTest {
 
     @Autowired lateinit var restTemplate: TestRestTemplate
+    @Autowired lateinit var authService: AuthService
     @Autowired lateinit var walletService: WalletService
     @Autowired lateinit var creditTransactionRepository: CreditTransactionRepository
 
     companion object {
         const val PIN = "4321"
+        const val ADMIN_ID = "google:admin-test"
     }
+
+    private fun adminToken(): String = authService.loginOrRegister(ADMIN_ID, "Admin", null).token
 
     @Suppress("UNCHECKED_CAST")
     private fun login(nickname: String): Pair<String, String> {
@@ -62,12 +67,22 @@ class AdminControllerTest {
         ) as ResponseEntity<Map<String, Any?>>
 
     @Test
-    fun `status says admin only for Ray, matched the way login matches nicknames`() {
-        val (rayToken, rayId) = login("  RAY ")
+    fun `status says admin only for the configured id`() {
         val (otherToken, _) = login("AdminStatusOther")
-        assertThat(rayId).isEqualTo("guest:ray")
-        assertThat(get("/api/admin/status", rayToken).body).isEqualTo(mapOf("admin" to true))
+        assertThat(get("/api/admin/status", adminToken()).body).isEqualTo(mapOf("admin" to true))
         assertThat(get("/api/admin/status", otherToken).body).isEqualTo(mapOf("admin" to false))
+    }
+
+    @Test
+    fun `the guest Ray is an ordinary player now - no status, no search, no grant`() {
+        val (token, rayId) = login("  RAY ")
+        assertThat(rayId).isEqualTo("guest:ray")
+        assertThat(get("/api/admin/status", token).body).isEqualTo(mapOf("admin" to false))
+        assertThat(get("/api/admin/players?q=a", token).statusCode).isEqualTo(HttpStatus.FORBIDDEN)
+        val resp = grant(token, rayId, 50)
+        assertThat(resp.statusCode).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(resp.body!!["code"]).isEqualTo("NOT_ADMIN")
+        assertThat(walletService.balance(rayId)).isEqualTo(0)
     }
 
     @Test
@@ -85,24 +100,24 @@ class AdminControllerTest {
     @Test
     @Suppress("UNCHECKED_CAST")
     fun `admin search lists matching existing players with their balance`() {
-        val (rayToken, _) = login("Ray")
+        val token = adminToken()
         val (_, aliceId) = login("AdminSearchAlice")
         walletService.credit(aliceId, 7, CreditTxType.GAME_REWARD)
 
-        val resp = get("/api/admin/players?q=adminsearchal", rayToken)
+        val resp = get("/api/admin/players?q=adminsearchal", token)
 
         assertThat(resp.statusCode).isEqualTo(HttpStatus.OK)
         val rows = resp.body as List<Map<String, Any?>>
         assertThat(rows).containsExactly(mapOf("userId" to aliceId, "nickname" to "AdminSearchAlice", "balance" to 7))
-        assertThat(get("/api/admin/players?q=%20", rayToken).body as List<*>).isEmpty()
+        assertThat(get("/api/admin/players?q=%20", token).body as List<*>).isEmpty()
     }
 
     @Test
     fun `grant credits an existing player and journals ADMIN_GRANT`() {
-        val (rayToken, _) = login("Ray")
+        val token = adminToken()
         val (_, bobId) = login("AdminGrantBob")
 
-        val resp = grant(rayToken, bobId, 30)
+        val resp = grant(token, bobId, 30)
 
         assertThat(resp.statusCode).isEqualTo(HttpStatus.OK)
         assertThat(resp.body).isEqualTo(mapOf("userId" to bobId, "nickname" to "AdminGrantBob", "balance" to 30))
@@ -114,24 +129,24 @@ class AdminControllerTest {
 
     @Test
     fun `amount must be 1 to 100 per grant, with no cap on the resulting balance`() {
-        val (rayToken, _) = login("Ray")
+        val token = adminToken()
         val (_, carolId) = login("AdminGrantCarol")
 
         for (bad in listOf(0, -5, 101)) {
-            val resp = grant(rayToken, carolId, bad)
+            val resp = grant(token, carolId, bad)
             assertThat(resp.statusCode).`as`("amount $bad").isEqualTo(HttpStatus.BAD_REQUEST)
             assertThat(resp.body!!["code"]).isEqualTo("INVALID_AMOUNT")
         }
-        assertThat(grant(rayToken, carolId, 100).body!!["balance"]).isEqualTo(100)
-        assertThat(grant(rayToken, carolId, 100).body!!["balance"]).isEqualTo(200)
+        assertThat(grant(token, carolId, 100).body!!["balance"]).isEqualTo(100)
+        assertThat(grant(token, carolId, 100).body!!["balance"]).isEqualTo(200)
     }
 
     @Test
     fun `wrong PIN is refused and changes nothing`() {
-        val (rayToken, _) = login("Ray")
+        val token = adminToken()
         val (_, daveId) = login("AdminGrantDave")
 
-        val resp = grant(rayToken, daveId, 10, pin = "0000")
+        val resp = grant(token, daveId, 10, pin = "0000")
 
         assertThat(resp.statusCode).isEqualTo(HttpStatus.FORBIDDEN)
         assertThat(resp.body!!["code"]).isEqualTo("WRONG_PIN")
@@ -140,9 +155,9 @@ class AdminControllerTest {
 
     @Test
     fun `player must already exist`() {
-        val (rayToken, _) = login("Ray")
+        val token = adminToken()
 
-        val resp = grant(rayToken, "guest:nobody-ever-logged-in", 10)
+        val resp = grant(token, "guest:nobody-ever-logged-in", 10)
 
         assertThat(resp.statusCode).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(resp.body!!["code"]).isEqualTo("PLAYER_NOT_FOUND")
@@ -151,7 +166,7 @@ class AdminControllerTest {
 
     @Test
     fun `grant is POST only`() {
-        val (rayToken, _) = login("Ray")
-        assertThat(get("/api/admin/grant", rayToken).statusCode).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
+        val token = adminToken()
+        assertThat(get("/api/admin/grant", token).statusCode).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
     }
 }
