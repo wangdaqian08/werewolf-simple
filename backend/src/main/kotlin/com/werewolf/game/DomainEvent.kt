@@ -14,6 +14,9 @@ sealed class DomainEvent {
     data class PhaseChanged(val gameId: Int, val phase: GamePhase, val subPhase: String? = null) : DomainEvent()
     @JsonTypeName("NightSubPhaseChanged")
     data class NightSubPhaseChanged(val gameId: Int, val subPhase: NightSubPhase) : DomainEvent()
+    /** The night loop gave up after its automatic restarts (stalled) or the host restarted it. */
+    @JsonTypeName("NightLoopStatus")
+    data class NightLoopStatus(val gameId: Int, val stalled: Boolean) : DomainEvent()
     @JsonTypeName("RoleAssigned")
     data class RoleAssigned(val gameId: Int, val userId: String, val role: PlayerRole) : DomainEvent()
     @JsonTypeName("NightResult")

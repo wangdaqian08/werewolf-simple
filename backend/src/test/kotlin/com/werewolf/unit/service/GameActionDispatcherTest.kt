@@ -98,6 +98,19 @@ class GameActionDispatcherTest {
     }
 
     @Test
+    fun `HOST_RESUME_NIGHT goes to the night orchestrator`() {
+        val ctx = GameContext(game(), room(), emptyList())
+        whenever(contextLoader.loadForUpdate(gameId)).thenReturn(ctx)
+        val request = req(hostId, ActionType.HOST_RESUME_NIGHT)
+        whenever(nightOrchestrator.resumeNight(request, ctx)).thenReturn(GameActionResult.Success())
+
+        val result = makeDispatcher(emptyList()).dispatch(request)
+
+        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+        verify(nightOrchestrator).resumeNight(request, ctx)
+    }
+
+    @Test
     fun `a rejected action does not count as activity`() {
         val ctx = GameContext(game(), room(), emptyList())
         whenever(contextLoader.loadForUpdate(gameId)).thenReturn(ctx)

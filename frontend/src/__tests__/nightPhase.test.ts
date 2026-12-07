@@ -959,3 +959,57 @@ describe('NightPhase - 混血兒', () => {
     expect(w.find('[data-testid="mixed-blood-picked"]').text()).toContain('5號 · V1')
   })
 })
+
+// Audit #3: when the backend night loop gives up after its automatic restarts,
+// the state carries nightPhase.stalled. The host gets a 继续夜晚 button; others wait.
+describe('NightPhase - stalled night loop', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const players: GamePlayer[] = [
+    { userId: 'h1', nickname: 'Host', seatIndex: 1, isAlive: true, isSheriff: false },
+    { userId: 'v1', nickname: 'V1', seatIndex: 2, isAlive: true, isSheriff: false },
+  ]
+  const night = (stalled?: boolean): NightPhaseState => ({
+    subPhase: 'SEER_PICK',
+    dayNumber: 1,
+    stalled,
+  })
+
+  it('the host sees the resume button and tapping it emits resumeNight', async () => {
+    const wrapper = mount(NightPhase, {
+      props: { nightPhase: night(true), players, myUserId: 'h1', myRole: 'VILLAGER', isHost: true },
+    })
+    expect(wrapper.find('[data-testid="night-stalled"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="night-resume"]').trigger('click')
+    expect(wrapper.emitted('resumeNight')).toHaveLength(1)
+  })
+
+  it('a non-host player sees the stalled notice without the button', () => {
+    const wrapper = mount(NightPhase, {
+      props: {
+        nightPhase: night(true),
+        players,
+        myUserId: 'v1',
+        myRole: 'VILLAGER',
+        isHost: false,
+      },
+    })
+    expect(wrapper.find('[data-testid="night-stalled"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="night-resume"]').exists()).toBe(false)
+  })
+
+  it('a running night shows no stalled notice', () => {
+    const wrapper = mount(NightPhase, {
+      props: {
+        nightPhase: night(false),
+        players,
+        myUserId: 'h1',
+        myRole: 'VILLAGER',
+        isHost: true,
+      },
+    })
+    expect(wrapper.find('[data-testid="night-stalled"]').exists()).toBe(false)
+  })
+})

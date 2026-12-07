@@ -107,6 +107,8 @@ class HookInvocationTest {
         rewardSettlementService = mock(),
         perkService = mock(lenient = true) { on { night1ImmuneUserIds(any()) } doReturn emptySet() },
         nightTurnLedger = NightTurnLedger(),
+        loopMaxAttempts = 3,
+        loopRetryDelayMs = 0,
     )
 
     private fun makeVotingPipeline(handlers: List<RoleHandler>) = VotingPipeline(

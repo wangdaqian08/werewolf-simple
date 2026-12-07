@@ -159,6 +159,7 @@ enum class ActionType {
 
     // Host declares a player out (they had to leave the game)
     HOST_DECLARE_OUT,
+    HOST_RESUME_NIGHT,
 }
 
 /** How the sheriff campaign's speaking order is decided (host's choice at room creation). */

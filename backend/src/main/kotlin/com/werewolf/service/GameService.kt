@@ -179,6 +179,7 @@ class GameService(
                 val base = mutableMapOf<String, Any?>(
                     "subPhase"  to np.subPhase.name,
                     "dayNumber" to np.dayNumber,
+                    "stalled"   to nightOrchestrator.isStalled(gameId),
                 )
                 val playerMap = players.associateBy { it.userId }
 
