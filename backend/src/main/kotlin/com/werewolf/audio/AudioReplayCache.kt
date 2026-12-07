@@ -29,7 +29,8 @@ import java.util.concurrent.ConcurrentHashMap
  * narrow. For the bug shape reported in prod (one role's open-eyes lost
  * during a sub-second blip) [getLatest] is sufficient.
  *
- * Lifecycle: per-game, cleared on GameOver. Memory footprint is bounded
+ * Lifecycle: per-game, cleared on GameOver, and by AbandonedGameSweep for a game that got a frame
+ * after its GameOver (e.g. a host-timer warning cue). Memory footprint is bounded
  * by concurrent in-flight games × [maxEntriesPerGame] AudioSequences.
  */
 @Component
@@ -61,6 +62,8 @@ class AudioReplayCache(
         val deque = store[gameId] ?: return emptyList()
         return synchronized(deque) { deque.toList() }
     }
+
+    fun gameIds(): Set<Int> = store.keys.toSet()
 
     fun clear(gameId: Int) {
         store.remove(gameId)
