@@ -85,6 +85,11 @@ websocket:
   allowed-origins: "*"
 
 werewolf:
+  # First-time wallet creation (WalletService): retries after a duplicate-key race with another session
+  wallet:
+    create-max-retries: 2
+    # Pause between attempts (milliseconds)
+    create-retry-delay-ms: 20
   host-timer:
     presets-seconds: [75, 180]
   # Game-end credit rewards (see RewardSettlementService)
