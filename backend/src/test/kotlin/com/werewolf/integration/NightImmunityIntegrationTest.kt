@@ -65,6 +65,8 @@ class NightImmunityIntegrationTest {
             rewardSettlementService = rewardSettlementService,
             perkService = perkService,
             nightTurnLedger = NightTurnLedger(),
+            loopMaxAttempts = 3,
+            loopRetryDelayMs = 0,
         )
         whenever(winConditionChecker.check(any(), any(), any(), any(), any())).thenReturn(null)
         whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }

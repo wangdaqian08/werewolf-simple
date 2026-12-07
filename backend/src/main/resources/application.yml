@@ -103,6 +103,12 @@ werewolf:
     abandon-after-minutes: 120
     # How often to check (10 min)
     abandon-sweep-interval-ms: 600000
+  # A failed night loop restarts itself from the saved sub-phase (see NightOrchestrator)
+  night-loop:
+    # Tries before the night is marked stalled and the host must press 继续夜晚
+    max-attempts: 3
+    # Pause between tries (2 s)
+    retry-delay-ms: 2000
   rooms:
     # Close a WAITING room idle this long; the same clock refunds perks held in it
     stale-after-hours: 24

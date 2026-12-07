@@ -158,6 +158,7 @@ class GameActionDispatcher(
 
             // ── Host declares a player out (they left the game) ─────────────────
             ActionType.HOST_DECLARE_OUT -> hostDeclareOutService.declareOut(request, context)
+            ActionType.HOST_RESUME_NIGHT -> nightOrchestrator.resumeNight(request, context)
         }
     }
 

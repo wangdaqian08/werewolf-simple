@@ -83,6 +83,8 @@ class NightOrchestratorTest {
         rewardSettlementService = mock(),
         perkService = mock(lenient = true) { on { night1ImmuneUserIds(any()) } doReturn emptySet() },
         nightTurnLedger = NightTurnLedger(),
+        loopMaxAttempts = 3,
+        loopRetryDelayMs = 0,
     )
 
     private fun mockAudioServiceForDayTransition(r: Room) {
@@ -1083,9 +1085,11 @@ class NightOrchestratorTest {
 
         // Verify AudioSequence event was broadcast
         val audioEventCaptor = argumentCaptor<DomainEvent>()
-        verify(stompPublisher, times(2)).broadcastGame(eq(gameId), audioEventCaptor.capture())
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), audioEventCaptor.capture())
 
-        val events = audioEventCaptor.allValues
+        // The room has no config, so the role loop fails and stalls (NightLoopStatus); only the init frames count here.
+        val events = audioEventCaptor.allValues.filterNot { it is DomainEvent.NightLoopStatus }
+        assertThat(events).hasSize(2)
         val audioEvent = events.find { it is DomainEvent.AudioSequence }
         assertThat(audioEvent).isNotNull()
         assertThat((audioEvent as DomainEvent.AudioSequence).audioSequence.audioFiles)
@@ -1108,9 +1112,11 @@ class NightOrchestratorTest {
 
         // Verify AudioSequence event was broadcast
         val audioEventCaptor = argumentCaptor<DomainEvent>()
-        verify(stompPublisher, times(2)).broadcastGame(eq(gameId), audioEventCaptor.capture())
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), audioEventCaptor.capture())
 
-        val events = audioEventCaptor.allValues
+        // The room has no config, so the role loop fails and stalls (NightLoopStatus); only the init frames count here.
+        val events = audioEventCaptor.allValues.filterNot { it is DomainEvent.NightLoopStatus }
+        assertThat(events).hasSize(2)
         val audioEvent = events.find { it is DomainEvent.AudioSequence }
         assertThat(audioEvent).isNotNull()
         assertThat((audioEvent as DomainEvent.AudioSequence).audioSequence.audioFiles).isEmpty()

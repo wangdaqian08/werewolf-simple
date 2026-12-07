@@ -434,6 +434,11 @@ export default {
       skip: '今晚不魅惑',
     },
     youOut: '你已經出局',
+    stalled: {
+      host: '夜晚流程出錯，已自動重試仍未恢復。',
+      player: '夜晚流程出錯，請等待房主繼續。',
+      resume: '繼續夜晚',
+    },
   },
   oauth: {
     back: '← 返回',

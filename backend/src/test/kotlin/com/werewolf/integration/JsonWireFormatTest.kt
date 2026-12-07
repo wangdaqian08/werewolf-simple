@@ -86,6 +86,8 @@ class JsonWireFormatTest {
                 """{"type":"PhaseChanged","gameId":1,"phase":"DAY_VOTING","subPhase":"VOTING"}""",
         DomainEvent.NightSubPhaseChanged(1, NightSubPhase.WITCH_ACT) to
                 """{"type":"NightSubPhaseChanged","gameId":1,"subPhase":"WITCH_ACT"}""",
+        DomainEvent.NightLoopStatus(1, stalled = true) to
+                """{"type":"NightLoopStatus","gameId":1,"stalled":true}""",
         DomainEvent.RoleAssigned(1, "u1", PlayerRole.SEER) to
                 """{"type":"RoleAssigned","gameId":1,"userId":"u1","role":"SEER"}""",
         DomainEvent.NightResult(1, listOf("u2", "u3")) to

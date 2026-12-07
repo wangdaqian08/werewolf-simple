@@ -436,6 +436,11 @@ export default {
       skip: "Don't charm tonight",
     },
     youOut: 'You are eliminated',
+    stalled: {
+      host: 'The night stopped because of an error. Automatic retries did not fix it.',
+      player: 'The night stopped because of an error. Wait for the host to continue.',
+      resume: 'Continue the night',
+    },
   },
   oauth: {
     back: '← Back',
