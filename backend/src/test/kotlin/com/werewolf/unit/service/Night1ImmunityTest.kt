@@ -52,6 +52,8 @@ class Night1ImmunityTest {
             rewardSettlementService = mock(),
             perkService = mock(),
             nightTurnLedger = NightTurnLedger(),
+            loopMaxAttempts = 3,
+            loopRetryDelayMs = 0,
         )
     }
 

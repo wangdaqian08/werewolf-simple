@@ -1,5 +1,6 @@
 package com.werewolf.service
 
+import com.werewolf.audio.AudioReplayCache
 import com.werewolf.game.GameActivityTracker
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.game.timer.HostTimerService
@@ -17,6 +18,9 @@ import java.time.LocalDateTime
  * the players walked away from hung until the next restart — on production that was 4–6
  * days, half of all games — holding its room and its players' perk coins. Activity = the
  * last accepted action ([GameActivityTracker]), or the game's start when there has been none.
+ *
+ * Each run also drops the in-memory state of games that have ended (audit #19): a normal game end
+ * left its activity time, last night's kill lock and turn claims behind until the next restart.
  */
 @Component
 class AbandonedGameSweep(
@@ -25,6 +29,7 @@ class AbandonedGameSweep(
     private val gameCanceller: GameCanceller,
     private val nightOrchestrator: NightOrchestrator,
     private val hostTimerService: HostTimerService,
+    private val audioReplayCache: AudioReplayCache,
     @Value("\${werewolf.games.abandon-after-minutes}") private val abandonAfterMinutes: Long,
 ) {
     private val log = LoggerFactory.getLogger(AbandonedGameSweep::class.java)
@@ -35,6 +40,26 @@ class AbandonedGameSweep(
     )
     fun sweep() {
         cancelAbandoned(LocalDateTime.now())
+        forgetEndedGames()
+    }
+
+    /**
+     * Clears the in-memory state of every game that has ended. Only games whose committed row has
+     * endedAt set are touched: a running game (endedAt null) never is, endedAt is never cleared
+     * again, and game ids are never reused.
+     */
+    fun forgetEndedGames() {
+        try {
+            val ids = activityTracker.gameIds() + audioReplayCache.gameIds() + nightOrchestrator.trackedGameIds()
+            if (ids.isEmpty()) return
+            gameRepository.findAllById(ids).filter { it.endedAt != null }.mapNotNull { it.gameId }.forEach { gameId ->
+                nightOrchestrator.cancelNightPhase(gameId)
+                audioReplayCache.clear(gameId)
+                activityTracker.forget(gameId)
+            }
+        } catch (e: Exception) {
+            log.error("[abandoned-games] failed to forget ended games", e)
+        }
     }
 
     /** Cancels every in-flight game idle for the limit at [now]; returns their ids. */

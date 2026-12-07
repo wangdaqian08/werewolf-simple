@@ -87,6 +87,7 @@ class StompPublisher(
     private fun stateChangeContext(event: Any): String? = when (event) {
         is DomainEvent.PhaseChanged -> "PHASE=${event.phase}/${event.subPhase ?: "-"}"
         is DomainEvent.NightSubPhaseChanged -> "NIGHT_SUBPHASE=${event.subPhase}"
+        is DomainEvent.NightLoopStatus -> if (event.stalled) "NIGHT_STALLED" else "NIGHT_RESUMED"
         is DomainEvent.NightResult -> "NIGHT_RESULT kills=${event.kills.size}"
         is DomainEvent.SheriffElected -> "SHERIFF_ELECTED=${event.sheriffUserId ?: "null"}"
         is DomainEvent.BadgeHandover -> "BADGE=${event.fromUserId}->${event.toUserId ?: "destroyed"}"

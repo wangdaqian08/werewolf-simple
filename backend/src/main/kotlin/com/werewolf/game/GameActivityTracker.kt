@@ -19,6 +19,8 @@ class GameActivityTracker {
 
     fun lastActivity(gameId: Int): LocalDateTime? = lastActivity[gameId]
 
+    fun gameIds(): Set<Int> = lastActivity.keys.toSet()
+
     fun forget(gameId: Int) {
         lastActivity.remove(gameId)
     }

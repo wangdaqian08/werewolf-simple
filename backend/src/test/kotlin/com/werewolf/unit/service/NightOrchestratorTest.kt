@@ -67,7 +67,11 @@ class NightOrchestratorTest {
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private fun makeOrchestrator(handlers: List<RoleHandler>, checker: WinConditionChecker = winConditionChecker) = NightOrchestrator(
+    private fun makeOrchestrator(
+        handlers: List<RoleHandler>,
+        checker: WinConditionChecker = winConditionChecker,
+        ledger: NightTurnLedger = NightTurnLedger(),
+    ) = NightOrchestrator(
         handlers = handlers,
         gameRepository = gameRepository,
         gamePlayerRepository = gamePlayerRepository,
@@ -82,7 +86,9 @@ class NightOrchestratorTest {
         timing = com.werewolf.config.GameTimingProperties(),
         rewardSettlementService = mock(),
         perkService = mock(lenient = true) { on { night1ImmuneUserIds(any()) } doReturn emptySet() },
-        nightTurnLedger = NightTurnLedger(),
+        nightTurnLedger = ledger,
+        loopMaxAttempts = 3,
+        loopRetryDelayMs = 0,
     )
 
     private fun mockAudioServiceForDayTransition(r: Room) {
@@ -173,6 +179,33 @@ class NightOrchestratorTest {
         override fun acceptedActions(phase: GamePhase, subPhase: String?) = emptySet<ActionType>()
         override fun handle(action: GameActionRequest, context: GameContext) = GameActionResult.Success()
         override fun nightSubPhases() = phases.toList()
+    }
+
+    // ── Per-game memory (audit #19) ─────────────────────────────────────────
+
+    @Test
+    fun `trackedGameIds lists games with a kill lock, a turn claim or a queued signal - cancelNightPhase empties each`() {
+        val ledger = NightTurnLedger()
+        val wolves = com.werewolf.game.role.WerewolfHandler(nightPhaseRepository)
+        val orchestrator = makeOrchestrator(listOf(wolves), ledger = ledger)
+
+        // game 1: a committed wolf kill holds the kill lock
+        val np = nightPhase().also { it.subPhase = NightSubPhase.WEREWOLF_PICK }
+        val ctx = GameContext(game(), room(), listOf(player("wolf", 1, PlayerRole.WEREWOLF), player("u2", 2)), nightPhase = np)
+        assertThat(wolves.handle(GameActionRequest(gameId, "wolf", ActionType.WOLF_KILL, "u2"), ctx))
+            .isInstanceOf(GameActionResult.Success::class.java)
+        // game 2: a claimed night turn
+        ledger.claim(2, 1, NightSubPhase.WITCH_ACT)
+        // game 3: an action signal with no turn waiting for it (no transaction → queued at once)
+        orchestrator.submitAction(3)
+
+        assertThat(orchestrator.trackedGameIds()).containsExactlyInAnyOrder(gameId, 2, 3)
+
+        orchestrator.cancelNightPhase(gameId)
+        assertThat(orchestrator.trackedGameIds()).containsExactlyInAnyOrder(2, 3) // other games untouched
+        orchestrator.cancelNightPhase(2)
+        orchestrator.cancelNightPhase(3)
+        assertThat(orchestrator.trackedGameIds()).isEmpty()
     }
 
     // ── startNightPhase ────────────────────────────────────────────────────────────
@@ -1083,9 +1116,11 @@ class NightOrchestratorTest {
 
         // Verify AudioSequence event was broadcast
         val audioEventCaptor = argumentCaptor<DomainEvent>()
-        verify(stompPublisher, times(2)).broadcastGame(eq(gameId), audioEventCaptor.capture())
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), audioEventCaptor.capture())
 
-        val events = audioEventCaptor.allValues
+        // The room has no config, so the role loop fails and stalls (NightLoopStatus); only the init frames count here.
+        val events = audioEventCaptor.allValues.filterNot { it is DomainEvent.NightLoopStatus }
+        assertThat(events).hasSize(2)
         val audioEvent = events.find { it is DomainEvent.AudioSequence }
         assertThat(audioEvent).isNotNull()
         assertThat((audioEvent as DomainEvent.AudioSequence).audioSequence.audioFiles)
@@ -1108,9 +1143,11 @@ class NightOrchestratorTest {
 
         // Verify AudioSequence event was broadcast
         val audioEventCaptor = argumentCaptor<DomainEvent>()
-        verify(stompPublisher, times(2)).broadcastGame(eq(gameId), audioEventCaptor.capture())
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), audioEventCaptor.capture())
 
-        val events = audioEventCaptor.allValues
+        // The room has no config, so the role loop fails and stalls (NightLoopStatus); only the init frames count here.
+        val events = audioEventCaptor.allValues.filterNot { it is DomainEvent.NightLoopStatus }
+        assertThat(events).hasSize(2)
         val audioEvent = events.find { it is DomainEvent.AudioSequence }
         assertThat(audioEvent).isNotNull()
         assertThat((audioEvent as DomainEvent.AudioSequence).audioSequence.audioFiles).isEmpty()

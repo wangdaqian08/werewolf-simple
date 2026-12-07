@@ -11,6 +11,28 @@
       </div>
     </header>
 
+    <!-- ── Night loop stalled: the host restarts it ──────────────────── -->
+    <div v-if="nightPhase.stalled" class="banner-area" data-testid="night-stalled">
+      <div class="banner banner-kill">
+        <span class="banner-icon">⚠️</span>
+        <div class="stalled-body">
+          <div class="srh-title">
+            {{ isHost ? $t('night.stalled.host') : $t('night.stalled.player') }}
+          </div>
+          <button
+            v-if="isHost"
+            class="btn btn-primary stalled-btn"
+            data-testid="night-resume"
+            :disabled="actionPending"
+            :class="{ 'is-loading': actionPending }"
+            @click="emit('resumeNight')"
+          >
+            {{ $t('night.stalled.resume') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Role badge (hidden for WAITING) ────────────────────────────── -->
     <div v-if="isMyTurn && meta" class="rb">
       <span class="rb-emoji">{{ meta.emoji }}</span>
@@ -585,6 +607,8 @@ const props = withDefaults(
     narration?: string
     // 混血兒 only: my 榜樣 once picked (state.mixedBlood.mentor).
     mentor?: { userId: string; seatIndex: number; nickname: string } | null
+    // Only the host may restart a stalled night (HOST_RESUME_NIGHT).
+    isHost?: boolean
   }>(),
   {
     // Vue 3 coerces a missing boolean prop to `false`, but the safe default
@@ -616,6 +640,7 @@ const emit = defineEmits<{
   witchPassPoison: []
   witchSkip: []
   nightAction: [type: string, targetUserId?: string]
+  resumeNight: []
 }>()
 
 const subPhase = computed(() => props.nightPhase.subPhase)
@@ -1126,6 +1151,16 @@ const isPoisonTargetFn = (p: GamePlayer) => isPoisonTarget(p, props.myUserId)
   border: 1px solid rgba(245, 240, 232, 0.08);
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
+}
+
+.stalled-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.stalled-btn {
+  min-height: 2.75rem;
 }
 
 .srh-title {

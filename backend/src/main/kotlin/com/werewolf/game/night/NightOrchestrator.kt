@@ -4,6 +4,8 @@ import com.werewolf.audio.RoleRegistry
 import com.werewolf.config.GameTimingProperties
 import com.werewolf.game.DomainEvent
 import com.werewolf.game.GameContext
+import com.werewolf.game.action.GameActionRequest
+import com.werewolf.game.action.GameActionResult
 import com.werewolf.game.phase.HardModeCounterplay
 import com.werewolf.game.phase.WinCheckTrigger
 import com.werewolf.game.phase.WinConditionChecker
@@ -19,6 +21,7 @@ import com.werewolf.service.GameContextLoader
 import com.werewolf.service.StompPublisher
 import kotlinx.coroutines.*
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
@@ -46,6 +49,8 @@ class NightOrchestrator(
     private val rewardSettlementService: com.werewolf.service.RewardSettlementService,
     private val perkService: com.werewolf.service.PerkService,
     private val nightTurnLedger: NightTurnLedger,
+    @Value("\${werewolf.night-loop.max-attempts}") private val loopMaxAttempts: Int,
+    @Value("\${werewolf.night-loop.retry-delay-ms}") private val loopRetryDelayMs: Long,
     // Spring Boot provides it; unit tests that build the orchestrator by hand pass none.
     private val transactionTemplate: TransactionTemplate? = null,
 ) {
@@ -137,6 +142,12 @@ class NightOrchestrator(
     // completes immediately instead of waiting. Without this, the race would drop
     // the action and the night would hang forever.
     private val queuedActionSignals = ConcurrentHashMap<Int, Boolean>()
+
+    // Night cues already broadcast (game, night, file): a restarted loop never plays one twice.
+    private val sentNightAudio: MutableSet<Triple<Int, Int, String>> = ConcurrentHashMap.newKeySet()
+
+    // Games whose night loop gave up after [loopMaxAttempts]; the host restarts it (HOST_RESUME_NIGHT).
+    private val stalledNights: MutableSet<Int> = ConcurrentHashMap.newKeySet()
 
     // ── Public API ──────────────────────────────────────────────────────────
 
@@ -582,11 +593,13 @@ class NightOrchestrator(
             try {
                 initNightInternal(gameId, newDayNumber, previousGuardTarget, withWaiting)
                 broadcastNightInit(gameId, newDayNumber, withWaiting)
-                nightRoleLoop(gameId, newDayNumber, withWaiting)
+                runNightWithRecovery(gameId, newDayNumber, withWaiting, resume = false)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                log.error("[startNightPhase] Night phase failed for game $gameId", e)
+                log.error("[startNightPhase] Night init failed for game $gameId", e)
             } finally {
-                activeNightJobs.remove(gameId)
+                activeNightJobs.remove(gameId, coroutineContext.job)
             }
         }
 
@@ -606,27 +619,63 @@ class NightOrchestrator(
         queuedActionSignals.remove(gameId)
         (handlers.firstOrNull { it.role == PlayerRole.WEREWOLF } as? WerewolfHandler)?.resetKillLock(gameId)
         nightTurnLedger.clear(gameId)
+        sentNightAudio.removeIf { it.first == gameId }
+        stalledNights.remove(gameId)
     }
+
+    /** True when the night loop of [gameId] gave up and waits for the host (the night state shows it). */
+    fun isStalled(gameId: Int): Boolean = gameId in stalledNights
+
+    /**
+     * HOST_RESUME_NIGHT: restart a night loop that stopped. It continues from the saved
+     * sub-phase (see [nightRoleLoop]); turns already taken and cues already played are not repeated.
+     */
+    fun resumeNight(request: GameActionRequest, context: GameContext): GameActionResult {
+        val game = context.game
+        val gameId = context.gameId
+        if (request.actorUserId != game.hostUserId) return GameActionResult.Rejected("Only the host can resume the night")
+        if (game.phase != GamePhase.NIGHT) return GameActionResult.Rejected("The game is not in the night phase")
+        // Never two loops for one game.
+        if (activeNightJobs[gameId]?.isActive == true) return GameActionResult.Rejected("The night is already running")
+
+        stalledNights.remove(gameId)
+        log.warn("[night-loop] game={} day={} host restarts the night loop", gameId, game.dayNumber)
+        val restart = {
+            launchRoleLoop(gameId, game.dayNumber, withWaiting = false, resume = true)
+            stompPublisher.broadcastGame(gameId, DomainEvent.NightLoopStatus(gameId, stalled = false))
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+                override fun afterCommit() = restart()
+            })
+        } else restart()
+        return GameActionResult.Success()
+    }
+
+    /** Every game that still has night state in memory; [cancelNightPhase] clears one. */
+    fun trackedGameIds(): Set<Int> =
+        activeNightJobs.keys + pendingActions.keys + queuedActionSignals.keys + nightTurnLedger.gameIds() +
+            sentNightAudio.mapTo(mutableSetOf()) { it.first } + stalledNights +
+            ((handlers.firstOrNull { it.role == PlayerRole.WEREWOLF } as? WerewolfHandler)?.lockedGameIds() ?: emptySet())
 
     // ── Internal helpers ────────────────────────────────────────────────────
 
     /**
      * Launch only the role loop (DB init already done by [initNight]).
      */
-    private fun launchRoleLoop(gameId: Int, dayNumber: Int, withWaiting: Boolean) {
+    private fun launchRoleLoop(gameId: Int, dayNumber: Int, withWaiting: Boolean, resume: Boolean = false) {
         activeNightJobs[gameId]?.cancel()
         val job = coroutineScope.launch {
             try {
                 // Wait for night init audio (goes_dark_close_eyes + wolf_howl) to finish
                 // before role audio starts. Without this, the first role's open-eyes AudioSequence
                 // (gargoyle_open_eyes or wolf_open_eyes) arrives immediately and overrides the init
-                // AudioSequence on the frontend.
-                delay(nightInitAudioDelayMs.milliseconds)
-                nightRoleLoop(gameId, dayNumber, withWaiting)
-            } catch (e: Exception) {
-                log.error("[nightRoleLoop] Night phase failed for game $gameId", e)
+                // AudioSequence on the frontend. A restart plays no init audio.
+                if (!resume) delay(nightInitAudioDelayMs.milliseconds)
+                runNightWithRecovery(gameId, dayNumber, withWaiting, resume)
             } finally {
-                activeNightJobs.remove(gameId)
+                // Only this job's own entry: a newer loop may already be registered.
+                activeNightJobs.remove(gameId, coroutineContext.job)
             }
         }
         activeNightJobs[gameId] = job
@@ -647,9 +696,59 @@ class NightOrchestrator(
      *
      * Then calls [resolveNightKills] → DAY.
      */
-    private suspend fun nightRoleLoop(gameId: Int, dayNumber: Int, withWaiting: Boolean) {
+    private suspend fun runNightWithRecovery(gameId: Int, dayNumber: Int, withWaiting: Boolean, resume: Boolean) {
+        var resuming = resume
+        for (attempt in 1..loopMaxAttempts) {
+            try {
+                nightRoleLoop(gameId, dayNumber, withWaiting, resuming)
+                if (attempt > 1) log.warn("[night-loop] game={} day={} recovered on attempt {}/{}", gameId, dayNumber, attempt, loopMaxAttempts)
+                sentNightAudio.removeIf { it.first == gameId } // night resolved: no restart can need it
+                return
+            } catch (e: CancellationException) {
+                throw e // a cancelled night (game cancelled, next night started) is not a failure
+            } catch (e: Exception) {
+                log.error("[night-loop] game=$gameId day=$dayNumber attempt $attempt/$loopMaxAttempts failed", e)
+                if (attempt < loopMaxAttempts) delay(loopRetryDelayMs.milliseconds)
+                resuming = true
+            }
+        }
+        stalledNights.add(gameId)
+        log.error("[night-loop] game={} day={} STALLED after {} attempts; waiting for the host (HOST_RESUME_NIGHT)", gameId, dayNumber, loopMaxAttempts)
+        try {
+            stompPublisher.broadcastGame(gameId, DomainEvent.NightLoopStatus(gameId, stalled = true))
+        } catch (e: Exception) {
+            log.error("[night-loop] game=$gameId: failed to broadcast the stall (the host sees it on the next state fetch)", e)
+        }
+    }
+
+    /**
+     * Where a restarted loop picks up in [steps]: after the saved sub-phase if its turn was
+     * already taken ([NightTurnLedger]), otherwise at it.
+     * shortcut: a turn claimed by a request that later rolls back counts as taken; the window is
+     * milliseconds and needs a loop failure at the same moment. Upgrade if it is ever seen.
+     */
+    private fun resumeIndex(gameId: Int, dayNumber: Int, saved: NightSubPhase, steps: List<NightSubPhase>): Int {
+        val i = steps.indexOf(saved)
+        if (i < 0) return 0 // WAITING: nothing has run yet
+        if (!nightTurnLedger.isClaimed(gameId, dayNumber, saved)) return i
+        // The queued signal belongs to this finished turn; left in place it would end the next turn at once.
+        queuedActionSignals.remove(gameId)
+        return i + 1
+    }
+
+    private suspend fun nightRoleLoop(gameId: Int, dayNumber: Int, withWaiting: Boolean, resume: Boolean = false) {
+        // A restart reads where the failed run stopped; a night already resolved is done.
+        val saved = if (resume) {
+            nightPhaseRepository.findByGameIdAndDayNumber(gameId, dayNumber)
+                .orElseThrow { IllegalStateException("[nightRoleLoop] NightPhase not found for game $gameId, day $dayNumber") }
+                .subPhase
+        } else null
+        if (saved == NightSubPhase.COMPLETE) return
+        if (saved != null) log.warn("[night-loop] game={} day={} restarting from saved sub-phase {}", gameId, dayNumber, saved)
+
         // When the game starts in WAITING (sheriff-election night), pause before wolves open eyes.
-        if (withWaiting) {
+        val waitFirst = if (saved != null) saved == NightSubPhase.WAITING else withWaiting
+        if (waitFirst) {
             log.info("[nightRoleLoop] game=$gameId: waiting ${waitingDelayMs}ms before night sequence starts")
             delay(waitingDelayMs.milliseconds)
         }
@@ -663,13 +762,29 @@ class NightOrchestrator(
         val activeHandlers = handlers.filter { it.role in activeRoles }
         log.info("[nightRoleLoop] game=$gameId: roles=${activeHandlers.map { it.role }}")
 
+        // Global index of the first sub-phase still to run (0 on a normal start).
+        val start = saved?.let { resumeIndex(gameId, dayNumber, it, activeHandlers.flatMap { h -> h.nightSubPhases() }) } ?: 0
+        var step = 0
+
         for ((index, handler) in activeHandlers.withIndex()) {
             val role = handler.role
             val config = gameConfig.getDelayForRole(role)
+            val firstStep = step
+            val subPhases = handler.nightSubPhases()
+            step += subPhases.size
+            val isLastRole = index == activeHandlers.lastIndex
+
+            if (subPhases.isNotEmpty() && step <= start) {
+                // Finished before a restart: only a close-eyes cue that never went out is still owed.
+                if (RoleRegistry.getCloseEyesAudio(role)?.let { broadcastAudio(gameId, dayNumber, it) } == true) {
+                    delay(config.audioCooldownMs.milliseconds)
+                    if (!isLastRole) delay(config.interRoleGapMs.milliseconds)
+                }
+                continue
+            }
             // Every killer (pack wolf, or the lone mechanical wolf) acts in the WEREWOLF turn.
             val isAlive = if (role == PlayerRole.WEREWOLF) RoleRules.wolfKillers(context.alivePlayers).isNotEmpty()
             else context.alivePlayers.any { it.role == role }
-            val isLastRole = index == activeHandlers.lastIndex
 
             log.info("[nightRoleLoop] game=$gameId: role=$role alive=$isAlive")
 
@@ -677,8 +792,10 @@ class NightOrchestrator(
             // audio). The NIGHT_INIT_AUDIO_DELAY_MS delay above ensures the night-entry
             // sequence (goes_dark_close_eyes + wolf_howl) has finished playing client-side
             // before this role's open-eyes sequence arrives and the frontend queue resets.
-            RoleRegistry.getOpenEyesAudio(role)?.let { broadcastAudio(gameId, it) }
-            delay(config.audioWarmupMs.milliseconds)
+            // Skipped (with its warm-up) when a restart finds this role's eyes already open.
+            if (RoleRegistry.getOpenEyesAudio(role)?.let { broadcastAudio(gameId, dayNumber, it) } != false) {
+                delay(config.audioWarmupMs.milliseconds)
+            }
 
             if (isAlive) {
                 // Alive role: iterate each sub-phase, await player action for each.
@@ -686,7 +803,8 @@ class NightOrchestrator(
                 // IMPORTANT: Reload nightPhase from DB before each save. Action handlers
                 // (e.g. SeerHandler) modify the same DB record via a different JPA entity.
                 // Reusing a stale entity would overwrite their changes (e.g. seerCheckedUserId).
-                for (subPhase in handler.nightSubPhases()) {
+                for ((k, subPhase) in subPhases.withIndex()) {
+                    if (firstStep + k < start) continue // finished before a restart
                     // [race] READ — if the race is live, this read happens before the
                     // handler's HTTP tx commits and the role-action fields read as null.
                     // On the fixed path (submitAction defers to afterCommit), the read
@@ -720,10 +838,10 @@ class NightOrchestrator(
             } else {
                 // Dead role: walk the same sub-phases a live holder shows (e.g. the seer's
                 // SEER_RESULT) so the night does not reveal who is dead. Same total delay.
-                val subPhases = handler.nightSubPhases()
                 val perSubPhaseMs = config.deadRoleDelayMs / subPhases.size.coerceAtLeast(1)
                 if (subPhases.isEmpty()) delay(config.deadRoleDelayMs.milliseconds)
-                for (subPhase in subPhases) {
+                for ((k, subPhase) in subPhases.withIndex()) {
+                    if (firstStep + k < start) continue // finished before a restart
                     val nightPhase = nightPhaseRepository.findByGameIdAndDayNumber(gameId, dayNumber)
                         .orElseThrow { IllegalStateException("[nightRoleLoop] NightPhase not found for game $gameId, day $dayNumber") }
                     logNightPhaseFields("read-dead-role", gameId, dayNumber, subPhase, nightPhase)
@@ -736,7 +854,7 @@ class NightOrchestrator(
             }
 
             // 3. Close eyes
-            RoleRegistry.getCloseEyesAudio(role)?.let { broadcastAudio(gameId, it) }
+            RoleRegistry.getCloseEyesAudio(role)?.let { broadcastAudio(gameId, dayNumber, it) }
             delay(config.audioCooldownMs.milliseconds)
 
             // 4. Inter-role gap (not after the last role)
@@ -771,6 +889,8 @@ class NightOrchestrator(
         (handlers.firstOrNull { it.role == PlayerRole.WEREWOLF } as? WerewolfHandler)?.resetKillLock(gameId)
         queuedActionSignals.remove(gameId)
         nightTurnLedger.clear(gameId)
+        sentNightAudio.removeIf { it.first == gameId }
+        stalledNights.remove(gameId)
 
         val context = contextLoader.load(gameId)
         val initialSubPhase = if (withWaiting) NightSubPhase.WAITING else firstSubPhase(context, newDayNumber)
@@ -884,7 +1004,10 @@ class NightOrchestrator(
         )
     }
 
-    private fun broadcastAudio(gameId: Int, audioFile: String) {
+    /** Broadcasts a night cue once per night; returns false when it already went out (a restart). */
+    private fun broadcastAudio(gameId: Int, dayNumber: Int, audioFile: String): Boolean {
+        val key = Triple(gameId, dayNumber, audioFile)
+        if (!sentNightAudio.add(key)) return false
         val audioSequence = AudioSequence(
             id = "$gameId-${System.currentTimeMillis()}-$audioFile",
             phase = GamePhase.NIGHT,
@@ -898,7 +1021,13 @@ class NightOrchestrator(
         // (no line) vs "broadcast but transport/frontend lost it" (line present
         // + matching frontend [stomp] received line).
         log.info("[broadcastAudio] game=$gameId file=$audioFile id=${audioSequence.id}")
-        stompPublisher.broadcastGame(gameId, DomainEvent.AudioSequence(gameId, audioSequence))
+        try {
+            stompPublisher.broadcastGame(gameId, DomainEvent.AudioSequence(gameId, audioSequence))
+        } catch (e: Exception) {
+            sentNightAudio.remove(key) // not sent: a restart must still play it
+            throw e
+        }
+        return true
     }
 
     private fun buildCounterplay(context: GameContext): HardModeCounterplay =

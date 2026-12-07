@@ -1107,6 +1107,7 @@ export interface MechWolfResult {
 export interface NightPhaseState {
   subPhase: NightSubPhase
   dayNumber: number
+  stalled?: boolean // the night loop gave up after its automatic restarts; the host restarts it
   // Werewolf
   teammates?: string[] // teammate "seat·nick" display strings (only sent to pack wolves)
   teammateUserIds?: string[] // same teammates by userId (the grid marks these seats)

@@ -22,9 +22,14 @@ class NightTurnLedger {
     fun claim(gameId: Int, dayNumber: Int, subPhase: NightSubPhase): Boolean =
         claimed.add(Turn(gameId, dayNumber, subPhase))
 
+    fun isClaimed(gameId: Int, dayNumber: Int, subPhase: NightSubPhase): Boolean =
+        Turn(gameId, dayNumber, subPhase) in claimed
+
     fun release(gameId: Int, dayNumber: Int, subPhase: NightSubPhase) {
         claimed.remove(Turn(gameId, dayNumber, subPhase))
     }
+
+    fun gameIds(): Set<Int> = claimed.mapTo(mutableSetOf()) { it.gameId }
 
     fun clear(gameId: Int) {
         claimed.removeIf { it.gameId == gameId }

@@ -156,6 +156,8 @@
         :rejection-count="nightRejections"
         :narration="nightNarration"
         :mentor="gameStore.state.mixedBlood?.mentor ?? null"
+        :is-host="isHost"
+        @resume-night="handleResumeNight"
         @select-player="handleNightSelect"
         @confirm="handleNightConfirm"
         @wolf-skip="handleWolfSkip"
@@ -1060,6 +1062,10 @@ async function handleDeclareOut(targetId: string) {
   await action({ actionType: 'HOST_DECLARE_OUT', targetId })
 }
 
+async function handleResumeNight() {
+  await action({ actionType: 'HOST_RESUME_NIGHT' })
+}
+
 const myPlayer = computed(() => gameStore.state?.players.find((p) => p.userId === userStore.userId))
 
 async function debugVoting(scenario: string) {
@@ -1206,6 +1212,10 @@ onMounted(async () => {
           }
           // Audio is managed by AudioSequence events - don't touch audioSequence here
           gameStore.setState(state, { timerSeqAtFetch })
+        }
+        // Real backend: the night loop stalled or the host restarted it → re-fetch nightPhase.stalled
+        if (data.type === 'NightLoopStatus') {
+          gameStore.setState(await gameService.getState(gameId))
         }
         // Real backend: night sub-phase advanced (e.g. WAITING → WEREWOLF_PICK) → re-fetch state
         if (data.type === 'NightSubPhaseChanged') {
