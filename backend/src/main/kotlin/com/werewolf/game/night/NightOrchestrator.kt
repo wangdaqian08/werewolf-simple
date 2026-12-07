@@ -652,6 +652,12 @@ class NightOrchestrator(
         return GameActionResult.Success()
     }
 
+    /** Every game that still has night state in memory; [cancelNightPhase] clears one. */
+    fun trackedGameIds(): Set<Int> =
+        activeNightJobs.keys + pendingActions.keys + queuedActionSignals.keys + nightTurnLedger.gameIds() +
+            sentNightAudio.mapTo(mutableSetOf()) { it.first } + stalledNights +
+            ((handlers.firstOrNull { it.role == PlayerRole.WEREWOLF } as? WerewolfHandler)?.lockedGameIds() ?: emptySet())
+
     // ── Internal helpers ────────────────────────────────────────────────────
 
     /**

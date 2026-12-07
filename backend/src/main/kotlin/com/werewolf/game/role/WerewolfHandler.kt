@@ -29,6 +29,8 @@ class WerewolfHandler(
      */
     private val killConfirmed = ConcurrentHashMap<Int, Boolean>()
 
+    fun lockedGameIds(): Set<Int> = killConfirmed.keys.toSet()
+
     /** Clear the kill lock for [gameId] so the next night allows a fresh WOLF_KILL. */
     fun resetKillLock(gameId: Int) {
         killConfirmed.remove(gameId)

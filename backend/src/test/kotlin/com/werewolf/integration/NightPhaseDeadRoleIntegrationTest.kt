@@ -1,5 +1,6 @@
 package com.werewolf.integration
 
+import com.werewolf.game.GameActivityTracker
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.integration.TestConstants.CREATE_ROOM_URL
 import com.werewolf.integration.TestConstants.FIELD_CONFIG
@@ -16,6 +17,7 @@ import com.werewolf.model.WinnerSide
 import com.werewolf.repository.GamePlayerRepository
 import com.werewolf.repository.GameRepository
 import com.werewolf.repository.NightPhaseRepository
+import com.werewolf.service.AbandonedGameSweep
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -38,6 +40,8 @@ class NightPhaseDeadRoleIntegrationTest {
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
     @Autowired lateinit var nightPhaseRepository: NightPhaseRepository
     @Autowired lateinit var nightOrchestrator: NightOrchestrator
+    @Autowired lateinit var activityTracker: GameActivityTracker
+    @Autowired lateinit var abandonedGameSweep: AbandonedGameSweep
 
     companion object {
         const val START_URL = "/api/game/start"
@@ -397,5 +401,13 @@ class NightPhaseDeadRoleIntegrationTest {
         val night2Phase = nightPhaseRepository.findByGameIdAndDayNumber(gameId, 2).orElseThrow()
         assertThat(night2Phase.subPhase).isEqualTo(NightSubPhase.COMPLETE)
         assertThat(night2Phase.wolfTargetUserId).isEqualTo(villagerUserId)
+
+        // Audit #19: the ended game still holds its last night's kill lock and turn claim and
+        // its activity time; the sweep's clean-up step removes them.
+        assertThat(nightOrchestrator.trackedGameIds()).contains(gameId)
+        assertThat(activityTracker.lastActivity(gameId)).isNotNull()
+        abandonedGameSweep.forgetEndedGames()
+        assertThat(nightOrchestrator.trackedGameIds()).doesNotContain(gameId)
+        assertThat(activityTracker.lastActivity(gameId)).isNull()
     }
 }

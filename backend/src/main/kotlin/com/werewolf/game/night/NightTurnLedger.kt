@@ -29,6 +29,8 @@ class NightTurnLedger {
         claimed.remove(Turn(gameId, dayNumber, subPhase))
     }
 
+    fun gameIds(): Set<Int> = claimed.mapTo(mutableSetOf()) { it.gameId }
+
     fun clear(gameId: Int) {
         claimed.removeIf { it.gameId == gameId }
     }

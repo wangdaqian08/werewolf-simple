@@ -1,9 +1,12 @@
 package com.werewolf.unit.service
 
+import com.werewolf.audio.AudioReplayCache
 import com.werewolf.game.GameActivityTracker
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.game.timer.HostTimerService
+import com.werewolf.model.AudioSequence
 import com.werewolf.model.Game
+import com.werewolf.model.GamePhase
 import com.werewolf.repository.GameRepository
 import com.werewolf.service.AbandonedGameSweep
 import com.werewolf.service.GameCanceller
@@ -27,12 +30,21 @@ class AbandonedGameSweepTest {
     private val night = mock<NightOrchestrator>()
     private val timer = mock<HostTimerService>()
     private val tracker = GameActivityTracker()
-    private val sweep = AbandonedGameSweep(gameRepository, tracker, canceller, night, timer, abandonAfterMinutes = 120)
+    private val audioCache = AudioReplayCache()
+    private val sweep = AbandonedGameSweep(gameRepository, tracker, canceller, night, timer, audioCache, abandonAfterMinutes = 120)
 
-    private fun game(id: Int, startedAt: LocalDateTime = t0) =
+    private fun game(id: Int, startedAt: LocalDateTime = t0, endedAt: LocalDateTime? = null) =
         Game(roomId = id, hostUserId = "h", startedAt = startedAt).also {
             val f = Game::class.java.getDeclaredField("gameId"); f.isAccessible = true; f.set(it, id)
+            it.endedAt = endedAt
         }
+
+    private fun inDatabase(vararg games: Game) = whenever(gameRepository.findAllById(any())).thenReturn(games.toList())
+
+    private fun remember(gameId: Int) {
+        tracker.touch(gameId, t0)
+        audioCache.put(gameId, AudioSequence("a-$gameId", GamePhase.NIGHT, null, listOf("x.mp3")))
+    }
 
     private fun running(vararg games: Game) = whenever(gameRepository.findByEndedAtIsNull()).thenReturn(games.toList())
 
@@ -83,5 +95,55 @@ class AbandonedGameSweepTest {
 
         assertThat(sweep.cancelAbandoned(t0.plusMinutes(180))).containsExactly(2)
         verify(canceller).cancel(2, "abandoned")
+    }
+
+    // ── Ended games leave memory (audit #19) ────────────────────────────────
+
+    @Test
+    fun `the sweep forgets an ended game - activity, audio cache and night state`() {
+        remember(5)
+        whenever(night.trackedGameIds()).thenReturn(setOf(5, 6))
+        inDatabase(game(5, endedAt = t0), game(6, endedAt = t0))
+
+        sweep.sweep()
+
+        assertThat(tracker.lastActivity(5)).isNull()
+        assertThat(audioCache.getLatest(5)).isNull()
+        verify(night).cancelNightPhase(5)
+        verify(night).cancelNightPhase(6) // only the night orchestrator still knew game 6
+    }
+
+    @Test
+    fun `a running game keeps every entry`() {
+        remember(7)
+        whenever(night.trackedGameIds()).thenReturn(setOf(7))
+        inDatabase(game(7))
+
+        sweep.forgetEndedGames()
+
+        assertThat(tracker.lastActivity(7)).isEqualTo(t0)
+        assertThat(audioCache.getLatest(7)).isNotNull()
+        verify(night, never()).cancelNightPhase(any())
+    }
+
+    @Test
+    fun `a game missing from the database is left alone`() {
+        remember(8)
+        inDatabase()
+
+        sweep.forgetEndedGames()
+
+        assertThat(tracker.lastActivity(8)).isEqualTo(t0)
+        assertThat(audioCache.getLatest(8)).isNotNull()
+    }
+
+    @Test
+    fun `a failing clean-up does not break the sweep`() {
+        remember(9)
+        whenever(gameRepository.findAllById(any())).doThrow(IllegalStateException("db down"))
+
+        sweep.sweep() // must not throw
+
+        assertThat(tracker.lastActivity(9)).isEqualTo(t0)
     }
 }
