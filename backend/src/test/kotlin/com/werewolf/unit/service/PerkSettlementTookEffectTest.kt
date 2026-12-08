@@ -25,10 +25,10 @@ class PerkSettlementTookEffectTest {
     private val wallet: WalletService = mock()
     private val service = PerkSettlementService(repo, wallet)
 
-    private fun settledStatus(code: String): PerkActivationStatus {
+    private fun settledStatus(code: String, triggered: Boolean = true): PerkActivationStatus {
         val a = PerkActivation(
             id = 1, roomId = 1, gameId = gameId, userId = "u1", perkCode = code,
-            status = PerkActivationStatus.ACTIVE, pricePaid = 10, triggeredAt = LocalDateTime.now(),
+            status = PerkActivationStatus.ACTIVE, pricePaid = 10, triggeredAt = if (triggered) LocalDateTime.now() else null,
         )
         whenever(repo.findByGameId(gameId)).thenReturn(listOf(a))
         whenever(repo.settleIfLive(any(), any())).thenReturn(1)
@@ -45,6 +45,13 @@ class PerkSettlementTookEffectTest {
         assertThat(codes).allMatch { isRolePickCode(it) }
         (codes + PERK_NIGHT1_IMMUNITY).forEach { code ->
             assertThat(settledStatus(code)).describedAs(code).isEqualTo(PerkActivationStatus.CONSUMED)
+        }
+    }
+
+    @Test
+    fun `untriggered role-pick card is refunded`() {
+        (RolePickChoice.entries.mapNotNull { it.perkCode } + FUTURE_CARD).forEach { code ->
+            assertThat(settledStatus(code, triggered = false)).describedAs(code).isEqualTo(PerkActivationStatus.REFUNDED)
         }
     }
 
