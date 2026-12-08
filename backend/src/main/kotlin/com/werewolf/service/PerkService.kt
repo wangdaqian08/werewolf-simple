@@ -13,11 +13,6 @@ import org.springframework.transaction.annotation.Transactional
 /** First-night immunity perk: wolf attack on the holder fails on night 1. */
 const val PERK_NIGHT1_IMMUNITY = "NIGHT1_IMMUNITY"
 
-const val PERK_ROLE_PICK_WOLF = "ROLE_PICK_WOLF"
-const val PERK_ROLE_PICK_GOD = "ROLE_PICK_GOD"
-const val PERK_ROLE_PICK_VILLAGER = "ROLE_PICK_VILLAGER"
-const val PERK_ROLE_PICK_MIXED_BLOOD = "ROLE_PICK_MIXED_BLOOD"
-
 /** Role-pick cards are private: never listed in catalog, DTOs or broadcasts. */
 fun isRolePickCode(code: String): Boolean = code.startsWith("ROLE_PICK_")
 
