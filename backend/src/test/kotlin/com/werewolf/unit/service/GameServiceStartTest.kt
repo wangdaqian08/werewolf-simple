@@ -268,12 +268,18 @@ class GameServiceStartTest {
         val room = waitingRoom().also { it.config = GameConfig(perksAllowed = false) }
         whenever(roomRepository.findByIdForUpdate(roomId)).thenReturn(Optional.of(room))
         whenever(roomPlayerRepository.findByRoomId(roomId)).thenReturn(fourReadyGuests().onEach { it.rolePick = null })
+        whenever(perkService.bindForDeal(roomId, 99)).thenReturn(mapOf("guest:1" to RolePickChoice.WOLF))
         stubSaves()
 
-        val result = gameService.startGame(hostId, roomId)
+        repeat(20) {
+            assertThat(gameService.startGame(hostId, roomId)).isInstanceOf(GameActionResult.Success::class.java)
+            room.status = RoomStatus.WAITING
+        }
 
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-        verify(perkService, never()).liveRolePicks(any())
+        // A bound card must not steer the deal when perks are off: guest:1 is not the wolf every time.
+        val captor = argumentCaptor<List<GamePlayer>>()
+        verify(gamePlayerRepository, times(20)).saveAll(captor.capture())
+        assertThat(captor.allValues.map { dealt -> dealt.single { it.userId == "guest:1" }.role.isWolf }).contains(false)
     }
 
     @Test
