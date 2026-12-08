@@ -27,7 +27,7 @@
 | 14 | 前端死代码（`clampWolfCount`、`getProfile`、`getRoomList`、audioService 4 个函数） | 同意，确保不回归 | 全仓库 grep 后删除；跑 vitest + 类型检查（`vue-tsc -b`）。实际删 clampWolfCount、getProfile、getRoomList、audioService 5 个函数（审计写 4 个，grep 后实为 5 个）（pause、preload、isAudioEnabled、clearCache、isBgmPlaying）；保留 getNarrationState（控制台诊断用，等 owner 决定）；getNarrationState 也已删除（本 PR，#239） | 已合并 | #230 |
 | 11 | 点玩家弹出 "Bad Request"（前端发 `SELECT_PLAYER`，后端没有此 action） | 同意，但先确保不影响现有功能，例如房主点击是否有操作 | 先列出所有点击路径（房主/玩家/各阶段），证明删除后无功能丢失，再改。PR 列出全部点击路径；无功能用到 SELECT_PLAYER，只产生错误提示 | 已合并 | #231 |
 | 12 | 只为一个 toast 加载整个 Element Plus（1.19 MB JS）；`@element-plus/icons-vue` 未使用 | 同意，不要产生回归 | 只引入 `ElMessage` + 其样式；对比 toast 外观；单独 PR。主 JS 1,188→343 kB，CSS 370→31 kB；toast 截图前后逐字节相同 | 已合并 | #232 |
-| 13 | 后端死代码（`advanceFromWaiting`、`advanceToSubPhase`、3 个 handler 的 `getAudioConfig` 等、`Perk.maxPerGame/params`） | 同意，不要产生回归 | 删除；把只测这些函数的测试改到真实路径；跑后端全量测试；单独 PR。数据库列 max_per_game / params 保留（不加 migration）；数据库列删除见后续 PR | 已合并 | #233 |
+| 13 | 后端死代码（`advanceFromWaiting`、`advanceToSubPhase`、3 个 handler 的 `getAudioConfig` 等、`Perk.maxPerGame/params`） | 同意，不要产生回归 | 删除；把只测这些函数的测试改到真实路径；跑后端全量测试；单独 PR。数据库列 max_per_game / params 保留（不加 migration）；数据库列删除见后续 PR | 已合并 | #233 #240 |
 
 ## C 组 — 先复现，证明是 bug 后再定
 
@@ -42,11 +42,11 @@
 
 | # | 问题 | owner 回复 | 下一步 | 状态 | PR |
 |---|------|-----------|--------|------|----|
-| 1 | 任何人能以 "Ray" 登录管理员，4 位 PIN 是唯一防线（可被暴力破解） | 修复不大就修；担心现有 4 位 PIN 被暴力破解（只在周六晚开机接流量） | owner 批准推荐方案（2026-12-07）。本 PR：管理员 = `werewolf.admin.user-ids`（env `ADMIN_USER_IDS`，如 `google:<sub>`）；`guest:` 开头的 ID 启动即失败，访客 "Ray" 变成普通玩家；PIN + 锁定保留作第二道防线（现在只有管理员本人能走到 PIN 检查）。#17 留下的 3 个常量移到 yml（值不变）。上线后 owner 需设 `ADMIN_USER_IDS`（见 deploy/README） | PR 中 | #243 |
-| 9 | 两次首次加币同时发生，可能让 Game Over 写入失败（钱包创建的 catch 不生效） | 要修，但不同意 `ON CONFLICT DO NOTHING`；用 retry，按最佳实践；确认方案后再改 | 已复现（并发测试：第二笔入账在 flush 时抛主键冲突，绕过 catch，整个外层事务回滚）。owner 2026-12-07 批准方案：`WalletService` 只重试"建空钱包"这一步，放在独立短事务（`TransactionTemplate` + `REQUIRES_NEW`，不加 `@Transactional` 注解）里，JdbcClient 普通 INSERT；Spring `RetryTemplate` 只对 `DuplicateKeyException` 重试 2 次、间隔 20 ms（`werewolf.wallet.*`）；入账 UPDATE 和流水不重试，不会重复发钱 | 已开 PR | #244 |
+| 1 | 任何人能以 "Ray" 登录管理员，4 位 PIN 是唯一防线（可被暴力破解） | 修复不大就修；担心现有 4 位 PIN 被暴力破解（只在周六晚开机接流量） | owner 批准推荐方案（2026-12-07）。本 PR：管理员 = `werewolf.admin.user-ids`（env `ADMIN_USER_IDS`，如 `google:<sub>`）；`guest:` 开头的 ID 启动即失败，访客 "Ray" 变成普通玩家；PIN + 锁定保留作第二道防线（现在只有管理员本人能走到 PIN 检查）。#17 留下的 3 个常量移到 yml（值不变）。上线后 owner 需设 `ADMIN_USER_IDS`（见 deploy/README） | 已合并 | #243 |
+| 9 | 两次首次加币同时发生，可能让 Game Over 写入失败（钱包创建的 catch 不生效） | 要修，但不同意 `ON CONFLICT DO NOTHING`；用 retry，按最佳实践；确认方案后再改 | 已复现（并发测试：第二笔入账在 flush 时抛主键冲突，绕过 catch，整个外层事务回滚）。owner 2026-12-07 批准方案：`WalletService` 只重试"建空钱包"这一步，放在独立短事务（`TransactionTemplate` + `REQUIRES_NEW`，不加 `@Transactional` 注解）里，JdbcClient 普通 INSERT；Spring `RetryTemplate` 只对 `DuplicateKeyException` 重试 2 次、间隔 20 ms（`werewolf.wallet.*`）；入账 UPDATE 和流水不重试，不会重复发钱 | 已合并 | #244 |
 | 6 | 踢人/清理与开局同时发生，导致免费卡 | 规则：卡已在游戏中使用则不退；使用前被强制退出则退 | 写方案：退款条件加 "尚未绑定到对局"，对照此规则；等批准 | PR 中 | #246 |
-| 19 | 部分内存 Map 只增不减 | 需要看具体修复方案，确保不回归 | 方案 A 已批准（2026-12-07）：`AbandonedGameSweep` 每 10 分钟按数据库清理已结束对局（`endedAt != null`）的活动时间、狼刀锁、夜间回合记录、音频缓存；进行中的局不碰。payment 的 4 个 map 不动 | PR 中 | #241 |
-| 3 | 夜晚循环出错后对局卡住 2 小时 | 发现 OK，不同意 "取消整局" 的修法，成本太高；2026-12-07 同意方案（默认值：重试 3 次、间隔 2 秒；120 分钟清理保留；重启后恢复不做） | 夜晚循环出错后从保存的子阶段自动重试（`werewolf.night-loop.*`），不重放音频、不重复已确认的回合；仍失败则房主看到「继续夜晚」（`HOST_RESUME_NIGHT`） | 已提 PR | |
+| 19 | 部分内存 Map 只增不减 | 需要看具体修复方案，确保不回归 | 方案 A 已批准（2026-12-07）：`AbandonedGameSweep` 每 10 分钟按数据库清理已结束对局（`endedAt != null`）的活动时间、狼刀锁、夜间回合记录、音频缓存；进行中的局不碰。payment 的 4 个 map 不动 | 已合并 | #241 |
+| 3 | 夜晚循环出错后对局卡住 2 小时 | 发现 OK，不同意 "取消整局" 的修法，成本太高；2026-12-07 同意方案（默认值：重试 3 次、间隔 2 秒；120 分钟清理保留；重启后恢复不做） | 夜晚循环出错后从保存的子阶段自动重试（`werewolf.night-loop.*`），不重放音频、不重复已确认的回合；仍失败则房主看到「继续夜晚」（`HOST_RESUME_NIGHT`） | 已合并 | #242 |
 
 ## E 组 — 不改 / 只解释
 
@@ -54,6 +54,6 @@
 |---|------|-----------|------|------|
 | 18 | 过期房间清理可能关闭正在用的房间 | 不用更改 | 不改 | 不改 |
 | 5 | 角色确认请求失败后无法重试，房主一直等 | 确认房主能否点用户右上角主动结束某人；先不改 | 可以：ROLE_REVEAL 阶段房主可用 "宣布出局"（`HostDeclareOutService.inWindow` 含 ROLE_REVEAL），该玩家被标记为已确认，游戏可继续；但该玩家会出局。玩家刷新页面也能重新确认 | 已解释，不改 |
-| 16 | 角色卡代码写死在列表里 | 没理解 → 2026-12-06 听懂了，问方案 | 方案：`tookEffect` 里把 4 个卡名列表换成 `isRolePickCode(code)`，以后新增的点将卡自动算作 "已生效"。等批准 | 等批准 |
+| 16 | 角色卡代码写死在列表里 | 没理解 → 2026-12-06 听懂了，问方案 | 方案：`tookEffect` 里把 4 个卡名列表换成 `isRolePickCode(code)`，以后新增的点将卡只需在 `RolePickChoice` 加一项，触发后即算作 "已生效"。2026-12-08 批准 | PR 中（#245） |
 | 22 | 用原生 WebSocket 替换 SockJS | 2026-12-06：可以改，99% 用户不在公司/学校网络使用 | 移到 B 组：前端改连 `/ws/websocket`，删 `sockjs-client` 等；先查 e2e 辅助代码；单独 PR。PR #234：后端保留 .withSockJS() 兼容旧客户端；生产 Cloudflare tunnel 未验证 | 已合并 |
 | 21 | 夜晚信号竞态（人无法触发） | — | 未列入，不改 | 不改 |
