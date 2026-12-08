@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -43,6 +44,7 @@ class PerkServiceIntegrationTest {
     @Autowired lateinit var roomRepository: RoomRepository
     @Autowired lateinit var roomPlayerRepository: RoomPlayerRepository
     @Autowired lateinit var creditTransactionRepository: CreditTransactionRepository
+    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     private var seq = 0
 
@@ -360,6 +362,69 @@ class PerkServiceIntegrationTest {
             creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(host)
                 .filter { it.type == CreditTxType.REFUND },
         ).isEmpty()
+    }
+
+    @Test
+    fun `a pre-game refund that read the row before the game bound it pays nothing`() {
+        // Audit #6, interleaving A: a kick/sweep reads the card unbound, the game start binds and
+        // deals it, then the kick's refund UPDATE runs. The card was used: no refund.
+        ensureRolePickPerks()
+        val a = newUser("a")
+        val roomId = newRoom(a)
+        pick(roomId, a, "ROLE_PICK_WOLF")
+        val staleRead = perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE).single()
+        val gameId = 893_000 + seq
+
+        perkService.onGameStart(
+            roomId, gameId,
+            listOf(GamePlayer(gameId = gameId, userId = a, seatIndex = 0, role = PlayerRole.WEREWOLF)),
+        )
+        transactionTemplate.executeWithoutResult { perkService.refundActivation(staleRead) }
+
+        val row = perkActivationRepository.findByGameId(gameId).single()
+        assertThat(row.status).isEqualTo(PerkActivationStatus.ACTIVE)
+        assertThat(row.triggeredAt).isNotNull()
+        assertThat(walletService.balance(a)).isEqualTo(0)
+
+        perkSettlementService.settleForGame(gameId, cancelled = false)
+        assertThat(perkActivationRepository.findByGameId(gameId).single().status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(a)).isEqualTo(0)
+    }
+
+    @Test
+    fun `a card refunded before the bind is left out of the deal`() {
+        // Interleaving B, kick commits first: the refund is legal and the deal must not see the card.
+        ensureRolePickPerks()
+        val a = newUser("a")
+        val roomId = newRoom(a)
+        pick(roomId, a, "ROLE_PICK_WOLF")
+
+        perkService.refundActiveForUser(roomId, a)
+        val gameId = 892_000 + seq
+        assertThat(perkService.bindForDeal(roomId, gameId)).isEmpty()
+
+        assertThat(perkActivationRepository.findByGameId(gameId)).isEmpty()
+        assertThat(walletService.balance(a)).isEqualTo(20)
+    }
+
+    @Test
+    fun `a card bound for the deal is not refunded by a late kick`() {
+        // Interleaving B, game start binds first: the late kick/sweep refund pays nothing.
+        ensureRolePickPerks()
+        val a = newUser("a")
+        val roomId = newRoom(a)
+        pick(roomId, a, "ROLE_PICK_WOLF")
+        val staleRead = perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE).single()
+        val gameId = 891_000 + seq
+
+        assertThat(perkService.bindForDeal(roomId, gameId)).isEqualTo(mapOf(a to RolePickChoice.WOLF))
+        perkService.refundActiveForUser(roomId, a)
+        transactionTemplate.executeWithoutResult { perkService.refundActivation(staleRead) }
+
+        val row = perkActivationRepository.findByGameId(gameId).single()
+        assertThat(row.status).isEqualTo(PerkActivationStatus.ACTIVE)
+        assertThat(row.gameId).isEqualTo(gameId)
+        assertThat(walletService.balance(a)).isEqualTo(0)
     }
 
     @Test

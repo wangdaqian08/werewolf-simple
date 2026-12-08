@@ -75,14 +75,16 @@ class GameService(
         if (perksOn && roomPlayers.any { it.rolePick == null })
             return GameActionResult.Rejected("Every player must choose a role-pick card")
 
-        val dealt = RoleDealer.deal(
-            RoleDealer.roleList(room, roomPlayers.size), roomPlayers.map { it.userId },
-            if (perksOn) perkService.liveRolePicks(roomId) else emptyMap(), Random.Default,
-        )
-
         val game = Game(roomId = roomId, hostUserId = hostUserId)
         gameRepository.save(game)
         val gameId = game.gameId ?: error("Failed to persist game")
+
+        // Bind first, deal second: a card a concurrent kick/sweep refunded is not bound and not dealt (audit #6).
+        val boundPicks = perkService.bindForDeal(roomId, gameId)
+        val dealt = RoleDealer.deal(
+            RoleDealer.roleList(room, roomPlayers.size), roomPlayers.map { it.userId },
+            if (perksOn) boundPicks else emptyMap(), Random.Default,
+        )
 
         val gamePlayers = roomPlayers.map { rp ->
             GamePlayer(
@@ -95,7 +97,7 @@ class GameService(
         GameTasks.assign(gamePlayers, room.hasSheriff, Random.Default)
         gamePlayerRepository.saveAll(gamePlayers)
 
-        // Bind room perk activations to this game; activations held by a
+        // The cards are bound above (bindForDeal); activations held by a
         // player dealt a wolf role become VOID — bound but inapplicable. The
         // refund happens at game end via PerkSettlementService (refunding now
         // would leak the wolf identity through the balance change).

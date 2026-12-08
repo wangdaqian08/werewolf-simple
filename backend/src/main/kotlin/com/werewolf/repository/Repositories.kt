@@ -284,6 +284,15 @@ interface PerkActivationRepository : JpaRepository<PerkActivation, Int> {
     )
     fun settleIfLive(id: Int, newStatus: PerkActivationStatus): Int
 
+    /** Pre-game refund gate: only a still-ACTIVE row no game has bound. 0 = the game start bound it
+     *  first (the card is in use) or it is already settled — callers must gate the credit on it. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        "UPDATE PerkActivation a SET a.status = com.werewolf.model.PerkActivationStatus.REFUNDED, a.settledAt = CURRENT_TIMESTAMP " +
+            "WHERE a.id = :id AND a.status = com.werewolf.model.PerkActivationStatus.ACTIVE AND a.gameId IS NULL",
+    )
+    fun refundIfUnbound(id: Int): Int
+
     /** Race-proof game binding: only never-bound, still-ACTIVE rows. A row
      *  refunded by a concurrent withdraw stays REFUNDED (no resurrection). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

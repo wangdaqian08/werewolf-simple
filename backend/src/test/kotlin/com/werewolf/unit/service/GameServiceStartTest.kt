@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.InjectMocks
 import org.mockito.Mock
+import org.mockito.Mockito.lenient
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.*
 import java.util.*
@@ -276,21 +277,43 @@ class GameServiceStartTest {
     }
 
     @Test
-    fun `startGame deals picks`() {
-        // 4 seats, 1 wolf: guest:1's paid WOLF card must land on the only wolf seat.
+    fun `startGame binds the cards before it deals and deals only the bound picks`() {
+        // 4 seats, 1 wolf: guest:1's bound WOLF card must land on the only wolf seat.
         val room = Room(roomId = roomId, roomCode = "XYZW", hostUserId = hostId, totalPlayers = 4, wolfCount = 1)
             .also { it.status = RoomStatus.WAITING }
         whenever(roomRepository.findByIdForUpdate(roomId)).thenReturn(Optional.of(room))
         whenever(roomPlayerRepository.findByRoomId(roomId)).thenReturn(fourReadyGuests())
-        whenever(perkService.liveRolePicks(roomId)).thenReturn(mapOf("guest:1" to RolePickChoice.WOLF))
+        whenever(perkService.bindForDeal(roomId, 99)).thenReturn(mapOf("guest:1" to RolePickChoice.WOLF))
+        stubSaves()
+
+        repeat(20) { gameService.startGame(hostId, roomId); room.status = RoomStatus.WAITING }
+
+        val order = inOrder(perkService, gamePlayerRepository)
+        order.verify(perkService).bindForDeal(roomId, 99)
+        order.verify(gamePlayerRepository).saveAll(any<List<GamePlayer>>())
+        val captor = argumentCaptor<List<GamePlayer>>()
+        verify(gamePlayerRepository, times(20)).saveAll(captor.capture())
+        captor.allValues.forEach { dealt ->
+            assertThat(dealt.single { it.userId == "guest:1" }.role.isWolf).isTrue()
+        }
+    }
+
+    @Test
+    fun `startGame never deals a role pick the bind did not keep`() {
+        // Audit #6, interleaving B: a kick refunds guest:1's WOLF card after a pre-bind read saw it.
+        // The bind keeps nothing, so the deal must not use the card.
+        val room = Room(roomId = roomId, roomCode = "XYZW", hostUserId = hostId, totalPlayers = 4, wolfCount = 1)
+            .also { it.status = RoomStatus.WAITING }
+        whenever(roomRepository.findByIdForUpdate(roomId)).thenReturn(Optional.of(room))
+        whenever(roomPlayerRepository.findByRoomId(roomId)).thenReturn(fourReadyGuests())
+        lenient().`when`(perkService.liveRolePicks(roomId)).thenReturn(mapOf("guest:1" to RolePickChoice.WOLF))
         stubSaves()
 
         repeat(20) { gameService.startGame(hostId, roomId); room.status = RoomStatus.WAITING }
 
         val captor = argumentCaptor<List<GamePlayer>>()
         verify(gamePlayerRepository, times(20)).saveAll(captor.capture())
-        captor.allValues.forEach { dealt ->
-            assertThat(dealt.single { it.userId == "guest:1" }.role.isWolf).isTrue()
-        }
+        // Without the card guest:1 is the wolf 1 time in 4; 20 wolves in a row means the card was dealt.
+        assertThat(captor.allValues.map { dealt -> dealt.single { it.userId == "guest:1" }.role.isWolf }).contains(false)
     }
 }
