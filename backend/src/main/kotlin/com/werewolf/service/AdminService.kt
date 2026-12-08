@@ -1,7 +1,6 @@
 package com.werewolf.service
 
 import com.werewolf.config.AdminProperties
-import com.werewolf.controller.guestUserId
 import com.werewolf.model.CreditTxType
 import com.werewolf.repository.UserRepository
 import org.springframework.stereotype.Service
@@ -10,28 +9,20 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
 
-/** The one admin: the guest player "Ray" (guest ids derive from the nickname). */
-val ADMIN_USER_ID: String = guestUserId("Ray")
-
-/** Largest single grant; there is no other limit (no daily cap, no balance cap). */
-const val MAX_ADMIN_GRANT = 100
-
-/** Anyone can log in as the guest "Ray", so the 4-digit PIN is the real guard: cap the guesses. */
-const val MAX_WRONG_PINS = 5
-val PIN_LOCKOUT: Duration = Duration.ofMinutes(15)
-
 data class AdminPlayer(val userId: String, val nickname: String, val balance: Int)
 
 class NotAdminException : RuntimeException("Admin only")
 class AdminPinNotConfiguredException : RuntimeException("Admin PIN is not configured")
 class WrongAdminPinException : RuntimeException("Wrong PIN")
 class AdminPinLockedException : RuntimeException("Too many wrong PINs, try again later")
-class InvalidGrantAmountException : RuntimeException("Amount must be between 1 and $MAX_ADMIN_GRANT")
+class InvalidGrantAmountException(max: Int) : RuntimeException("Amount must be between 1 and $max")
 class PlayerNotFoundException : RuntimeException("Player not found")
 
 /**
- * Admin credit grants: only [ADMIN_USER_ID], confirmed with the 4-digit PIN
- * from ADMIN_PIN, to players that already exist in the users table.
+ * Admin credit grants: only the ids in werewolf.admin.user-ids, confirmed with
+ * the 4-digit PIN from ADMIN_PIN, to players that already exist in the users
+ * table. A grant is at most werewolf.admin.max-grant; there is no daily or
+ * balance cap.
  */
 @Service
 class AdminService(
@@ -44,7 +35,14 @@ class AdminService(
     private var wrongPins = 0
     private var lockedUntil: Instant = Instant.EPOCH
 
-    fun isAdmin(userId: String): Boolean = userId == ADMIN_USER_ID
+    init {
+        // Anyone can log in as any guest by typing its nickname, so a guest admin has no protection.
+        require(adminProperties.userIds.none { it.startsWith("guest:", ignoreCase = true) }) {
+            "werewolf.admin.user-ids must not contain guest ids: ${adminProperties.userIds}"
+        }
+    }
+
+    fun isAdmin(userId: String): Boolean = userId in adminProperties.userIds
 
     @Transactional(readOnly = true)
     fun searchPlayers(adminId: String, query: String): List<AdminPlayer> {
@@ -62,7 +60,7 @@ class AdminService(
         val expected = adminProperties.pin
         if (expected.isBlank()) throw AdminPinNotConfiguredException()
         checkPin(pin, expected)
-        if (amount !in 1..MAX_ADMIN_GRANT) throw InvalidGrantAmountException()
+        if (amount !in 1..adminProperties.maxGrant) throw InvalidGrantAmountException(adminProperties.maxGrant)
         val player = userRepository.findById(targetUserId).orElseThrow { PlayerNotFoundException() }
         val balance = walletService.credit(targetUserId, amount, CreditTxType.ADMIN_GRANT, note = "Admin grant")
         return AdminPlayer(player.userId, player.nickname, balance)
@@ -76,9 +74,9 @@ class AdminService(
             wrongPins = 0
             return
         }
-        if (++wrongPins >= MAX_WRONG_PINS) {
+        if (++wrongPins >= adminProperties.maxWrongPins) {
             wrongPins = 0
-            lockedUntil = clock().plus(PIN_LOCKOUT)
+            lockedUntil = clock().plus(Duration.ofMinutes(adminProperties.pinLockoutMinutes))
         }
         throw WrongAdminPinException()
     }

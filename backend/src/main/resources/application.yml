@@ -99,9 +99,17 @@ werewolf:
     wolf-per-day-survived: 4
     sheriff-bonus: 5
     wolf-vote-bonus: 3
-  # Admin credit grants: 4-digit PIN from env; unset = grants disabled (503)
+  # Admin credit grants (see AdminService)
   admin:
+    # 4-digit PIN from env; unset = grants disabled (503)
     pin: ${ADMIN_PIN:}
+    # Admin user ids, comma-separated, e.g. google:1234; unset = nobody is admin. A guest:* id stops startup.
+    user-ids: ${ADMIN_USER_IDS:}
+    # Largest single grant (credits); AdminView max and the admin.* i18n texts copy this value
+    max-grant: 100
+    # Wrong PINs in a row before grants lock
+    max-wrong-pins: 5
+    pin-lockout-minutes: 15
   # Abandoned in-flight games (see AbandonedGameSweep)
   games:
     # Cancel a game after this long with no accepted action

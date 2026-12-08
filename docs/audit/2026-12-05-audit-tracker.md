@@ -42,7 +42,7 @@
 
 | # | 问题 | owner 回复 | 下一步 | 状态 | PR |
 |---|------|-----------|--------|------|----|
-| 1 | 任何人能以 "Ray" 登录管理员，4 位 PIN 是唯一防线（可被暴力破解） | 修复不大就修；担心现有 4 位 PIN 被暴力破解（只在周六晚开机接流量） | 写方案：管理员 ID 改为配置项（Google/微信账号），估算改动量，等批准 | 待做 | |
+| 1 | 任何人能以 "Ray" 登录管理员，4 位 PIN 是唯一防线（可被暴力破解） | 修复不大就修；担心现有 4 位 PIN 被暴力破解（只在周六晚开机接流量） | owner 批准推荐方案（2026-12-07）。本 PR：管理员 = `werewolf.admin.user-ids`（env `ADMIN_USER_IDS`，如 `google:<sub>`）；`guest:` 开头的 ID 启动即失败，访客 "Ray" 变成普通玩家；PIN + 锁定保留作第二道防线（现在只有管理员本人能走到 PIN 检查）。#17 留下的 3 个常量移到 yml（值不变）。上线后 owner 需设 `ADMIN_USER_IDS`（见 deploy/README） | PR 中 | #243 |
 | 9 | 两次首次加币同时发生，可能让 Game Over 写入失败（钱包创建的 catch 不生效） | 要修，但不同意 `ON CONFLICT DO NOTHING`；用 retry，按最佳实践；确认方案后再改 | 已复现（并发测试：第二笔入账在 flush 时抛主键冲突，绕过 catch，整个外层事务回滚）。owner 2026-12-07 批准方案：`WalletService` 只重试"建空钱包"这一步，放在独立短事务（`TransactionTemplate` + `REQUIRES_NEW`，不加 `@Transactional` 注解）里，JdbcClient 普通 INSERT；Spring `RetryTemplate` 只对 `DuplicateKeyException` 重试 2 次、间隔 20 ms（`werewolf.wallet.*`）；入账 UPDATE 和流水不重试，不会重复发钱 | 已开 PR | #244 |
 | 6 | 踢人/清理与开局同时发生，导致免费卡 | 规则：卡已在游戏中使用则不退；使用前被强制退出则退 | 写方案：退款条件加 "尚未绑定到对局"，对照此规则；等批准 | 待做 | |
 | 19 | 部分内存 Map 只增不减 | 需要看具体修复方案，确保不回归 | 方案 A 已批准（2026-12-07）：`AbandonedGameSweep` 每 10 分钟按数据库清理已结束对局（`endedAt != null`）的活动时间、狼刀锁、夜间回合记录、音频缓存；进行中的局不碰。payment 的 4 个 map 不动 | PR 中 | #241 |
