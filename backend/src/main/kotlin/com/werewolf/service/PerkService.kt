@@ -142,7 +142,9 @@ class PerkService(
      */
     @Transactional
     fun onGameStart(roomId: Int, gameId: Int, players: List<GamePlayer>) {
-        if (perkActivationRepository.bindToGame(roomId, gameId) == 0) return
+        // Idempotent: startGame already bound via bindForDeal; direct callers bind here.
+        perkActivationRepository.bindToGame(roomId, gameId)
+        if (perkActivationRepository.findByGameId(gameId).isEmpty()) return
         // Role picks that came true are marked now so settlement CONSUMES them.
         RolePickChoice.entries.mapNotNull { choice -> choice.perkCode?.let { choice to it } }.forEach { (choice, code) ->
             val winners = players.filter { choice.matches(it.role) }.map { it.userId }
@@ -152,7 +154,7 @@ class PerkService(
         // Safe for privacy: only the holder sees their balance. markTriggered cleared the context: fresh read.
         perkActivationRepository.findByGameId(gameId)
             .filter { isRolePickCode(it.perkCode) && it.status == PerkActivationStatus.ACTIVE && it.triggeredAt == null }
-            .forEach { refundActivation(it) }
+            .forEach { refundBound(it) }
         val wolfUserIds = players.filter { it.role.isWolf }.map { it.userId }
         if (wolfUserIds.isEmpty()) return
         if (perkActivationRepository.voidWolfHolders(gameId, PERK_NIGHT1_IMMUNITY, wolfUserIds) > 0) {
@@ -162,6 +164,20 @@ class PerkService(
                     log.info("[perk] void (wolf role) game={} user={} perk={}", gameId, it.userId, it.perkCode)
                 }
         }
+    }
+
+    /**
+     * Binds the room's live activations to [gameId] and returns the role picks that were bound:
+     * the deal must use only these. The bind and a pre-game refund (refundIfUnbound) race on the
+     * same row with the same WHERE (ACTIVE, unbound), so exactly one of them wins (audit #6).
+     */
+    @Transactional
+    fun bindForDeal(roomId: Int, gameId: Int): Map<String, RolePickChoice> {
+        perkActivationRepository.bindToGame(roomId, gameId)
+        return perkActivationRepository.findByGameId(gameId)
+            .filter { it.status == PerkActivationStatus.ACTIVE && isRolePickCode(it.perkCode) }
+            .mapNotNull { a -> RolePickChoice.fromPerkCode(a.perkCode)?.let { a.userId to it } }
+            .toMap()
     }
 
     /**
@@ -187,9 +203,9 @@ class PerkService(
     /**
      * Refund all of [userId]'s live UNBOUND activations in [roomId] (kick /
      * sweep). Game-bound rows are excluded: they belong to game-end
-     * settlement, and refunding one here (kick or sweep racing a concurrent
-     * game start that just bound it) would strip the paid immunity from the
-     * kill computation mid-game.
+     * settlement. The in-memory gameId filter only saves work; kick and sweep
+     * do not lock the room, so the real gate is refundIfUnbound — a game start
+     * that binds the row after this read wins and no refund is paid (audit #6).
      */
     @Transactional
     fun refundActiveForUser(roomId: Int, userId: String) {
@@ -198,16 +214,24 @@ class PerkService(
             .forEach { refundActivation(it) }
     }
 
+    /** Pre-game refund (withdraw, kick, sweep, role-pick change): only an unbound card. */
+    internal fun refundActivation(activation: PerkActivation) =
+        refund(activation) { perkActivationRepository.refundIfUnbound(it) }
+
+    /** Refund of a card already bound to a game (a role pick that missed at the deal). */
+    private fun refundBound(activation: PerkActivation) =
+        refund(activation) { perkActivationRepository.settleIfLive(it, PerkActivationStatus.REFUNDED) }
+
     /**
-     * Exactly-once: the wallet credit is gated on settleIfLive's conditional
-     * UPDATE (same pattern as PerkSettlementService) — 0 rows = the activation
-     * is already terminal (a concurrent refund/settle won), so no credit.
-     * NOTE: settleIfLive clears the persistence context — [activation] is
-     * detached after the gate; only plain fields may be read from it.
+     * Exactly-once: the wallet credit is gated on [gate]'s conditional
+     * UPDATE (same pattern as PerkSettlementService) — 0 rows = a concurrent
+     * refund/settle/bind won, so no credit.
+     * NOTE: the gate clears the persistence context — [activation] is
+     * detached after it; only plain fields may be read from it.
      */
-    internal fun refundActivation(activation: PerkActivation) {
+    private fun refund(activation: PerkActivation, gate: (Int) -> Int) {
         val id = activation.id ?: error("activation has no id")
-        if (perkActivationRepository.settleIfLive(id, PerkActivationStatus.REFUNDED) == 0) return
+        if (gate(id) == 0) return
         walletService.credit(
             activation.userId, activation.pricePaid, CreditTxType.REFUND,
             perkActivationId = id, note = activation.perkCode,
