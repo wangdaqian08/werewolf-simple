@@ -33,8 +33,10 @@ class AdminServiceTest {
 
     @Test
     fun `a guest id can never be configured as admin, because anyone can log in as any guest`() {
-        assertThrows(IllegalArgumentException::class.java) {
-            AdminService(props(userIds = listOf(admin, "guest:ray")), mock<UserRepository>(), mock<WalletService>())
+        for (guest in listOf("guest:ray", "GUEST:Ray")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                AdminService(props(userIds = listOf(admin, guest)), mock<UserRepository>(), mock<WalletService>())
+            }
         }
     }
 

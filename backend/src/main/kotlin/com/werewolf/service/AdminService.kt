@@ -37,7 +37,7 @@ class AdminService(
 
     init {
         // Anyone can log in as any guest by typing its nickname, so a guest admin has no protection.
-        require(adminProperties.userIds.none { it.startsWith("guest:") }) {
+        require(adminProperties.userIds.none { it.startsWith("guest:", ignoreCase = true) }) {
             "werewolf.admin.user-ids must not contain guest ids: ${adminProperties.userIds}"
         }
     }

@@ -227,12 +227,15 @@ Recreate after editing it:
 ### Admin account
 
 The `/admin` credit page is open only to the user ids in `ADMIN_USER_IDS`
-(never a guest id; the backend refuses to start with one). To set yourself:
+(never a guest id; the backend refuses to start with one). To set yourself
+(commands for the home PC compose: services `werewolf-db` / `werewolf-backend`,
+env file `werewolf.env`):
 
 1. Sign in with Google on the live site once.
-2. Read your id: `docker compose exec werewolf-db psql -U <user> -d <db> -c "select user_id, nickname from users where user_id like 'google:%' order by created_at desc limit 5;"`
-3. Add `ADMIN_USER_IDS=google:<id>` (and `ADMIN_PIN=<4 digits>`) to the env file,
-   then `docker compose up -d --force-recreate backend`.
+2. Read your id:
+   `docker compose exec werewolf-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select user_id, nickname from users where user_id like '"'"'google:%'"'"' order by created_at desc limit 5;"'`
+3. Add `ADMIN_USER_IDS=google:<id>` (and `ADMIN_PIN=<4 digits>`) to `werewolf.env`,
+   then `docker compose up -d --force-recreate werewolf-backend`.
 
 Google Cloud Console → APIs & Services → Credentials → the OAuth client →
 **Authorized redirect URIs** must include

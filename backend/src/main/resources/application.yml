@@ -105,7 +105,7 @@ werewolf:
     pin: ${ADMIN_PIN:}
     # Admin user ids, comma-separated, e.g. google:1234; unset = nobody is admin. A guest:* id stops startup.
     user-ids: ${ADMIN_USER_IDS:}
-    # Largest single grant (credits)
+    # Largest single grant (credits); AdminView max and the admin.* i18n texts copy this value
     max-grant: 100
     # Wrong PINs in a row before grants lock
     max-wrong-pins: 5
