@@ -5,10 +5,19 @@ import com.werewolf.model.CreditTxType
 import com.werewolf.model.Wallet
 import com.werewolf.repository.CreditTransactionRepository
 import com.werewolf.repository.WalletRepository
-import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.core.retry.RetryException
+import org.springframework.core.retry.RetryPolicy
+import org.springframework.core.retry.RetryTemplate
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
 
 /**
  * Single entry point for all credit balance changes. Every debit/credit is an
@@ -19,18 +28,49 @@ import org.springframework.transaction.annotation.Transactional
 class WalletService(
     private val walletRepository: WalletRepository,
     private val creditTransactionRepository: CreditTransactionRepository,
+    private val jdbc: JdbcClient,
+    txManager: PlatformTransactionManager,
+    @Value("\${werewolf.wallet.create-max-retries}") createMaxRetries: Long,
+    @Value("\${werewolf.wallet.create-retry-delay-ms}") createRetryDelayMs: Long,
 ) {
+    // Own short transaction: a duplicate-key failure rolls back only this INSERT, never the
+    // caller's transaction (a failed statement poisons it — audit #9).
+    private val createTx = TransactionTemplate(txManager).apply {
+        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+    }
+    private val createRetry = RetryTemplate(
+        RetryPolicy.builder()
+            .includes(DuplicateKeyException::class.java)
+            .maxRetries(createMaxRetries)
+            .delay(Duration.ofMillis(createRetryDelayMs))
+            .build(),
+    )
 
-    @Transactional(propagation = Propagation.REQUIRED)
-    fun getOrCreate(userId: String): Wallet =
-        walletRepository.findById(userId).orElseGet {
-            try {
-                walletRepository.save(Wallet(userId = userId))
-            } catch (e: DataIntegrityViolationException) {
-                // concurrent creation — the row exists now
-                walletRepository.findById(userId).orElseThrow { e }
+    fun getOrCreate(userId: String): Wallet {
+        if (!walletRepository.existsById(userId)) ensureCreated(userId)
+        return walletRepository.findById(userId).orElseThrow { IllegalStateException("wallet missing for $userId") }
+    }
+
+    /**
+     * Inserts the empty wallet in its own transaction. Another session creating it at the same
+     * time makes the INSERT fail with a duplicate key; the retry then finds that committed row.
+     * Only the empty-wallet INSERT is retried, never a balance change, so nothing is credited twice.
+     */
+    private fun ensureCreated(userId: String) {
+        try {
+            createRetry.execute {
+                if (!walletRepository.existsById(userId)) {
+                    createTx.executeWithoutResult {
+                        jdbc.sql("INSERT INTO wallets (user_id, balance, updated_at) VALUES (:id, 0, CURRENT_TIMESTAMP)")
+                            .param("id", userId)
+                            .update()
+                    }
+                }
             }
+        } catch (e: RetryException) {
+            throw e.cause ?: e // callers keep seeing the original DB exception
         }
+    }
 
     /**
      * Debit [amount] credits (amount > 0). Returns the new balance, or null if
