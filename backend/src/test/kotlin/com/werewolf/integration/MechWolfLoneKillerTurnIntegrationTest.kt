@@ -28,18 +28,20 @@ import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 
 /**
- * REPRO: with the pack dead and the mechanical wolf alive, the WEREWOLF turn is treated as
- * alive (NightOrchestrator: `isAlive = wolfKillers(...).isNotEmpty()`), so it never takes the
- * dead-role countdown and waits, with no time limit, for the mechanical wolf's kill.
+ * The lone mechanical wolf kills in its own turn, not in the WEREWOLF turn.
  *
- * Control: every wolf dead (mechanical wolf too) → the same turn is dead and passes after
- * the dead-role delay with nobody acting.
+ * Regression: with the pack dead and the mechanical wolf alive, the WEREWOLF turn counted as
+ * alive and waited with no time limit for the mechanical wolf, who was never called by name
+ * ("狼人请睁眼"), so the night hung. Now the WEREWOLF turn runs out like a dead role's, and at
+ * MECH_WOLF_PICK the mechanical wolf must kill someone (no 空刀) before it may use its skill.
  *
  * Same annotations and single spy bean as [MechWolfMediumNightIntegrationTest] so the two
  * share one Spring context.
@@ -49,7 +51,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension::class)
 @Timeout(180)
-class MechWolfLoneKillerStallReproIntegrationTest {
+class MechWolfLoneKillerTurnIntegrationTest {
 
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
@@ -60,9 +62,10 @@ class MechWolfLoneKillerStallReproIntegrationTest {
 
     private class Game(val hostToken: String, val gameId: Int, val tokenByUserId: Map<String, String>) {
         lateinit var players: List<GamePlayer>
+        fun first(role: PlayerRole) = players.first { it.role == role }
         fun token(p: GamePlayer) = tokenByUserId.getValue(p.userId)
         val packWolves get() = players.filter { it.role == PlayerRole.WEREWOLF }
-        val mech get() = players.first { it.role == PlayerRole.MECHANICAL_WOLF }
+        val mech get() = first(PlayerRole.MECHANICAL_WOLF)
         val villagers get() = players.filter { it.role == PlayerRole.VILLAGER }
     }
 
@@ -76,17 +79,32 @@ class MechWolfLoneKillerStallReproIntegrationTest {
         it.contentType = MediaType.APPLICATION_JSON
     }
 
-    private fun ok(token: String, gameId: Int, actionType: String, target: String? = null) {
+    private fun act(token: String, gameId: Int, actionType: String, target: String? = null, payload: Map<String, Any?>? = null): ResponseEntity<Map<*, *>> {
         val body = buildMap<String, Any?> {
             put("gameId", gameId)
             put("actionType", actionType)
             if (target != null) put("targetUserId", target)
+            if (payload != null) put("payload", payload)
         }
-        val res = restTemplate.postForEntity("/api/game/action", HttpEntity(body, headers(token)), Map::class.java)
+        @Suppress("UNCHECKED_CAST")
+        return restTemplate.postForEntity("/api/game/action", HttpEntity(body, headers(token)), Map::class.java) as ResponseEntity<Map<*, *>>
+    }
+
+    private fun ok(token: String, gameId: Int, actionType: String, target: String? = null, payload: Map<String, Any?>? = null) {
+        val res = act(token, gameId, actionType, target, payload)
         assertThat(res.statusCode).describedAs("$actionType accepted: ${res.body}").isEqualTo(HttpStatus.OK)
     }
 
-    /** 10 players: mechanical wolf + 2 pack wolves, witch, guard, medium, hunter, idiot, 2 villagers. */
+    private fun rejected(token: String, gameId: Int, actionType: String, target: String? = null) {
+        val res = act(token, gameId, actionType, target)
+        assertThat(res.statusCode).describedAs("$actionType rejected: ${res.body}").isNotEqualTo(HttpStatus.OK)
+    }
+
+    private fun nightState(gameId: Int, token: String): Map<*, *> =
+        restTemplate.exchange("/api/game/$gameId/state", HttpMethod.GET, HttpEntity<Nothing>(headers(token)), Map::class.java)
+            .body!!["nightPhase"] as Map<*, *>
+
+    /** 10 players: mechanical wolf + 2 pack wolves, witch, guard, medium, hunter, idiot, 2 villagers. 空刀 allowed. */
     private fun setupGame(prefix: String): Game {
         val (hostToken, hostId) = login("${prefix}H")
         val guests = (1..9).map { login("${prefix}G$it") }
@@ -102,6 +120,8 @@ class MechWolfLoneKillerStallReproIntegrationTest {
                     "roles" to listOf("MECHANICAL_WOLF", "WITCH", "GUARD", "MEDIUM", "HUNTER", "IDIOT"),
                     "hasSheriff" to false,
                     "guardSkipAllowed" to true,
+                    // On, to prove the lone mechanical wolf still may not skip its kill.
+                    "noKillAllowed" to true,
                 )),
                 headers(hostToken),
             ),
@@ -138,40 +158,81 @@ class MechWolfLoneKillerStallReproIntegrationTest {
     }
 
     @Test
-    fun `control - every wolf dead - WEREWOLF_PICK passes by itself after the dead-role delay`(output: CapturedOutput) {
-        val g = setupGame("RPC")
+    fun `every wolf dead - WEREWOLF_PICK passes by itself after the dead-role delay`(output: CapturedOutput) {
+        val g = setupGame("LKC")
         (g.packWolves + g.mech).forEach { gamePlayerRepository.save(it.also { p -> p.alive = false }) }
 
         ok(g.hostToken, g.gameId, "START_NIGHT")
         waitForSubPhase(g.gameId, NightSubPhase.WEREWOLF_PICK)
-        // Nobody acts. The dead WEREWOLF turn (and the dead mechanical wolf's turn) run out on their own.
-        val ms = waitForSubPhase(g.gameId, NightSubPhase.WITCH_ACT)
-        println("[repro] control: WEREWOLF_PICK -> WITCH_ACT with no action in ${ms}ms")
+        waitForSubPhase(g.gameId, NightSubPhase.WITCH_ACT)
 
         assertThat(output.out).contains("game=${g.gameId}: role=WEREWOLF alive=false")
     }
 
     @Test
-    fun `repro - pack dead, mechanical wolf alive - WEREWOLF_PICK waits with no time limit`(output: CapturedOutput) {
-        val g = setupGame("RPM")
+    fun `pack dead - WEREWOLF_PICK passes by itself and the mechanical wolf must kill in its own turn`(output: CapturedOutput) {
+        val g = setupGame("LKM")
         g.packWolves.forEach { gamePlayerRepository.save(it.also { p -> p.alive = false }) }
+        val mech = g.token(g.mech)
+        val victim = g.villagers[0]
 
         ok(g.hostToken, g.gameId, "START_NIGHT")
         waitForSubPhase(g.gameId, NightSubPhase.WEREWOLF_PICK)
-        assertThat(output.out).contains("game=${g.gameId}: role=WEREWOLF alive=true")
+        // The WEREWOLF turn is not the mechanical wolf's: no kill grid there, and no kill accepted.
+        assertThat(nightState(g.gameId, mech)["wolfKiller"]).isEqualTo(false)
+        rejected(mech, g.gameId, "WOLF_KILL", victim.userId)
 
-        // Nobody acts. Watch for 20× the test dead-role delay (500ms): a countdown would have passed long ago.
-        val watchMs = 10_000L
-        val until = System.currentTimeMillis() + watchMs
-        while (System.currentTimeMillis() < until) {
-            assertThat(subPhase(g.gameId)).describedAs("still waiting in WEREWOLF_PICK").isEqualTo(NightSubPhase.WEREWOLF_PICK)
-            Thread.sleep(200)
-        }
-        println("[repro] lone mech: still WEREWOLF_PICK after ${watchMs}ms with no action")
+        // Nobody acts: the WEREWOLF turn runs out like a dead role's.
+        waitForSubPhase(g.gameId, NightSubPhase.MECH_WOLF_PICK)
+        assertThat(output.out).contains("game=${g.gameId}: role=WEREWOLF alive=false")
 
-        // Only the mechanical wolf's kill releases it.
-        ok(g.token(g.mech), g.gameId, "WOLF_KILL", g.villagers[0].userId)
-        val ms = waitForSubPhase(g.gameId, NightSubPhase.MECH_WOLF_PICK)
-        println("[repro] lone mech: after WOLF_KILL, WEREWOLF_PICK -> MECH_WOLF_PICK in ${ms}ms")
+        // 机械狼请睁眼: it must kill first. No 空刀 (even with noKillAllowed on), no skill before the kill.
+        assertThat(nightState(g.gameId, mech)["mechKillPending"]).isEqualTo(true)
+        rejected(mech, g.gameId, "WOLF_SKIP")
+        rejected(mech, g.gameId, "MECH_SKIP")
+        rejected(mech, g.gameId, "MECH_LEARN", g.first(PlayerRole.HUNTER).userId)
+
+        ok(mech, g.gameId, "WOLF_KILL", victim.userId)
+        assertThat(nightState(g.gameId, mech)["mechKillPending"]).isEqualTo(false)
+        rejected(mech, g.gameId, "WOLF_KILL", g.villagers[1].userId) // one kill a night
+
+        // The kill did not end the turn: the skill action still does (it would be rejected in MECH_WOLF_RESULT).
+        ok(mech, g.gameId, "MECH_SKIP")
+        waitForSubPhase(g.gameId, NightSubPhase.MECH_WOLF_RESULT)
+        ok(mech, g.gameId, "MECH_CONFIRM")
+
+        // The witch sees the attack: the kill landed before her turn.
+        waitForSubPhase(g.gameId, NightSubPhase.WITCH_ACT)
+        assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 1).orElseThrow().wolfTargetUserId)
+            .isEqualTo(victim.userId)
+        ok(g.token(g.first(PlayerRole.WITCH)), g.gameId, "WITCH_ACT", payload = mapOf("useAntidote" to false))
+        val medium = g.first(PlayerRole.MEDIUM)
+        waitForSubPhase(g.gameId, NightSubPhase.MEDIUM_PICK)
+        ok(g.token(medium), g.gameId, "MEDIUM_CHECK", g.villagers[1].userId)
+        waitForSubPhase(g.gameId, NightSubPhase.MEDIUM_RESULT)
+        ok(g.token(medium), g.gameId, "MEDIUM_CONFIRM")
+        waitForSubPhase(g.gameId, NightSubPhase.GUARD_PICK)
+        ok(g.token(g.first(PlayerRole.GUARD)), g.gameId, "GUARD_SKIP")
+        waitForSubPhase(g.gameId, NightSubPhase.COMPLETE)
+
+        ok(g.hostToken, g.gameId, "REVEAL_NIGHT_RESULT")
+        assertThat(gamePlayerRepository.findByGameIdAndUserId(g.gameId, victim.userId).orElseThrow().alive)
+            .describedAs("the lone mechanical wolf's target dies at dawn").isFalse()
+    }
+
+    @Test
+    fun `pack alive - the mechanical wolf has no kill in its turn`() {
+        val g = setupGame("LKP")
+        val mech = g.token(g.mech)
+
+        ok(g.hostToken, g.gameId, "START_NIGHT")
+        waitForSubPhase(g.gameId, NightSubPhase.WEREWOLF_PICK)
+        ok(g.token(g.packWolves.first()), g.gameId, "WOLF_KILL", g.villagers[0].userId)
+
+        waitForSubPhase(g.gameId, NightSubPhase.MECH_WOLF_PICK)
+        assertThat(nightState(g.gameId, mech)["mechKillPending"]).isEqualTo(false)
+        rejected(mech, g.gameId, "WOLF_KILL", g.villagers[1].userId)
+        ok(mech, g.gameId, "MECH_SKIP")
+        waitForSubPhase(g.gameId, NightSubPhase.MECH_WOLF_RESULT)
     }
 }

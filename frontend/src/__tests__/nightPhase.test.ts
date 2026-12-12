@@ -235,15 +235,53 @@ describe('NightPhase - mechanical wolf and medium turns', () => {
     expect(wrapper.find('[data-testid="sleep-screen-title"]').exists()).toBe(true)
   })
 
-  it('lone mechanical wolf sees the kill UI when wolfKiller is true', () => {
+  // The last wolf kills in its own turn (机械狼请睁眼): the wolf kill grid first, no 空刀, then its skill.
+  const mechLearn = {
+    learnedRole: null,
+    learnedPlayerId: null,
+    skillTonight: 'LEARN' as const,
+    result: null,
+  }
+
+  it('lone mechanical wolf gets the wolf kill grid, without 空刀, in MECH_WOLF_PICK', () => {
+    const wrapper = mount(NightPhase, {
+      props: {
+        ...base(
+          { subPhase: 'MECH_WOLF_PICK', dayNumber: 2, mechKillPending: true, mechWolf: mechLearn },
+          'm1',
+          'MECHANICAL_WOLF',
+        ),
+        noKillAllowed: true,
+      },
+    })
+    expect(wrapper.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="wolf-skip-kill"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="mech-learn-confirm"]').exists()).toBe(false)
+  })
+
+  it('lone mechanical wolf: confirming the kill emits confirm and keeps the turn open', async () => {
     const wrapper = mount(NightPhase, {
       props: base(
-        { subPhase: 'WEREWOLF_PICK', dayNumber: 1, wolfKiller: true },
+        { subPhase: 'MECH_WOLF_PICK', dayNumber: 2, mechKillPending: true, mechWolf: mechLearn },
         'm1',
         'MECHANICAL_WOLF',
       ),
     })
-    expect(wrapper.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(true)
+    await wrapper.find('.player-grid [data-seat="2"]').trigger('click')
+    await wrapper.find('[data-testid="wolf-confirm-kill"]').trigger('click')
+    expect(wrapper.emitted('confirm')).toEqual([['v1']])
+
+    // The refetched state clears mechKillPending: its skill UI shows, not closed eyes.
+    await wrapper.setProps({
+      nightPhase: {
+        subPhase: 'MECH_WOLF_PICK',
+        dayNumber: 2,
+        mechKillPending: false,
+        mechWolf: mechLearn,
+      },
+    })
+    expect(wrapper.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="mech-learn-confirm"]').exists()).toBe(true)
   })
 
   it('a pack wolf without wolfKiller does not get the kill UI', () => {

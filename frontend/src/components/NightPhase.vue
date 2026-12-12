@@ -66,12 +66,8 @@
       </div>
     </div>
 
-    <!-- ── WEREWOLF_PICK ──────────────────────────────────────────────── -->
-    <template
-      v-if="
-        subPhase === 'WEREWOLF_PICK' && nightPhase.wolfKiller === true && me?.isAlive && !hasActed
-      "
-    >
+    <!-- ── WEREWOLF_PICK (and the lone mechanical wolf's kill at MECH_WOLF_PICK) ── -->
+    <template v-if="showKillGrid && me?.isAlive && !hasActed">
       <div v-if="nightPhase.teammates?.length" class="team-row">
         <span class="tr-label">{{ $t('night.teammates') }}</span>
         <span v-for="(mate, i) in nightPhase.teammates" :key="mate" class="tr-name">
@@ -102,7 +98,7 @@
       </section>
       <footer class="nf">
         <button
-          v-if="noKillAllowed"
+          v-if="noKillAllowed && !mechKill"
           class="btn btn-secondary nf-btn"
           data-testid="wolf-skip-kill"
           :class="{ 'is-loading': actionPending }"
@@ -666,8 +662,18 @@ watch(
   },
 )
 
+// The last wolf, the mechanical wolf, must kill (no 空刀) in its own turn before its skill.
+const mechKill = computed(
+  () => subPhase.value === 'MECH_WOLF_PICK' && props.nightPhase.mechKillPending === true,
+)
+const showKillGrid = computed(
+  () =>
+    (subPhase.value === 'WEREWOLF_PICK' && props.nightPhase.wolfKiller === true) || mechKill.value,
+)
+
 function confirmWolfKill() {
-  hasActed.value = true
+  // The mechanical wolf's kill does not end its turn: its skill comes next (the refetched state shows it).
+  if (!mechKill.value) hasActed.value = true
   emit('confirm', localSelected.value)
 }
 function confirmWolfSkip() {

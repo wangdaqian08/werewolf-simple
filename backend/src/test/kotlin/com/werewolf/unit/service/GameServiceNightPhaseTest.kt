@@ -1016,10 +1016,14 @@ class GameServiceNightPhaseTest {
 
     // ── Mechanical wolf is outside the pack ───────────────────────────────────
 
-    private fun wolfPickWith(vararg players: GamePlayer, wolfTarget: String? = null) {
-        setupGameAndPlayers(game(), players.toList(), players.map { user(it.userId, "N${it.seatIndex}") }, NightSubPhase.WEREWOLF_PICK)
+    private fun wolfPickWith(
+        vararg players: GamePlayer,
+        wolfTarget: String? = null,
+        subPhase: NightSubPhase = NightSubPhase.WEREWOLF_PICK,
+    ) {
+        setupGameAndPlayers(game(), players.toList(), players.map { user(it.userId, "N${it.seatIndex}") }, subPhase)
         whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, day))
-            .thenReturn(Optional.of(nightPhase(NightSubPhase.WEREWOLF_PICK, wolfTarget = wolfTarget)))
+            .thenReturn(Optional.of(nightPhase(subPhase, wolfTarget = wolfTarget)))
     }
 
     @Test
@@ -1061,16 +1065,31 @@ class GameServiceNightPhaseTest {
     }
 
     @Test
-    fun `wolfKiller is true for the mechanical wolf once the pack is dead`() {
+    fun `the lone mechanical wolf is not a killer in WEREWOLF_PICK - it kills in its own turn`() {
         wolfPickWith(
             player("u1", 1, PlayerRole.WEREWOLF).also { it.alive = false }, player("u2", 2, PlayerRole.MECHANICAL_WOLF),
-            player("u3", 3, PlayerRole.VILLAGER), wolfTarget = "u3",
+            player("u3", 3, PlayerRole.VILLAGER),
         )
 
         val night = nightPhaseResult(gameService.getGameState(gameId, "u2"))
 
-        assertThat(night["wolfKiller"]).isEqualTo(true)
-        assertThat(night["selectedTargetId"]).isEqualTo("u3")
+        assertThat(night["wolfKiller"]).isEqualTo(false)
+        assertThat(night["mechKillPending"]).isEqualTo(false)
+    }
+
+    @Test
+    fun `mechKillPending is true for the lone mechanical wolf in MECH_WOLF_PICK until it has killed`() {
+        val deadPack = player("u1", 1, PlayerRole.WEREWOLF).also { it.alive = false }
+        fun pending(wolfTarget: String?, vararg players: GamePlayer): Any? {
+            wolfPickWith(*players, wolfTarget = wolfTarget, subPhase = NightSubPhase.MECH_WOLF_PICK)
+            return nightPhaseResult(gameService.getGameState(gameId, "u2"))["mechKillPending"]
+        }
+        val mech = player("u2", 2, PlayerRole.MECHANICAL_WOLF)
+        val good = player("u3", 3, PlayerRole.VILLAGER)
+
+        assertThat(pending(null, deadPack, mech, good)).describedAs("pack dead, no kill yet").isEqualTo(true)
+        assertThat(pending("u3", deadPack, mech, good)).describedAs("pack dead, kill confirmed").isEqualTo(false)
+        assertThat(pending(null, player("u1", 1, PlayerRole.WEREWOLF), mech, good)).describedAs("pack alive").isEqualTo(false)
     }
 
     @Test

@@ -31,6 +31,17 @@ object RoleRules {
     fun wolfKillers(alive: List<GamePlayer>): List<GamePlayer> =
         alive.filter { it.role.isPackWolf }.ifEmpty { alive.filter { it.role.isWolf } }
 
+    /**
+     * The killers who act in the WEREWOLF turn: [wolfKillers] less the lone mechanical wolf, who is
+     * not called by "狼人请睁眼" and kills in its own turn instead ([mechIsLoneKiller]).
+     */
+    fun wolfTurnKillers(alive: List<GamePlayer>): List<GamePlayer> =
+        wolfKillers(alive).filter { it.role != PlayerRole.MECHANICAL_WOLF }
+
+    /** True when [player] is the mechanical wolf and the only wolf left: it must kill at MECH_WOLF_PICK. */
+    fun mechIsLoneKiller(player: GamePlayer, alive: List<GamePlayer>): Boolean =
+        player.role == PlayerRole.MECHANICAL_WOLF && wolfKillers(alive).any { it.userId == player.userId }
+
     /** The player who 殉情 when [outUserId] goes out now: today's night charm, if [outUserId] is the
      *  Wolf Beauty and the charmed player is still alive. Callers never pass a duel or a declare-out. */
     fun charmVictim(outUserId: String, players: List<GamePlayer>, todaysNight: NightPhase?): String? =

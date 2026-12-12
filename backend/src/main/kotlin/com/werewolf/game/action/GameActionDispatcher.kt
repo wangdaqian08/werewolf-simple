@@ -69,7 +69,12 @@ class GameActionDispatcher(
             ActionType.BADGE_PASS, ActionType.BADGE_DESTROY -> votingPipeline.handleBadge(request, context)
 
             // ── Night: werewolf ───────────────────────────────────────────────
-            ActionType.WOLF_KILL, ActionType.WOLF_SKIP -> nightTurn(request, context, PlayerRole.WEREWOLF)
+            ActionType.WOLF_KILL, ActionType.WOLF_SKIP ->
+                if (context.nightPhase?.subPhase == NightSubPhase.MECH_WOLF_PICK) {
+                    // The lone mechanical wolf's kill is part of its own turn: it does not end the
+                    // turn (its skill action does), so the night loop is not signalled here.
+                    handlers.first { it.role == PlayerRole.WEREWOLF }.handle(request, context)
+                } else nightTurn(request, context, PlayerRole.WEREWOLF)
 
             ActionType.WOLF_SELECT -> {
                 val result = handlers.first { it.role == PlayerRole.WEREWOLF }.handle(request, context)
@@ -77,7 +82,7 @@ class GameActionDispatcher(
                     // Broadcast selection to all alive wolves (no sub-phase advance).
                     // afterCommit ordering keeps the event consistent with what
                     // /api/game/{id}/state will return on a follow-up read.
-                    val aliveWolves = RoleRules.wolfKillers(context.alivePlayers)
+                    val aliveWolves = RoleRules.wolfTurnKillers(context.alivePlayers)
                     result.events.forEach { event ->
                         aliveWolves.forEach { wolf -> stompPublisher.sendPrivateAfterCommit(wolf.userId, event) }
                     }
@@ -203,7 +208,7 @@ class GameActionDispatcher(
         onSuccess: (GameActionResult.Success) -> Unit = {},
     ): GameActionResult {
         val actor = context.alivePlayerById(request.actorUserId)
-        val holdsRole = actor != null && (if (role == PlayerRole.WEREWOLF) actor in RoleRules.wolfKillers(context.alivePlayers) else actor.role == role)
+        val holdsRole = actor != null && (if (role == PlayerRole.WEREWOLF) actor in RoleRules.wolfTurnKillers(context.alivePlayers) else actor.role == role)
         // Claim only the action's own turn while it is live: an out-of-turn request
         // must never hold another role's turn (the handler rejects it unclaimed).
         val turn = context.nightPhase

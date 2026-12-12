@@ -623,6 +623,22 @@ class GameActionDispatcherTest {
 
             assertThat(packResult).isInstanceOf(GameActionResult.Success::class.java)
         }
+
+        @Test
+        fun `the lone mechanical wolf's kill in MECH_WOLF_PICK does not end its turn`() {
+            val ctx = GameContext(
+                game(), room(),
+                listOf(player(wolfId, 1, PlayerRole.WEREWOLF, alive = false), player(mechId, 2, PlayerRole.MECHANICAL_WOLF)),
+                nightPhase = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = NightSubPhase.MECH_WOLF_PICK },
+            )
+            whenever(contextLoader.loadForUpdate(gameId)).thenReturn(ctx)
+            val handler = stubHandler(PlayerRole.WEREWOLF, GameActionResult.Success())
+
+            val result = makeDispatcher(listOf(handler)).dispatch(req(mechId, ActionType.WOLF_KILL, "u2"))
+
+            assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+            verify(nightOrchestrator, never()).submitAction(any())
+        }
     }
 
     // ── Mechanical wolf + medium routes ───────────────────────────────────────

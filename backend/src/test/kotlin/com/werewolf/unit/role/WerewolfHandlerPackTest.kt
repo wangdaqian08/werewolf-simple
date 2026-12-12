@@ -26,17 +26,17 @@ class WerewolfHandlerPackTest {
     private fun player(userId: String, seat: Int, role: PlayerRole, alive: Boolean = true) =
         GamePlayer(gameId = gameId, userId = userId, seatIndex = seat, role = role).also { it.alive = alive }
 
-    private fun ctx(vararg players: GamePlayer): GameContext {
+    private fun ctx(vararg players: GamePlayer, subPhase: NightSubPhase = NightSubPhase.WEREWOLF_PICK, room: Room? = null): GameContext {
         val game = Game(roomId = 1, hostUserId = "host").also {
             val f = Game::class.java.getDeclaredField("gameId"); f.isAccessible = true; f.set(it, gameId)
             it.phase = GamePhase.NIGHT
         }
-        val np = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = NightSubPhase.WEREWOLF_PICK }
-        return GameContext(game, Room(roomCode = "ABCD", hostUserId = "host", totalPlayers = 6), players.toList(), nightPhase = np)
+        val np = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = subPhase }
+        return GameContext(game, room ?: Room(roomCode = "ABCD", hostUserId = "host", totalPlayers = 6), players.toList(), nightPhase = np)
     }
 
-    private fun kill(actor: String, target: String = "v") =
-        GameActionRequest(gameId = gameId, actorUserId = actor, actionType = ActionType.WOLF_KILL, targetUserId = target)
+    private fun kill(actor: String, target: String = "v", type: ActionType = ActionType.WOLF_KILL) =
+        GameActionRequest(gameId = gameId, actorUserId = actor, actionType = type, targetUserId = target)
 
     @Test
     fun `mechanical wolf cannot WOLF_KILL while a pack wolf lives`() {
@@ -48,17 +48,52 @@ class WerewolfHandlerPackTest {
         assertThat(c.nightPhase?.wolfTargetUserId).isNull()
     }
 
+    private fun lonePlayers() = arrayOf(
+        player("w", 1, PlayerRole.WEREWOLF, alive = false), player("m", 2, PlayerRole.MECHANICAL_WOLF),
+        player("v", 3, PlayerRole.VILLAGER), player("v2", 4, PlayerRole.VILLAGER),
+    )
+
     @Test
-    fun `lone mechanical wolf kills once the pack is gone`() {
-        val c = ctx(
-            player("w", 1, PlayerRole.WEREWOLF, alive = false), player("m", 2, PlayerRole.MECHANICAL_WOLF),
-            player("v", 3, PlayerRole.VILLAGER),
-        )
+    fun `lone mechanical wolf does not kill in WEREWOLF_PICK - that turn is not its`() {
+        val c = ctx(*lonePlayers())
 
-        val result = WerewolfHandler(nightPhaseRepository).handle(kill("m"), c)
+        assertThat(WerewolfHandler(nightPhaseRepository).handle(kill("m"), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(c.nightPhase?.wolfTargetUserId).isNull()
+    }
 
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+    @Test
+    fun `lone mechanical wolf kills once, in its own turn MECH_WOLF_PICK`() {
+        val c = ctx(*lonePlayers(), subPhase = NightSubPhase.MECH_WOLF_PICK)
+        val handler = WerewolfHandler(nightPhaseRepository)
+
+        assertThat(handler.handle(kill("m"), c)).isInstanceOf(GameActionResult.Success::class.java)
         assertThat(c.nightPhase?.wolfTargetUserId).isEqualTo("v")
+        assertThat(handler.handle(kill("m", target = "v2"), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(c.nightPhase?.wolfTargetUserId).isEqualTo("v")
+    }
+
+    @Test
+    fun `lone mechanical wolf may not 空刀 or share a selection in MECH_WOLF_PICK, even with 空刀 on`() {
+        val room = Room(roomCode = "ABCD", hostUserId = "host", totalPlayers = 6).also { it.config = GameConfig(noKillAllowed = true) }
+        val c = ctx(*lonePlayers(), subPhase = NightSubPhase.MECH_WOLF_PICK, room = room)
+        val handler = WerewolfHandler(nightPhaseRepository)
+
+        assertThat(handler.handle(kill("m", type = ActionType.WOLF_SKIP), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(handler.handle(kill("m", type = ActionType.WOLF_SELECT), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(c.nightPhase?.wolfTargetUserId).isNull()
+    }
+
+    @Test
+    fun `nobody but the lone mechanical wolf kills in MECH_WOLF_PICK`() {
+        val c = ctx(
+            player("w", 1, PlayerRole.WEREWOLF), player("m", 2, PlayerRole.MECHANICAL_WOLF), player("v", 3, PlayerRole.VILLAGER),
+            subPhase = NightSubPhase.MECH_WOLF_PICK,
+        )
+        val handler = WerewolfHandler(nightPhaseRepository)
+
+        assertThat(handler.handle(kill("m"), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(handler.handle(kill("w"), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(c.nightPhase?.wolfTargetUserId).isNull()
     }
 
     @Test

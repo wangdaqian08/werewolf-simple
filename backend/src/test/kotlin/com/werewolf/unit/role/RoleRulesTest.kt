@@ -43,6 +43,20 @@ class RoleRulesTest {
     }
 
     @Test
+    fun `wolfTurnKillers leaves out the lone mechanical wolf, who kills in its own turn`() {
+        val mech = player(PlayerRole.MECHANICAL_WOLF, 1)
+        val wolf = player(PlayerRole.WEREWOLF, 2)
+        val gargoyle = player(PlayerRole.GARGOYLE, 3)
+        val good = player(PlayerRole.SEER, 4)
+        assertThat(RoleRules.wolfTurnKillers(listOf(mech, wolf, good))).containsExactly(wolf)
+        assertThat(RoleRules.wolfTurnKillers(listOf(mech, good))).isEmpty()
+        assertThat(RoleRules.wolfTurnKillers(listOf(gargoyle, good))).containsExactly(gargoyle)
+        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, good))).isTrue()
+        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, wolf, good))).isFalse()
+        assertThat(RoleRules.mechIsLoneKiller(gargoyle, listOf(gargoyle, good))).isFalse()
+    }
+
+    @Test
     fun `G8 - wolfKillers is the gargoyle only once it is the only wolf alive`() {
         val gargoyle = player(PlayerRole.GARGOYLE, 1)
         val wolf = player(PlayerRole.WEREWOLF, 2)
