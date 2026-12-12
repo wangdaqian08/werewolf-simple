@@ -247,7 +247,7 @@ describe('NightPhase - mechanical wolf and medium turns', () => {
     const wrapper = mount(NightPhase, {
       props: {
         ...base(
-          { subPhase: 'MECH_WOLF_PICK', dayNumber: 2, mechKillPending: true, mechWolf: mechLearn },
+          { subPhase: 'MECH_WOLF_PICK', dayNumber: 2, loneKillPending: true, mechWolf: mechLearn },
           'm1',
           'MECHANICAL_WOLF',
         ),
@@ -262,7 +262,7 @@ describe('NightPhase - mechanical wolf and medium turns', () => {
   it('lone mechanical wolf: confirming the kill emits confirm and keeps the turn open', async () => {
     const wrapper = mount(NightPhase, {
       props: base(
-        { subPhase: 'MECH_WOLF_PICK', dayNumber: 2, mechKillPending: true, mechWolf: mechLearn },
+        { subPhase: 'MECH_WOLF_PICK', dayNumber: 2, loneKillPending: true, mechWolf: mechLearn },
         'm1',
         'MECHANICAL_WOLF',
       ),
@@ -271,12 +271,12 @@ describe('NightPhase - mechanical wolf and medium turns', () => {
     await wrapper.find('[data-testid="wolf-confirm-kill"]').trigger('click')
     expect(wrapper.emitted('confirm')).toEqual([['v1']])
 
-    // The refetched state clears mechKillPending: its skill UI shows, not closed eyes.
+    // The refetched state clears loneKillPending: its skill UI shows, not closed eyes.
     await wrapper.setProps({
       nightPhase: {
         subPhase: 'MECH_WOLF_PICK',
         dayNumber: 2,
-        mechKillPending: false,
+        loneKillPending: false,
         mechWolf: mechLearn,
       },
     })
@@ -492,16 +492,57 @@ describe('NightPhase - gargoyle turn', () => {
     expect(sleeping(wrapper)).toBe(true)
   })
 
-  it('the gargoyle sees closed eyes in WEREWOLF_PICK unless it is the lone killer', () => {
-    const asPack = mountAs('g1', 'GARGOYLE', { subPhase: 'WEREWOLF_PICK', dayNumber: 2 })
-    expect(asPack.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(false)
-    expect(sleeping(asPack)).toBe(true)
-    const alone = mountAs('g1', 'GARGOYLE', {
-      subPhase: 'WEREWOLF_PICK',
-      dayNumber: 3,
-      wolfKiller: true,
+  it('the gargoyle sees closed eyes in WEREWOLF_PICK, even as the last wolf', () => {
+    const wrapper = mountAs('g1', 'GARGOYLE', { subPhase: 'WEREWOLF_PICK', dayNumber: 2 })
+    expect(wrapper.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(false)
+    expect(sleeping(wrapper)).toBe(true)
+  })
+
+  it('the last wolf, the gargoyle, checks first, then gets the wolf kill grid without 空刀 above which its result stays', async () => {
+    const checked = {
+      ...gargoyle,
+      result: {
+        kind: 'CHECK' as const,
+        targetPlayerId: 'w1',
+        targetNickname: 'w1',
+        targetSeatIndex: 3,
+        role: 'SEER' as const,
+      },
+    }
+    // GARGOYLE_PICK: no kill yet, its check comes first.
+    const wrapper = mountAs('g1', 'GARGOYLE', { subPhase: 'GARGOYLE_PICK', dayNumber: 3, gargoyle })
+    expect(wrapper.find('[data-testid="gargoyle-confirm"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(false)
+
+    await wrapper.setProps({
+      noKillAllowed: true,
+      nightPhase: {
+        subPhase: 'GARGOYLE_RESULT',
+        dayNumber: 3,
+        loneKillPending: true,
+        gargoyle: checked,
+      },
     })
-    expect(alone.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="wolf-skip-kill"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="gargoyle-result"]').attributes('data-role')).toBe('SEER')
+    expect(wrapper.find('[data-testid="gargoyle-result-confirm"]').exists()).toBe(false)
+
+    await wrapper.find('.player-grid [data-seat="2"]').trigger('click')
+    await wrapper.find('[data-testid="wolf-confirm-kill"]').trigger('click')
+    expect(wrapper.emitted('confirm')).toEqual([['v1']])
+
+    // The refetched state clears loneKillPending: its result screen with the confirm, not closed eyes.
+    await wrapper.setProps({
+      nightPhase: {
+        subPhase: 'GARGOYLE_RESULT',
+        dayNumber: 3,
+        loneKillPending: false,
+        gargoyle: checked,
+      },
+    })
+    expect(wrapper.find('[data-testid="wolf-confirm-kill"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="gargoyle-result-confirm"]').exists()).toBe(true)
   })
 })
 

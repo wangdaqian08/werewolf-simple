@@ -941,7 +941,8 @@ async function handleNightConfirm(targetId?: string) {
     case 'WEREWOLF_PICK':
       if (targetId) await action({ actionType: 'WOLF_KILL', targetId })
       break
-    case 'MECH_WOLF_PICK': {
+    case 'MECH_WOLF_PICK':
+    case 'GARGOYLE_RESULT': {
       // The last wolf's kill, before its skill: nothing is broadcast, so re-read our own state.
       if (!targetId) break
       const res = await action({ actionType: 'WOLF_KILL', targetId })

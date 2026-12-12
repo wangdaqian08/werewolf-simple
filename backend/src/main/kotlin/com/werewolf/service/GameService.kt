@@ -188,7 +188,7 @@ class GameService(
                 // ── WEREWOLF: share selected target + formatted teammate list ──────────
                 // Only the killers of the WEREWOLF turn (alive) see the pick: a dead pack wolf gets
                 // neither selectedTargetId nor wolfKiller. The mechanical wolf is not in the pack: no
-                // teammates, and as the last wolf it kills in its own turn (mechKillPending below).
+                // teammates; a lone wolf (mechanical wolf, gargoyle) kills in its own turn (loneKillPending).
                 val alivePlayers = players.filter { it.alive }
                 val wolfKiller = myPlayer != null && myPlayer in RoleRules.wolfTurnKillers(alivePlayers)
                 base["wolfKiller"] = wolfKiller
@@ -266,6 +266,13 @@ class GameService(
                     )
                 }
 
+                // ── Lone wolf: the last wolf must kill in its own turn (RoleRules.LONE_KILL_SUB_PHASES)
+                // before that turn can end; the client shows the wolf kill grid.
+                if (myPlayer != null && myPlayer.role in RoleRules.LONE_KILL_SUB_PHASES) {
+                    base["loneKillPending"] = np.subPhase == RoleRules.LONE_KILL_SUB_PHASES[myPlayer.role] &&
+                        np.wolfTargetUserId == null && RoleRules.isLoneKiller(myPlayer, alivePlayers)
+                }
+
                 // ── GARGOYLE: tonight's check or skip, every player checked so far, and the history ──
                 // Served in every night sub-phase so the client can grey out checked players.
                 if (myPlayer?.role == PlayerRole.GARGOYLE) {
@@ -336,9 +343,6 @@ class GameService(
 
                 // ── MECHANICAL WOLF: learned role, tonight's skill, and tonight's action ──
                 if (myPlayer?.role == PlayerRole.MECHANICAL_WOLF) {
-                    // The last wolf must kill before its skill: the client shows the wolf kill grid first.
-                    base["mechKillPending"] = np.subPhase == NightSubPhase.MECH_WOLF_PICK &&
-                        np.wolfTargetUserId == null && RoleRules.mechIsLoneKiller(myPlayer, alivePlayers)
                     val allNights = nightPhaseRepository.findByGameId(gameId)
                     val skillTonight = RoleRules.mechNightSkill(myPlayer, np.dayNumber, allNights)
                     fun target(id: String?) = mapOf(

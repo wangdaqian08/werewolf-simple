@@ -187,13 +187,13 @@ class MechWolfLoneKillerTurnIntegrationTest {
         assertThat(output.out).contains("game=${g.gameId}: role=WEREWOLF alive=false")
 
         // 机械狼请睁眼: it must kill first. No 空刀 (even with noKillAllowed on), no skill before the kill.
-        assertThat(nightState(g.gameId, mech)["mechKillPending"]).isEqualTo(true)
+        assertThat(nightState(g.gameId, mech)["loneKillPending"]).isEqualTo(true)
         rejected(mech, g.gameId, "WOLF_SKIP")
         rejected(mech, g.gameId, "MECH_SKIP")
         rejected(mech, g.gameId, "MECH_LEARN", g.first(PlayerRole.HUNTER).userId)
 
         ok(mech, g.gameId, "WOLF_KILL", victim.userId)
-        assertThat(nightState(g.gameId, mech)["mechKillPending"]).isEqualTo(false)
+        assertThat(nightState(g.gameId, mech)["loneKillPending"]).isEqualTo(false)
         rejected(mech, g.gameId, "WOLF_KILL", g.villagers[1].userId) // one kill a night
 
         // The kill did not end the turn: the skill action still does (it would be rejected in MECH_WOLF_RESULT).
@@ -230,7 +230,7 @@ class MechWolfLoneKillerTurnIntegrationTest {
         ok(g.token(g.packWolves.first()), g.gameId, "WOLF_KILL", g.villagers[0].userId)
 
         waitForSubPhase(g.gameId, NightSubPhase.MECH_WOLF_PICK)
-        assertThat(nightState(g.gameId, mech)["mechKillPending"]).isEqualTo(false)
+        assertThat(nightState(g.gameId, mech)["loneKillPending"]).isEqualTo(false)
         rejected(mech, g.gameId, "WOLF_KILL", g.villagers[1].userId)
         ok(mech, g.gameId, "MECH_SKIP")
         waitForSubPhase(g.gameId, NightSubPhase.MECH_WOLF_RESULT)

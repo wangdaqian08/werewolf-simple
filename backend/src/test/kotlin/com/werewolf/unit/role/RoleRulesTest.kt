@@ -4,6 +4,7 @@ import com.werewolf.game.role.MechNightSkill
 import com.werewolf.game.role.RoleRules
 import com.werewolf.model.GamePlayer
 import com.werewolf.model.NightPhase
+import com.werewolf.model.NightSubPhase
 import com.werewolf.model.PlayerRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -43,37 +44,45 @@ class RoleRulesTest {
     }
 
     @Test
-    fun `wolfTurnKillers leaves out the lone mechanical wolf, who kills in its own turn`() {
+    fun `wolfTurnKillers leaves out a lone wolf, who kills in its own turn`() {
         val mech = player(PlayerRole.MECHANICAL_WOLF, 1)
         val wolf = player(PlayerRole.WEREWOLF, 2)
         val gargoyle = player(PlayerRole.GARGOYLE, 3)
         val good = player(PlayerRole.SEER, 4)
         assertThat(RoleRules.wolfTurnKillers(listOf(mech, wolf, good))).containsExactly(wolf)
         assertThat(RoleRules.wolfTurnKillers(listOf(mech, good))).isEmpty()
-        assertThat(RoleRules.wolfTurnKillers(listOf(gargoyle, good))).containsExactly(gargoyle)
-        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, good))).isTrue()
-        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, wolf, good))).isFalse()
-        assertThat(RoleRules.mechIsLoneKiller(gargoyle, listOf(gargoyle, good))).isFalse()
+        assertThat(RoleRules.wolfTurnKillers(listOf(gargoyle, wolf, good))).containsExactly(wolf)
+        assertThat(RoleRules.wolfTurnKillers(listOf(gargoyle, good))).isEmpty()
+        assertThat(RoleRules.isLoneKiller(mech, listOf(mech, good))).isTrue()
+        assertThat(RoleRules.isLoneKiller(mech, listOf(mech, wolf, good))).isFalse()
+        assertThat(RoleRules.isLoneKiller(gargoyle, listOf(gargoyle, good))).isTrue()
+        assertThat(RoleRules.isLoneKiller(gargoyle, listOf(gargoyle, wolf, good))).isFalse()
+        assertThat(RoleRules.isLoneKiller(wolf, listOf(wolf, good))).describedAs("a pack wolf is never a lone killer").isFalse()
+        assertThat(RoleRules.LONE_KILL_SUB_PHASES).isEqualTo(
+            mapOf(PlayerRole.MECHANICAL_WOLF to NightSubPhase.MECH_WOLF_PICK, PlayerRole.GARGOYLE to NightSubPhase.GARGOYLE_RESULT),
+        )
     }
 
     @Test
-    fun `the mechanical wolf may kill only once no other wolf is alive - every pack role counts`() {
-        val mech = player(PlayerRole.MECHANICAL_WOLF, 1)
+    fun `a lone wolf may kill only once no other wolf is alive - every pack role counts`() {
         val good = player(PlayerRole.SEER, 2)
         val packRoles = PlayerRole.entries.filter { it.isPackWolf }
         assertThat(packRoles).containsExactlyInAnyOrder(
             PlayerRole.WEREWOLF, PlayerRole.WHITE_WOLF_KING, PlayerRole.BLACK_WOLF_KING, PlayerRole.WOLF_BEAUTY,
         )
-        for (role in packRoles) {
-            val other = player(role, 3)
-            assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, other, good))).describedAs("$role alive").isFalse()
-            assertThat(RoleRules.wolfTurnKillers(listOf(mech, other, good))).describedAs("$role alive").containsExactly(other)
+        for (loneRole in listOf(PlayerRole.MECHANICAL_WOLF, PlayerRole.GARGOYLE)) {
+            val lone = player(loneRole, 1)
+            for (role in packRoles) {
+                val other = player(role, 3)
+                assertThat(RoleRules.isLoneKiller(lone, listOf(lone, other, good))).describedAs("$loneRole, $role alive").isFalse()
+                assertThat(RoleRules.wolfTurnKillers(listOf(lone, other, good))).describedAs("$loneRole, $role alive").containsExactly(other)
+            }
+            // Every other wolf dead (absent from the alive list): the lone wolf kills, and not in the WEREWOLF turn.
+            assertThat(RoleRules.isLoneKiller(lone, listOf(lone, good))).describedAs(loneRole.name).isTrue()
+            assertThat(RoleRules.wolfTurnKillers(listOf(lone, good))).describedAs(loneRole.name).isEmpty()
+            // A dead lone wolf never kills.
+            assertThat(RoleRules.isLoneKiller(lone, listOf(good))).describedAs(loneRole.name).isFalse()
         }
-        // Every other wolf dead (absent from the alive list): the mechanical wolf kills, and not in the WEREWOLF turn.
-        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, good))).isTrue()
-        assertThat(RoleRules.wolfTurnKillers(listOf(mech, good))).isEmpty()
-        // A dead mechanical wolf never kills.
-        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(good))).isFalse()
     }
 
     @Test

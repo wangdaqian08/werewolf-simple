@@ -70,9 +70,9 @@ class GameActionDispatcher(
 
             // ── Night: werewolf ───────────────────────────────────────────────
             ActionType.WOLF_KILL, ActionType.WOLF_SKIP ->
-                if (context.nightPhase?.subPhase == NightSubPhase.MECH_WOLF_PICK) {
-                    // The lone mechanical wolf's kill is part of its own turn: it does not end the
-                    // turn (its skill action does), so the night loop is not signalled here.
+                if (context.nightPhase?.subPhase in RoleRules.LONE_KILL_SUB_PHASES.values) {
+                    // A lone wolf's kill is part of its own turn: it does not end the turn (the
+                    // wolf's own action does), so the night loop is not signalled here.
                     handlers.first { it.role == PlayerRole.WEREWOLF }.handle(request, context)
                 } else nightTurn(request, context, PlayerRole.WEREWOLF)
 

@@ -139,6 +139,7 @@ class WerewolfHandlerPackTest {
         val c = ctx(
             player("w", 1, PlayerRole.WEREWOLF, alive = false), player("g", 2, PlayerRole.GARGOYLE),
             player("m", 3, PlayerRole.MIXED_BLOOD), player("v", 4, PlayerRole.VILLAGER),
+            subPhase = NightSubPhase.GARGOYLE_RESULT,
         )
         val handler = WerewolfHandler(nightPhaseRepository)
 
@@ -147,16 +148,42 @@ class WerewolfHandlerPackTest {
     }
 
     @Test
-    fun `G8 - the lone gargoyle kills once every other wolf is gone`() {
-        val c = ctx(
+    fun `G8 - the lone gargoyle kills once every other wolf is gone, in its own turn GARGOYLE_RESULT`() {
+        val players = arrayOf(
+            player("w", 1, PlayerRole.WEREWOLF, alive = false), player("g", 2, PlayerRole.GARGOYLE),
+            player("v", 3, PlayerRole.VILLAGER), player("v2", 4, PlayerRole.VILLAGER),
+        )
+        val wolfTurn = ctx(*players)
+        assertThat(WerewolfHandler(nightPhaseRepository).handle(kill("g"), wolfTurn))
+            .describedAs("not in WEREWOLF_PICK").isInstanceOf(GameActionResult.Rejected::class.java)
+
+        val checkTurn = ctx(*players, subPhase = NightSubPhase.GARGOYLE_PICK)
+        assertThat(WerewolfHandler(nightPhaseRepository).handle(kill("g"), checkTurn))
+            .describedAs("not before its check (先验后刀)").isInstanceOf(GameActionResult.Rejected::class.java)
+
+        val c = ctx(*players, subPhase = NightSubPhase.GARGOYLE_RESULT)
+        val handler = WerewolfHandler(nightPhaseRepository)
+        assertThat(handler.handle(kill("g"), c)).isInstanceOf(GameActionResult.Success::class.java)
+        assertThat(c.nightPhase?.wolfTargetUserId).isEqualTo("v")
+        assertThat(handler.handle(kill("g", target = "v2"), c)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(c.nightPhase?.wolfTargetUserId).isEqualTo("v")
+    }
+
+    @Test
+    fun `G8 - the lone gargoyle may not 空刀, even with 空刀 on, and kills only in its own sub-phase`() {
+        val room = Room(roomCode = "ABCD", hostUserId = "host", totalPlayers = 6).also { it.config = GameConfig(noKillAllowed = true) }
+        val players = arrayOf(
             player("w", 1, PlayerRole.WEREWOLF, alive = false), player("g", 2, PlayerRole.GARGOYLE),
             player("v", 3, PlayerRole.VILLAGER),
         )
-
-        val result = WerewolfHandler(nightPhaseRepository).handle(kill("g"), c)
-
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-        assertThat(c.nightPhase?.wolfTargetUserId).isEqualTo("v")
+        val c = ctx(*players, subPhase = NightSubPhase.GARGOYLE_RESULT, room = room)
+        assertThat(WerewolfHandler(nightPhaseRepository).handle(kill("g", type = ActionType.WOLF_SKIP), c))
+            .isInstanceOf(GameActionResult.Rejected::class.java)
+        // MECH_WOLF_PICK is the mechanical wolf's kill sub-phase, not the gargoyle's.
+        val mechTurn = ctx(*players, subPhase = NightSubPhase.MECH_WOLF_PICK)
+        assertThat(WerewolfHandler(nightPhaseRepository).handle(kill("g"), mechTurn)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(c.nightPhase?.wolfTargetUserId).isNull()
+        assertThat(mechTurn.nightPhase?.wolfTargetUserId).isNull()
     }
 
     @Test

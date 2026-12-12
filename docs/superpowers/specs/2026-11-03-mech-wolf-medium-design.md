@@ -142,7 +142,7 @@ Sources:
 - Night screens:
   - The mechanical wolf turn: learn, then check, poison, protect, or no action; plus its result screen.
   - The medium turn: pick and result. The result shows a role name.
-  - The mechanical wolf always sees the normal "eyes closed" screen during `WEREWOLF_PICK`. When it is alone (W6), its own turn opens on the wolf kill grid (no 空刀 button, `mechKillPending`), then its skill UI.
+  - The mechanical wolf always sees the normal "eyes closed" screen during `WEREWOLF_PICK`. When it is alone (W6), its own turn opens on the wolf kill grid (no 空刀 button, `loneKillPending`), then its skill UI.
   - Any `isWolf`-based check in the frontend gets the same pack-versus-mechanical-wolf review. Examples: `wolfVariant`, `isWolfTarget`.
 - The game review and role history show the mechanical wolf's learning and its skill use, and the medium's checks.
 

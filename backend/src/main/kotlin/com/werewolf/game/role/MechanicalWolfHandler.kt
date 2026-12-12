@@ -59,7 +59,7 @@ class MechanicalWolfHandler(
         if (nightPhase.subPhase != NightSubPhase.MECH_WOLF_PICK)
             return GameActionResult.Rejected("Not in MECH_WOLF_PICK sub-phase")
         // The last wolf must kill (WOLF_KILL, same sub-phase) before its skill ends the turn.
-        if (RoleRules.mechIsLoneKiller(actor, context.alivePlayers) && nightPhase.wolfTargetUserId == null)
+        if (RoleRules.isLoneKiller(actor, context.alivePlayers) && nightPhase.wolfTargetUserId == null)
             return GameActionResult.Rejected("The mechanical wolf must kill a player first")
         if (action.actionType == ActionType.MECH_SKIP) return GameActionResult.Success()
 

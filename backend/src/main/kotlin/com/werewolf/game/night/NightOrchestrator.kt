@@ -782,8 +782,8 @@ class NightOrchestrator(
                 }
                 continue
             }
-            // The pack (or a lone gargoyle) acts in the WEREWOLF turn. A lone mechanical wolf kills in its
-            // own turn, so with only it left this turn runs out like a dead role's.
+            // Only the living pack acts in the WEREWOLF turn. A lone wolf (mechanical wolf, gargoyle) kills
+            // in its own turn, so with only it left this turn runs out like a dead role's.
             val isAlive = if (role == PlayerRole.WEREWOLF) RoleRules.wolfTurnKillers(context.alivePlayers).isNotEmpty()
             else context.alivePlayers.any { it.role == role }
 

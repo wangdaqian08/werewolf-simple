@@ -639,6 +639,22 @@ class GameActionDispatcherTest {
             assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
             verify(nightOrchestrator, never()).submitAction(any())
         }
+
+        @Test
+        fun `G8 - the lone gargoyle's kill in GARGOYLE_RESULT does not end its turn`() {
+            val ctx = GameContext(
+                game(), room(),
+                listOf(player(wolfId, 1, PlayerRole.WEREWOLF, alive = false), player("gargoyle", 2, PlayerRole.GARGOYLE)),
+                nightPhase = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = NightSubPhase.GARGOYLE_RESULT },
+            )
+            whenever(contextLoader.loadForUpdate(gameId)).thenReturn(ctx)
+            val handler = stubHandler(PlayerRole.WEREWOLF, GameActionResult.Success())
+
+            val result = makeDispatcher(listOf(handler)).dispatch(req("gargoyle", ActionType.WOLF_KILL, "u2"))
+
+            assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+            verify(nightOrchestrator, never()).submitAction(any())
+        }
     }
 
     // ── Mechanical wolf + medium routes ───────────────────────────────────────

@@ -6,7 +6,8 @@
  *  N2: the seer is greyed out (G4, whole game); it checks pack wolf B and sees 狼人,
  *      but B never becomes its teammate (G13).
  *  D2: pack wolf B is voted out.
- *  N3: it checks a villager, then — the pack gone — makes the kill itself (G8).
+ *  N3: the pack gone, it checks a villager, then makes the kill itself in its own turn
+ *      (G8, 先驗後刀): the kill grid, without 空刀, under its result; the WEREWOLF turn runs out.
  *  D3: the gargoyle is voted out; the review lists its checks (G15).
  *
  *
@@ -134,8 +135,17 @@ test.describe('Gargoyle (real backend)', () => {
     const turn = gPage.getByTestId('gargoyle-turn')
     const result = gPage.getByTestId('gargoyle-result')
 
-    /** The gargoyle's own turn (first of the night): check [target], expect [role]. */
-    async function gargoyleChecks(n: number, target: BotInfo, role: string, greyed: number[]) {
+    /**
+     * The gargoyle's own turn (first of the night): check [target], expect [role]. As the last
+     * wolf it then kills [kill] before it may confirm (G8).
+     */
+    async function gargoyleChecks(
+      n: number,
+      target: BotInfo,
+      role: string,
+      greyed: number[],
+      kill?: BotInfo,
+    ) {
       await reach(game, 'GARGOYLE_PICK')
       await expect(turn).toBeVisible({ timeout: scale(10_000) })
       for (const seat of greyed) {
@@ -152,6 +162,20 @@ test.describe('Gargoyle (real backend)', () => {
       await expect(result).toHaveAttribute('data-role', role)
       await expect(result).toHaveAttribute('data-checked-seat', String(target.seat))
       await captureSnapshot(game.pages, testInfo, `n${n}-gargoyle-${role}`)
+      if (kill) {
+        const victimSlot = gPage.locator(`.player-grid [data-seat="${kill.seat}"]`)
+        await expect(victimSlot, 'the lone gargoyle gets the kill grid').toBeVisible({
+          timeout: scale(10_000),
+        })
+        await expect(gPage.getByTestId('wolf-skip-kill'), 'no 空刀 for the last wolf').toHaveCount(
+          0,
+        )
+        await expect(gPage.getByTestId('gargoyle-result-confirm')).toHaveCount(0)
+        await victimSlot.click()
+        await gPage.getByTestId('wolf-confirm-kill').click()
+        await expect(victimSlot).toBeHidden({ timeout: scale(10_000) })
+        await captureSnapshot(game.pages, testInfo, `n${n}-gargoyle-kill`)
+      }
       await gPage.getByTestId('gargoyle-result-confirm').click()
     }
 
@@ -193,16 +217,9 @@ test.describe('Gargoyle (real backend)', () => {
     )
     expect(await isAlive(game, wolfB.seat), 'pack wolf B voted out').toBe(false)
 
-    // ── N3: the pack is gone; the gargoyle checks first, then kills (G8, 先驗後刀) ──
-    await gargoyleChecks(3, checked as BotInfo, 'VILLAGER', [seer.seat, wolfB.seat])
-    await reach(game, 'WEREWOLF_PICK')
-    const victimSlot = gPage.locator(`.player-grid [data-seat="${victim.seat}"]`)
-    await expect(victimSlot, 'the lone gargoyle gets the kill grid').toBeVisible({
-      timeout: scale(10_000),
-    })
-    await victimSlot.click()
-    await gPage.getByTestId('wolf-confirm-kill').click()
-    await captureSnapshot(game.pages, testInfo, 'n3-gargoyle-kill')
+    // ── N3: the pack is gone; in its own turn the gargoyle checks first, then kills (G8, 先驗後刀).
+    // Nobody acts in the WEREWOLF turn: it runs out by itself (restOfNight waits for WITCH_ACT).
+    await gargoyleChecks(3, checked as BotInfo, 'VILLAGER', [seer.seat, wolfB.seat], victim)
     await restOfNight({ seerChecks: checked as BotInfo, guardProtects: guard })
     // Night deaths apply at the host's reveal, which completeDay (D3) performs.
 

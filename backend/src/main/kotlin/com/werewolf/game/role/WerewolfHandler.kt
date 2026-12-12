@@ -56,8 +56,8 @@ class WerewolfHandler(
     override fun acceptedActions(phase: GamePhase, subPhase: String?): Set<ActionType> = when {
         phase == GamePhase.NIGHT && subPhase == NightSubPhase.WEREWOLF_PICK.name ->
             setOf(ActionType.WOLF_KILL, ActionType.WOLF_SELECT, ActionType.WOLF_SKIP)
-        // The lone mechanical wolf's kill, in its own turn (see RoleRules.mechIsLoneKiller).
-        phase == GamePhase.NIGHT && subPhase == NightSubPhase.MECH_WOLF_PICK.name -> setOf(ActionType.WOLF_KILL)
+        // A lone wolf's kill, in its own turn (see RoleRules.isLoneKiller).
+        phase == GamePhase.NIGHT && RoleRules.LONE_KILL_SUB_PHASES.values.any { it.name == subPhase } -> setOf(ActionType.WOLF_KILL)
         else -> emptySet()
     }
 
@@ -74,16 +74,17 @@ class WerewolfHandler(
 
         val nightPhase = context.nightPhase
             ?: return GameActionResult.Rejected("No active night phase")
-        if (nightPhase.subPhase == NightSubPhase.MECH_WOLF_PICK) {
-            // The lone mechanical wolf kills in its own turn: one confirmed kill, no 空刀, no shared selection.
-            if (!RoleRules.mechIsLoneKiller(actor, context.alivePlayers))
-                return GameActionResult.Rejected("Only the last wolf, the mechanical wolf, kills in its own turn")
+        if (nightPhase.subPhase in RoleRules.LONE_KILL_SUB_PHASES.values) {
+            // A lone wolf kills in its own turn: one confirmed kill, no 空刀, no shared selection.
+            if (!RoleRules.isLoneKiller(actor, context.alivePlayers) ||
+                RoleRules.LONE_KILL_SUB_PHASES[actor.role] != nightPhase.subPhase)
+                return GameActionResult.Rejected("Only the last wolf kills, in its own turn")
             if (action.actionType != ActionType.WOLF_KILL)
-                return GameActionResult.Rejected("The mechanical wolf must kill a player tonight")
+                return GameActionResult.Rejected("The last wolf must kill a player tonight")
             if (nightPhase.wolfTargetUserId != null)
                 return GameActionResult.Rejected("Kill already confirmed")
         } else {
-            // A lone gargoyle kills here only once the pack is gone; a lone mechanical wolf never does.
+            // Only the living pack kills here; a lone wolf kills in its own turn.
             if (actor !in RoleRules.wolfTurnKillers(context.alivePlayers))
                 return GameActionResult.Rejected("Not a killer in the werewolf turn")
             if (nightPhase.subPhase != NightSubPhase.WEREWOLF_PICK)
