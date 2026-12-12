@@ -84,6 +84,26 @@ class WerewolfHandlerPackTest {
     }
 
     @Test
+    fun `a living 白狼王, 黑狼王 or 狼美人 still attacks in WEREWOLF_PICK, so the mechanical wolf does not kill`() {
+        for (role in listOf(PlayerRole.WHITE_WOLF_KING, PlayerRole.BLACK_WOLF_KING, PlayerRole.WOLF_BEAUTY)) {
+            val players = arrayOf(
+                player("w", 1, PlayerRole.WEREWOLF, alive = false), player("k", 2, role),
+                player("m", 3, PlayerRole.MECHANICAL_WOLF), player("v", 4, PlayerRole.VILLAGER),
+            )
+            val pick = ctx(*players)
+            val handler = WerewolfHandler(nightPhaseRepository)
+
+            assertThat(handler.handle(kill("m"), pick)).describedAs("$role alive: mech in WEREWOLF_PICK").isInstanceOf(GameActionResult.Rejected::class.java)
+            assertThat(handler.handle(kill("k"), pick)).describedAs("$role attacks").isInstanceOf(GameActionResult.Success::class.java)
+            assertThat(pick.nightPhase?.wolfTargetUserId).isEqualTo("v")
+
+            val mechTurn = ctx(*players, subPhase = NightSubPhase.MECH_WOLF_PICK)
+            assertThat(WerewolfHandler(nightPhaseRepository).handle(kill("m"), mechTurn))
+                .describedAs("$role alive: mech in its own turn").isInstanceOf(GameActionResult.Rejected::class.java)
+        }
+    }
+
+    @Test
     fun `nobody but the lone mechanical wolf kills in MECH_WOLF_PICK`() {
         val c = ctx(
             player("w", 1, PlayerRole.WEREWOLF), player("m", 2, PlayerRole.MECHANICAL_WOLF), player("v", 3, PlayerRole.VILLAGER),
