@@ -3,6 +3,7 @@ package com.werewolf.game.role
 import com.werewolf.model.GamePlayer
 import com.werewolf.model.LearnedSkill
 import com.werewolf.model.NightPhase
+import com.werewolf.model.NightSubPhase
 import com.werewolf.model.PlayerRole
 
 enum class MechNightSkill { LEARN, CHECK_ROLE, CHECK_ALIGNMENT, POISON, PROTECT, NONE }
@@ -30,6 +31,37 @@ object RoleRules {
      */
     fun wolfKillers(alive: List<GamePlayer>): List<GamePlayer> =
         alive.filter { it.role.isPackWolf }.ifEmpty { alive.filter { it.role.isWolf } }
+
+    /**
+     * The killers who act in the WEREWOLF turn: the living pack only. A lone wolf (mechanical wolf
+     * or gargoyle) is not called by "狼人请睁眼" and kills in its own turn instead ([isLoneKiller]).
+     */
+    fun wolfTurnKillers(alive: List<GamePlayer>): List<GamePlayer> =
+        wolfKillers(alive).filter { it.role.isPackWolf }
+
+    /**
+     * The living players a night turn of [role] waits for, who must be exactly the ones its
+     * open-eyes audio wakes: the living pack for the WEREWOLF turn (「狼人请睁眼」), otherwise
+     * the living holders of [role]. No one: the turn runs out like a dead role's.
+     */
+    fun nightTurnActors(role: PlayerRole, alive: List<GamePlayer>): List<GamePlayer> =
+        if (role == PlayerRole.WEREWOLF) wolfTurnKillers(alive) else alive.filter { it.role == role }
+
+    /**
+     * The sub-phase of its own turn in which each lone wolf, once the last wolf, kills: the mechanical
+     * wolf before its skill (MECH_WOLF_PICK), the gargoyle after its check (GARGOYLE_RESULT, 先验后刀).
+     */
+    val LONE_KILL_SUB_PHASES: Map<PlayerRole, NightSubPhase> = mapOf(
+        PlayerRole.MECHANICAL_WOLF to NightSubPhase.MECH_WOLF_PICK,
+        PlayerRole.GARGOYLE to NightSubPhase.GARGOYLE_RESULT,
+    )
+
+    /**
+     * True when [player] is a lone wolf (mechanical wolf or gargoyle) and no pack wolf is alive:
+     * it must kill in its own turn, at [LONE_KILL_SUB_PHASES], before that turn can end.
+     */
+    fun isLoneKiller(player: GamePlayer, alive: List<GamePlayer>): Boolean =
+        player.role in LONE_KILL_SUB_PHASES && wolfKillers(alive).any { it.userId == player.userId }
 
     /** The player who 殉情 when [outUserId] goes out now: today's night charm, if [outUserId] is the
      *  Wolf Beauty and the charmed player is still alive. Callers never pass a duel or a declare-out. */

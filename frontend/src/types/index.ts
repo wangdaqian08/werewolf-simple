@@ -1111,7 +1111,8 @@ export interface NightPhaseState {
   // Werewolf
   teammates?: string[] // teammate "seat·nick" display strings (only sent to pack wolves)
   teammateUserIds?: string[] // same teammates by userId (the grid marks these seats)
-  wolfKiller?: boolean // true when I am the one allowed to kill tonight (the pack, or the lone mechanical wolf)
+  wolfKiller?: boolean // true when I kill in the WEREWOLF turn (the living pack only)
+  loneKillPending?: boolean // mechanical wolf / gargoyle, last wolf alive, in its kill sub-phase (MECH_WOLF_PICK / GARGOYLE_RESULT): must kill before its turn ends
   selectedTargetId?: string // player I've tapped as my target
   wolfBeautyUserId?: string | null // pack wolves only: which teammate is the 狼美人
   // Seer result

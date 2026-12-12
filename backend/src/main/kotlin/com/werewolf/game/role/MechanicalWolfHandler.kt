@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component
 /**
  * Mechanical wolf night turn. It always walks both MECH_WOLF_PICK and MECH_WOLF_RESULT,
  * whatever it does (learn, check, poison, protect or skip), so the sequence is no tell.
+ * Once it is the last wolf it also kills, in MECH_WOLF_PICK and before its skill (the WEREWOLF
+ * turn runs out like a dead role's); the kill itself is [WerewolfHandler]'s WOLF_KILL.
  * What it may do tonight is [RoleRules.mechNightSkill]; the effects of poison and protect
  * are resolved by the night orchestrator.
  */
@@ -56,6 +58,9 @@ class MechanicalWolfHandler(
 
         if (nightPhase.subPhase != NightSubPhase.MECH_WOLF_PICK)
             return GameActionResult.Rejected("Not in MECH_WOLF_PICK sub-phase")
+        // The last wolf must kill (WOLF_KILL, same sub-phase) before its skill ends the turn.
+        if (RoleRules.isLoneKiller(actor, context.alivePlayers) && nightPhase.wolfTargetUserId == null)
+            return GameActionResult.Rejected("The mechanical wolf must kill a player first")
         if (action.actionType == ActionType.MECH_SKIP) return GameActionResult.Success()
 
         val skill = RoleRules.mechNightSkill(actor, nightPhase.dayNumber, context.allNightPhases)

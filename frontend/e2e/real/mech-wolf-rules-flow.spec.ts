@@ -12,7 +12,8 @@
  *        M3  the medium checking the unlearned mech sees MECHANICAL_WOLF;
  *            the witch poisons one pack wolf.
  *    D1      the village votes the other pack wolf out.
- *    N2  W6  the mech is the lone killer and kills from its own browser;
+ *    N2  W6  the mech is the lone killer: the wolf turn runs out by itself and the
+ *            mech kills from its own browser in its own turn, before its skill;
  *        W4  it learns the medium;
  *        M3  the medium now sees MEDIUM (learned earlier the same night).
  *    D2  W3  the pack is dead but the game goes on: the mech counts as a wolf.
@@ -122,12 +123,20 @@ async function mechTurn(
   await mechPage.getByTestId('mech-result-confirm').click()
 }
 
-/** W6: the lone mechanical wolf kills in the normal wolf turn, from its own browser. */
+/**
+ * W6: the lone mechanical wolf kills in its own turn (机械狼请睁眼), from its own browser, on the
+ * wolf kill grid and with no 空刀; its skill UI follows. The wolf turn before it runs out with no action.
+ */
 async function mechKills(ctx: GameContext, mechPage: Page, seat: number): Promise<void> {
-  await reach(ctx, 'WEREWOLF_PICK')
-  await waitForUiSubPhase(mechPage, 'WEREWOLF_PICK')
+  await reach(ctx, 'MECH_WOLF_PICK')
+  await waitForUiSubPhase(mechPage, 'MECH_WOLF_PICK')
+  const confirmKill = mechPage.getByTestId('wolf-confirm-kill')
+  await expect(confirmKill).toBeVisible({ timeout: scale(10_000) })
+  await expect(mechPage.getByTestId('wolf-skip-kill'), 'the last wolf may not skip its kill').toHaveCount(0)
   await mechPage.locator(`.player-grid [data-seat="${seat}"]`).click()
-  await mechPage.getByTestId('wolf-confirm-kill').click()
+  await confirmKill.click()
+  // The kill does not end the turn: the skill UI replaces the kill grid.
+  await expect(confirmKill).toHaveCount(0, { timeout: scale(10_000) })
 }
 
 async function mediumChecks(

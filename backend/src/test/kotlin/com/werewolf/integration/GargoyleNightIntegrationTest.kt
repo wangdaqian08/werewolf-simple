@@ -40,7 +40,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 /**
  * Night-flow guarantees for the gargoyle (石像鬼) end to end, through POST /api/game/action:
  * its turn is the first of the night, a dead gargoyle's turn plays the same, the lone gargoyle
- * kills under the normal witch/guard rules, and its checks reach only the gargoyle and the review.
+ * kills in its own turn (after its check, before its confirm, no 空刀) under the normal witch/guard rules, and its
+ * checks reach only the gargoyle and the review.
  *
  * Context config deliberately mirrors [MechWolfMediumNightIntegrationTest] (same annotations,
  * same single `@MockitoSpyBean StompPublisher`) so they share one cached Spring context and one
@@ -114,6 +115,11 @@ class GargoyleNightIntegrationTest {
         assertThat(resp.statusCode).describedAs("$actionType accepted, body=${resp.body}").isEqualTo(HttpStatus.OK)
     }
 
+    private fun rejected(token: String, gameId: Int, actionType: String, target: String? = null) {
+        val resp = act(token, gameId, actionType, target)
+        assertThat(resp.statusCode).describedAs("$actionType rejected, body=${resp.body}").isNotEqualTo(HttpStatus.OK)
+    }
+
     private fun get(path: String, token: String): Map<*, *> =
         restTemplate.exchange(path, HttpMethod.GET, HttpEntity<Nothing>(headers(token)), Map::class.java).body!!
 
@@ -123,7 +129,7 @@ class GargoyleNightIntegrationTest {
     private fun state(g: Game, p: GamePlayer): Map<*, *> = get("/api/game/${g.gameId}/state", g.token(p))
 
     /** 12 players, 4 wolves (the gargoyle + 3 pack), no sheriff; roles confirmed. */
-    private fun setupGame(prefix: String, roles: List<String> = GRAVEKEEPER_BOARD): Game {
+    private fun setupGame(prefix: String, roles: List<String> = GRAVEKEEPER_BOARD, noKillAllowed: Boolean = false): Game {
         val (hostToken, hostId) = login("${prefix}H")
         val guests = (1..11).map { login("${prefix}G$it") }
 
@@ -139,6 +145,7 @@ class GargoyleNightIntegrationTest {
                         "roles" to roles,
                         "hasSheriff" to false,
                         "guardSkipAllowed" to true,
+                        "noKillAllowed" to noKillAllowed,
                     ),
                 ),
                 headers(hostToken),
@@ -197,7 +204,11 @@ class GargoyleNightIntegrationTest {
     private fun waitForNightOver(g: Game, day: Int) =
         waitFor("dawn of night $day") { broadcasts(g.gameId).count(::isDawnAudio) >= day }
 
-    /** One night through every role's turn. [gargoyleAction] = (actionType, target), or null when it is dead. */
+    /**
+     * One night through every role's turn. [gargoyleAction] = (actionType, target), or null when it is dead.
+     * When [killer] is the gargoyle (the last wolf), it kills in its own turn after [gargoyleAction], at
+     * GARGOYLE_RESULT before its confirm, and the WEREWOLF turn runs out by itself.
+     */
     private fun driveNight(
         g: Game, day: Int,
         gargoyleAction: Pair<String, String?>?,
@@ -207,16 +218,20 @@ class GargoyleNightIntegrationTest {
         onGargoyleResult: () -> Unit = {},
         waitForDawn: Boolean = true,
     ) {
+        val loneGargoyle = killer.role == PlayerRole.GARGOYLE
         if (gargoyleAction != null) {
             waitForSubPhase(g, day, NightSubPhase.GARGOYLE_PICK)
             ok(g.token(g.gargoyle), g.gameId, gargoyleAction.first, gargoyleAction.second)
             waitForSubPhase(g, day, NightSubPhase.GARGOYLE_RESULT)
+            if (loneGargoyle) ok(g.token(killer), g.gameId, "WOLF_KILL", killTarget.userId)
             onGargoyleResult()
             ok(g.token(g.gargoyle), g.gameId, "GARGOYLE_CONFIRM")
         }
 
-        waitForSubPhase(g, day, NightSubPhase.WEREWOLF_PICK)
-        ok(g.token(killer), g.gameId, "WOLF_KILL", killTarget.userId)
+        if (!loneGargoyle) {
+            waitForSubPhase(g, day, NightSubPhase.WEREWOLF_PICK)
+            ok(g.token(killer), g.gameId, "WOLF_KILL", killTarget.userId)
+        }
 
         waitForSubPhase(g, day, NightSubPhase.WITCH_ACT)
         ok(g.token(g.first(PlayerRole.WITCH)), g.gameId, "WITCH_ACT", payload = mapOf("useAntidote" to witchSaves))
@@ -336,6 +351,58 @@ class GargoyleNightIntegrationTest {
     }
 
     @Test
+    fun `G8 - the lone gargoyle checks, then kills in its own turn - the WEREWOLF turn runs out, no 空刀`() {
+        val g = setupGame("GLK", noKillAllowed = true)
+        kill(*g.pack.toTypedArray())
+        val gar = g.token(g.gargoyle)
+        val (v1, v2) = g.villagers
+        ok(g.hostToken, g.gameId, "START_NIGHT")
+
+        @Suppress("UNCHECKED_CAST")
+        fun night() = state(g, g.gargoyle)["nightPhase"] as Map<String, Any?>
+        // 先验后刀: the check comes first, and no kill is taken before it.
+        waitForSubPhase(g, 1, NightSubPhase.GARGOYLE_PICK)
+        assertThat(night()["loneKillPending"]).isEqualTo(false)
+        rejected(gar, g.gameId, "WOLF_KILL", v1.userId)
+        ok(gar, g.gameId, "GARGOYLE_CHECK", g.first(PlayerRole.SEER).userId)
+
+        waitForSubPhase(g, 1, NightSubPhase.GARGOYLE_RESULT)
+        assertThat(night()["loneKillPending"]).isEqualTo(true)
+        rejected(gar, g.gameId, "WOLF_SKIP")
+        rejected(gar, g.gameId, "GARGOYLE_CONFIRM")
+        ok(gar, g.gameId, "WOLF_KILL", v1.userId)
+        assertThat(night()["loneKillPending"]).isEqualTo(false)
+        assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 1).orElseThrow().subPhase)
+            .describedAs("the kill does not end the turn").isEqualTo(NightSubPhase.GARGOYLE_RESULT)
+        rejected(gar, g.gameId, "WOLF_KILL", v2.userId) // one kill a night
+        ok(gar, g.gameId, "GARGOYLE_CONFIRM")
+
+        // Nobody acts in the WEREWOLF turn: it runs out like a dead role's, and the gargoyle may not kill there.
+        waitForSubPhase(g, 1, NightSubPhase.WEREWOLF_PICK)
+        assertThat(night()["wolfKiller"]).isEqualTo(false)
+        rejected(gar, g.gameId, "WOLF_KILL", v2.userId)
+        waitForSubPhase(g, 1, NightSubPhase.WITCH_ACT)
+        assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 1).orElseThrow().wolfTargetUserId)
+            .isEqualTo(v1.userId)
+    }
+
+    @Test
+    fun `G8 - with a pack wolf alive the gargoyle has no kill in its own turn`() {
+        val g = setupGame("GLP")
+        val gar = g.token(g.gargoyle)
+        ok(g.hostToken, g.gameId, "START_NIGHT")
+        waitForSubPhase(g, 1, NightSubPhase.GARGOYLE_PICK)
+        ok(gar, g.gameId, "GARGOYLE_SKIP")
+        waitForSubPhase(g, 1, NightSubPhase.GARGOYLE_RESULT)
+        @Suppress("UNCHECKED_CAST")
+        val night = state(g, g.gargoyle)["nightPhase"] as Map<String, Any?>
+        assertThat(night["loneKillPending"]).isEqualTo(false)
+        rejected(gar, g.gameId, "WOLF_KILL", g.villagers[0].userId)
+        ok(gar, g.gameId, "GARGOYLE_CONFIRM")
+        waitForSubPhase(g, 1, NightSubPhase.WEREWOLF_PICK)
+    }
+
+    @Test
     fun `G8 - the lone gargoyle's kill is saved by the witch`() {
         val g = setupGame("GLW")
         kill(*g.pack.toTypedArray())
@@ -368,11 +435,12 @@ class GargoyleNightIntegrationTest {
         kill(*g.pack.toTypedArray(), v1, v2)
         ok(g.hostToken, g.gameId, "START_NIGHT")
 
-        // While the gargoyle waits in its own turn it is the killer already, and sees no teammates.
+        // The gargoyle kills in its own turn, then checks; it is no killer of the WEREWOLF turn and sees no teammates.
         driveNight(g, 1, "GARGOYLE_CHECK" to seer.userId, g.gargoyle, v3, onGargoyleResult = {
             @Suppress("UNCHECKED_CAST")
             val night = state(g, g.gargoyle)["nightPhase"] as Map<String, Any?>
-            assertThat(night["wolfKiller"]).isEqualTo(true)
+            assertThat(night["wolfKiller"]).isEqualTo(false)
+            assertThat(night["loneKillPending"]).isEqualTo(false)
             assertThat(night).doesNotContainKey("teammates")
         }, waitForDawn = false)
 

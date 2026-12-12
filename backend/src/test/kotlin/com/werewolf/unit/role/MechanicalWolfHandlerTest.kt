@@ -57,9 +57,17 @@ class MechanicalWolfHandlerTest {
     private fun night(day: Int = 1, sub: NightSubPhase = NightSubPhase.MECH_WOLF_PICK) =
         NightPhase(gameId = gameId, dayNumber = day).also { it.subPhase = sub }
 
+    /** A living pack wolf: the mechanical wolf is not the last wolf, so it owes no kill. */
+    private val packWolf get() = player("pack:001", 9, PlayerRole.WEREWOLF)
+
     /** A learned mech (learned [role] on night 1) at [tonight]; returns the tonight night phase. */
-    private fun ctx(np: NightPhase, mech: GamePlayer, vararg others: GamePlayer, earlier: List<NightPhase> = emptyList()) =
-        GameContext(game(), room(), listOf(mech) + others, nightPhase = np, allNightPhases = earlier + np)
+    private fun ctx(
+        np: NightPhase, mech: GamePlayer, vararg others: GamePlayer,
+        earlier: List<NightPhase> = emptyList(), packAlive: Boolean = true,
+    ) = GameContext(
+        game(), room(), listOf(mech) + others + listOfNotNull(packWolf.takeIf { packAlive }),
+        nightPhase = np, allNightPhases = earlier + np,
+    )
 
     private fun learnNight() = night(1, NightSubPhase.COMPLETE).also { it.mechLearnTargetUserId = "someone" }
 
@@ -68,6 +76,29 @@ class MechanicalWolfHandlerTest {
 
     private fun rejected(r: GameActionResult) = assertThat(r).isInstanceOf(GameActionResult.Rejected::class.java)
     private fun success(r: GameActionResult) = assertThat(r).isInstanceOf(GameActionResult.Success::class.java)
+
+    // ── The last wolf kills before its skill (W6) ────────────────────────────
+
+    @Test
+    fun `lone mechanical wolf may not use or skip its skill before it has killed`() {
+        val mech = player(mechId, 1, PlayerRole.MECHANICAL_WOLF)
+        val target = player(targetId, 2, PlayerRole.WITCH)
+        for (type in listOf(ActionType.MECH_SKIP, ActionType.MECH_LEARN)) {
+            val np = night(2)
+            rejected(handler.handle(req(type), ctx(np, mech, target, packAlive = false)))
+        }
+        assertThat(mech.learnedRole).isNull()
+    }
+
+    @Test
+    fun `lone mechanical wolf uses its skill once its kill is confirmed`() {
+        val mech = player(mechId, 1, PlayerRole.MECHANICAL_WOLF)
+        val target = player(targetId, 2, PlayerRole.WITCH)
+        val np = night(2).also { it.wolfTargetUserId = targetId }
+
+        success(handler.handle(req(ActionType.MECH_LEARN), ctx(np, mech, target, packAlive = false)))
+        assertThat(mech.learnedRole).isEqualTo(PlayerRole.WITCH)
+    }
 
     // ── Learning ──────────────────────────────────────────────────────────────
 

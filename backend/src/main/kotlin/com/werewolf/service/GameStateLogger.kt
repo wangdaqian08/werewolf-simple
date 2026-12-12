@@ -127,7 +127,7 @@ class GameStateLogger(
             NightSubPhase.MIXED_BLOOD_PICK -> alivePlayers.filter { it.role == PlayerRole.MIXED_BLOOD }.map { it.userId }
             NightSubPhase.GARGOYLE_PICK, NightSubPhase.GARGOYLE_RESULT ->
                 alivePlayers.filter { it.role == PlayerRole.GARGOYLE }.map { it.userId }
-            NightSubPhase.WEREWOLF_PICK -> RoleRules.wolfKillers(alivePlayers).map { it.userId }
+            NightSubPhase.WEREWOLF_PICK -> RoleRules.wolfTurnKillers(alivePlayers).map { it.userId }
             NightSubPhase.WOLF_BEAUTY_PICK -> alivePlayers.filter { it.role == PlayerRole.WOLF_BEAUTY }.map { it.userId }
             NightSubPhase.SEER_PICK, NightSubPhase.SEER_RESULT ->
                 alivePlayers.filter { it.role == PlayerRole.SEER }.map { it.userId }

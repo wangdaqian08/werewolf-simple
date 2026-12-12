@@ -61,7 +61,7 @@
           </template>
           <div v-else class="mt-verdict">{{ $t('night.gargoyle.skipped') }}</div>
         </div>
-        <div class="mt-hist" data-testid="gargoyle-history">
+        <div v-if="!resultOnly" class="mt-hist" data-testid="gargoyle-history">
           <div class="mt-hist-title">{{ $t('night.gargoyle.history') }}</div>
           <div
             v-for="h in gargoyle?.history"
@@ -80,8 +80,8 @@
           </div>
         </div>
       </template>
-      <!-- Always rendered: without it a turn whose result is missing could never be ended. -->
-      <footer class="mt-foot mt-foot-end">
+      <!-- Rendered unless the last wolf still has to kill (resultOnly): without it a turn whose result is missing could never be ended. -->
+      <footer v-if="!resultOnly" class="mt-foot mt-foot-end">
         <button
           type="button"
           class="btn btn-secondary mt-btn"
@@ -108,6 +108,8 @@ const props = defineProps<{
   players: GamePlayer[]
   myUserId: string
   actionPending?: boolean
+  /** Only the result card: shown above the wolf kill grid while the last wolf still has to kill. */
+  resultOnly?: boolean
 }>()
 const emit = defineEmits<{
   action: [type: 'GARGOYLE_CHECK' | 'GARGOYLE_SKIP' | 'GARGOYLE_CONFIRM', targetUserId?: string]

@@ -66,12 +66,17 @@
       </div>
     </div>
 
-    <!-- ── WEREWOLF_PICK ──────────────────────────────────────────────── -->
-    <template
-      v-if="
-        subPhase === 'WEREWOLF_PICK' && nightPhase.wolfKiller === true && me?.isAlive && !hasActed
-      "
-    >
+    <!-- ── WEREWOLF_PICK (and a lone wolf's kill at MECH_WOLF_PICK / GARGOYLE_RESULT) ── -->
+    <template v-if="showKillGrid && me?.isAlive && !hasActed">
+      <!-- The last wolf, the gargoyle, kills after its check (先验后刀): its result stays in view. -->
+      <GargoyleTurn
+        v-if="subPhase === 'GARGOYLE_RESULT'"
+        result-only
+        :sub-phase="subPhase"
+        :gargoyle="nightPhase.gargoyle"
+        :players="players"
+        :my-user-id="myUserId"
+      />
       <div v-if="nightPhase.teammates?.length" class="team-row">
         <span class="tr-label">{{ $t('night.teammates') }}</span>
         <span v-for="(mate, i) in nightPhase.teammates" :key="mate" class="tr-name">
@@ -102,7 +107,7 @@
       </section>
       <footer class="nf">
         <button
-          v-if="noKillAllowed"
+          v-if="noKillAllowed && !loneKill"
           class="btn btn-secondary nf-btn"
           data-testid="wolf-skip-kill"
           :class="{ 'is-loading': actionPending }"
@@ -666,8 +671,20 @@ watch(
   },
 )
 
+// The last wolf, a lone wolf (mechanical wolf or gargoyle), must kill (no 空刀) in its own turn before its skill.
+const loneKill = computed(
+  () =>
+    (subPhase.value === 'MECH_WOLF_PICK' || subPhase.value === 'GARGOYLE_RESULT') &&
+    props.nightPhase.loneKillPending === true,
+)
+const showKillGrid = computed(
+  () =>
+    (subPhase.value === 'WEREWOLF_PICK' && props.nightPhase.wolfKiller === true) || loneKill.value,
+)
+
 function confirmWolfKill() {
-  hasActed.value = true
+  // A lone wolf's kill does not end its turn: its skill comes next (the refetched state shows it).
+  if (!loneKill.value) hasActed.value = true
   emit('confirm', localSelected.value)
 }
 function confirmWolfSkip() {
