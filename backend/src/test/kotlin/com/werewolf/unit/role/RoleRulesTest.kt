@@ -57,6 +57,26 @@ class RoleRulesTest {
     }
 
     @Test
+    fun `the mechanical wolf may kill only once no other wolf is alive - every pack role counts`() {
+        val mech = player(PlayerRole.MECHANICAL_WOLF, 1)
+        val good = player(PlayerRole.SEER, 2)
+        val packRoles = PlayerRole.entries.filter { it.isPackWolf }
+        assertThat(packRoles).containsExactlyInAnyOrder(
+            PlayerRole.WEREWOLF, PlayerRole.WHITE_WOLF_KING, PlayerRole.BLACK_WOLF_KING, PlayerRole.WOLF_BEAUTY,
+        )
+        for (role in packRoles) {
+            val other = player(role, 3)
+            assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, other, good))).describedAs("$role alive").isFalse()
+            assertThat(RoleRules.wolfTurnKillers(listOf(mech, other, good))).describedAs("$role alive").containsExactly(other)
+        }
+        // Every other wolf dead (absent from the alive list): the mechanical wolf kills, and not in the WEREWOLF turn.
+        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(mech, good))).isTrue()
+        assertThat(RoleRules.wolfTurnKillers(listOf(mech, good))).isEmpty()
+        // A dead mechanical wolf never kills.
+        assertThat(RoleRules.mechIsLoneKiller(mech, listOf(good))).isFalse()
+    }
+
+    @Test
     fun `G8 - wolfKillers is the gargoyle only once it is the only wolf alive`() {
         val gargoyle = player(PlayerRole.GARGOYLE, 1)
         val wolf = player(PlayerRole.WEREWOLF, 2)
