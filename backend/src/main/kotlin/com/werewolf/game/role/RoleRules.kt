@@ -40,6 +40,14 @@ object RoleRules {
         wolfKillers(alive).filter { it.role.isPackWolf }
 
     /**
+     * The living players a night turn of [role] waits for, who must be exactly the ones its
+     * open-eyes audio wakes: the living pack for the WEREWOLF turn (「狼人请睁眼」), otherwise
+     * the living holders of [role]. No one: the turn runs out like a dead role's.
+     */
+    fun nightTurnActors(role: PlayerRole, alive: List<GamePlayer>): List<GamePlayer> =
+        if (role == PlayerRole.WEREWOLF) wolfTurnKillers(alive) else alive.filter { it.role == role }
+
+    /**
      * The sub-phase of its own turn in which each lone wolf, once the last wolf, kills: the mechanical
      * wolf before its skill (MECH_WOLF_PICK), the gargoyle after its check (GARGOYLE_RESULT, 先验后刀).
      */

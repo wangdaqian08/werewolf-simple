@@ -208,7 +208,7 @@ class GameActionDispatcher(
         onSuccess: (GameActionResult.Success) -> Unit = {},
     ): GameActionResult {
         val actor = context.alivePlayerById(request.actorUserId)
-        val holdsRole = actor != null && (if (role == PlayerRole.WEREWOLF) actor in RoleRules.wolfTurnKillers(context.alivePlayers) else actor.role == role)
+        val holdsRole = actor != null && actor in RoleRules.nightTurnActors(role, context.alivePlayers)
         // Claim only the action's own turn while it is live: an out-of-turn request
         // must never hold another role's turn (the handler rejects it unclaimed).
         val turn = context.nightPhase
