@@ -98,13 +98,13 @@ describe('roleDefinitions', () => {
         expect(i18n.global.te(key, locale), `${locale} ${key}`).toBe(true)
     }
     expect(i18n.global.t('role.descShort.WOLF_BEAUTY', {}, { locale: 'zh' })).toBe(
-      '每晚魅惑一名玩家；你出局時，被魅惑的玩家殉情。',
+      '首夜不能魅惑；第二晚起每晚魅惑一名玩家，你出局時被魅惑的玩家殉情。',
     )
     expect(i18n.global.t('role.desc.WOLF_BEAUTY', {}, { locale: 'zh' })).toBe(
-      '夜晚與狼隊一起襲擊，第二晚起每晚可魅惑一名玩家。你出局時，最近一晚被魅惑的玩家隨之殉情。',
+      '夜晚與狼隊一起襲擊。首夜不能魅惑，第二晚起每晚可魅惑一名玩家。你出局時，最近一晚被魅惑的玩家隨之殉情。',
     )
     expect(i18n.global.t('role.desc.WOLF_BEAUTY', {}, { locale: 'en' })).toBe(
-      'Kills with the pack at night, and from night 2 may charm one player each night. When you go out, the player charmed on the latest night goes out with you.',
+      'Kills with the pack at night. No charm on night 1; from night 2 may charm one player each night. When you go out, the player charmed on the latest night goes out with you.',
     )
   })
 

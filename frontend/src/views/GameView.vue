@@ -933,6 +933,12 @@ async function handleNightAction(actionType: string, targetId?: string) {
 async function handleGuardSkip() {
   await action({ actionType: 'GUARD_SKIP' })
 }
+async function refreshState(): Promise<void> {
+  const timerSeqAtFetch = gameStore.timerSeq
+  const state = await gameService.getState(String(route.params.gameId))
+  gameStore.setState(state, { timerSeqAtFetch })
+}
+
 async function handleNightConfirm(targetId?: string) {
   //console.log('[GameView] handleNightConfirm called with targetId:', targetId)
   const subPhase = gameStore.state?.nightPhase?.subPhase
@@ -941,6 +947,20 @@ async function handleNightConfirm(targetId?: string) {
     case 'WEREWOLF_PICK':
       if (targetId) await action({ actionType: 'WOLF_KILL', targetId })
       break
+    case 'MECH_WOLF_PICK':
+    case 'GARGOYLE_RESULT': {
+      // The last wolf's kill, within its own turn. Nothing is broadcast, so re-read our own state
+      // whatever the answer: after a lost response, or "Kill already confirmed" (dropped silently by
+      // action()), the kill grid would otherwise stay up with no way to end the turn.
+      if (!targetId) break
+      try {
+        await action({ actionType: 'WOLF_KILL', targetId })
+      } finally {
+        // A failed read only logs: tapping confirm again retries the kill, and this read with it.
+        await refreshState().catch((e) => console.error('[GameView] state read failed', e))
+      }
+      break
+    }
     case 'SEER_PICK':
       if (targetId) await action({ actionType: 'SEER_CHECK', targetId })
       break
@@ -1122,12 +1142,6 @@ async function debugCandidateRemove(userId: string) {
 
 onMounted(async () => {
   const gameId = route.params.gameId as string
-
-  async function refreshState(): Promise<void> {
-    const timerSeqAtFetch = gameStore.timerSeq
-    const state = await gameService.getState(gameId)
-    gameStore.setState(state, { timerSeqAtFetch })
-  }
 
   try {
     await refreshState()
