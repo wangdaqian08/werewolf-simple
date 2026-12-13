@@ -933,15 +933,10 @@ async function handleNightAction(actionType: string, targetId?: string) {
 async function handleGuardSkip() {
   await action({ actionType: 'GUARD_SKIP' })
 }
-async function refreshStateAfterLoneKill() {
-  try {
-    const timerSeqAtFetch = gameStore.timerSeq
-    const state = await gameService.getState(String(route.params.gameId))
-    gameStore.setState(state, { timerSeqAtFetch })
-  } catch (e) {
-    // Tapping confirm again retries the kill, and this read with it.
-    console.error('[GameView] state read after the lone kill failed', e)
-  }
+async function refreshState(): Promise<void> {
+  const timerSeqAtFetch = gameStore.timerSeq
+  const state = await gameService.getState(String(route.params.gameId))
+  gameStore.setState(state, { timerSeqAtFetch })
 }
 
 async function handleNightConfirm(targetId?: string) {
@@ -961,7 +956,8 @@ async function handleNightConfirm(targetId?: string) {
       try {
         await action({ actionType: 'WOLF_KILL', targetId })
       } finally {
-        await refreshStateAfterLoneKill()
+        // A failed read only logs: tapping confirm again retries the kill, and this read with it.
+        await refreshState().catch((e) => console.error('[GameView] state read failed', e))
       }
       break
     }
@@ -1146,12 +1142,6 @@ async function debugCandidateRemove(userId: string) {
 
 onMounted(async () => {
   const gameId = route.params.gameId as string
-
-  async function refreshState(): Promise<void> {
-    const timerSeqAtFetch = gameStore.timerSeq
-    const state = await gameService.getState(gameId)
-    gameStore.setState(state, { timerSeqAtFetch })
-  }
 
   try {
     await refreshState()

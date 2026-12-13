@@ -36,8 +36,7 @@ object RoleRules {
      * The killers who act in the WEREWOLF turn: the living pack only. A lone wolf (mechanical wolf
      * or gargoyle) is not called by "狼人请睁眼" and kills in its own turn instead ([isLoneKiller]).
      */
-    fun wolfTurnKillers(alive: List<GamePlayer>): List<GamePlayer> =
-        wolfKillers(alive).filter { it.role.isPackWolf }
+    fun wolfTurnKillers(alive: List<GamePlayer>): List<GamePlayer> = alive.filter { it.role.isPackWolf }
 
     /**
      * The living players a night turn of [role] waits for, who must be exactly the ones its
