@@ -77,7 +77,7 @@ const NightPhaseStub = defineComponent({
     narration: { type: String, default: '' },
     mentor: { type: Object, default: null },
   },
-  emits: ['night-action'],
+  emits: ['night-action', 'confirm'],
   template: `<div data-testid="night-stub" :data-rejections="rejectionCount" :data-narration="narration">
     <div v-if="mentor" data-testid="mixed-blood-picked" />
   </div>`,
@@ -95,7 +95,7 @@ const nightState = (): GameState =>
     nightPhase: { subPhase: 'MEDIUM_PICK', dayNumber: 1 },
   }) as GameState
 
-async function mountGame() {
+async function mountGame(errorHandler?: (err: unknown) => void) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const userStore = useUserStore()
@@ -113,6 +113,7 @@ async function mountGame() {
   await router.isReady()
   const wrapper = mount(GameView, {
     global: {
+      ...(errorHandler ? { config: { errorHandler } } : {}),
       plugins: [pinia, router],
       stubs: {
         NightPhase: NightPhaseStub,
@@ -194,6 +195,64 @@ describe('GameView — mechanical wolf + medium night turns', () => {
       expect(h.getStateMock).toHaveBeenCalledTimes(1)
     },
   )
+
+  describe("the last wolf's kill in its own turn re-reads the state, whatever the answer", () => {
+    // Nothing is broadcast after a lone kill: only a state read takes the kill grid down. Without it a
+    // lost response, or "Kill already confirmed" (silently dropped by action()), left the grid up with
+    // no way to end the turn, and the night (no timeout) waited forever.
+    const loneTurns = [
+      ['MECHANICAL_WOLF', 'MECH_WOLF_PICK'],
+      ['GARGOYLE', 'GARGOYLE_RESULT'],
+    ] as const
+    const loneState = (myRole: string, subPhase: string): GameState =>
+      ({
+        ...nightState(),
+        myRole,
+        nightPhase: { subPhase, dayNumber: 2, loneKillPending: true },
+      }) as GameState
+
+    async function confirmKill(
+      myRole: string,
+      subPhase: string,
+      errorHandler?: (err: unknown) => void,
+    ) {
+      h.getStateMock.mockResolvedValue(loneState(myRole, subPhase))
+      const wrapper = await mountGame(errorHandler)
+      h.getStateMock.mockClear()
+      wrapper.findComponent(NightPhaseStub).vm.$emit('confirm', 'u2')
+      await flushPromises()
+      expect(h.submitActionMock).toHaveBeenCalledWith(
+        expect.objectContaining({ actionType: 'WOLF_KILL', targetId: 'u2' }),
+      )
+    }
+
+    it.each(loneTurns)('%s in %s: an accepted kill', async (role, sub) => {
+      h.submitActionMock.mockResolvedValue({ success: true })
+      await confirmKill(role, sub)
+      expect(h.getStateMock).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(loneTurns)('%s in %s: "Kill already confirmed"', async (role, sub) => {
+      h.submitActionMock.mockResolvedValue({ success: false, message: 'Kill already confirmed' })
+      await confirmKill(role, sub)
+      expect(h.getStateMock).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(loneTurns)('%s in %s: a request that fails (lost response)', async (role, sub) => {
+      h.submitActionMock.mockRejectedValue(new Error('Network Error'))
+      const errors: unknown[] = []
+      await confirmKill(role, sub, (e) => errors.push(e))
+      expect(h.getStateMock).toHaveBeenCalledTimes(1)
+      // The failure still surfaces as before; the state read is added, not a swallowed error.
+      expect(errors).toEqual([new Error('Network Error')])
+    })
+
+    it.each(loneTurns)('%s in %s: a rejected kill', async (role, sub) => {
+      h.submitActionMock.mockResolvedValue({ success: false, message: 'Target not found or dead' })
+      await confirmKill(role, sub)
+      expect(h.getStateMock).toHaveBeenCalledTimes(1)
+    })
+  })
 
   it('the host gets the narration line of the newest audio; other players get none', async () => {
     const withAudio = (hostId: string): GameState =>

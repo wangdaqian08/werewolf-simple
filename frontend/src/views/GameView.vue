@@ -933,6 +933,17 @@ async function handleNightAction(actionType: string, targetId?: string) {
 async function handleGuardSkip() {
   await action({ actionType: 'GUARD_SKIP' })
 }
+async function refreshStateAfterLoneKill() {
+  try {
+    const timerSeqAtFetch = gameStore.timerSeq
+    const state = await gameService.getState(String(route.params.gameId))
+    gameStore.setState(state, { timerSeqAtFetch })
+  } catch (e) {
+    // Tapping confirm again retries the kill, and this read with it.
+    console.error('[GameView] state read after the lone kill failed', e)
+  }
+}
+
 async function handleNightConfirm(targetId?: string) {
   //console.log('[GameView] handleNightConfirm called with targetId:', targetId)
   const subPhase = gameStore.state?.nightPhase?.subPhase
@@ -943,13 +954,14 @@ async function handleNightConfirm(targetId?: string) {
       break
     case 'MECH_WOLF_PICK':
     case 'GARGOYLE_RESULT': {
-      // The last wolf's kill, before its skill: nothing is broadcast, so re-read our own state.
+      // The last wolf's kill, within its own turn. Nothing is broadcast, so re-read our own state
+      // whatever the answer: after a lost response, or "Kill already confirmed" (dropped silently by
+      // action()), the kill grid would otherwise stay up with no way to end the turn.
       if (!targetId) break
-      const res = await action({ actionType: 'WOLF_KILL', targetId })
-      if (res?.success) {
-        const timerSeqAtFetch = gameStore.timerSeq
-        const state = await gameService.getState(String(route.params.gameId))
-        gameStore.setState(state, { timerSeqAtFetch })
+      try {
+        await action({ actionType: 'WOLF_KILL', targetId })
+      } finally {
+        await refreshStateAfterLoneKill()
       }
       break
     }
