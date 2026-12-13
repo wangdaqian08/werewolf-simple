@@ -601,7 +601,7 @@ export default {
         'Attack with the pack at night. If you self-destruct by day you may take one player with you.',
       WITCH: 'You have one antidote and one poison, each usable once.',
       WOLF_BEAUTY:
-        'Kills with the pack at night, and from night 2 may charm one player each night. When you go out, the player charmed on the latest night goes out with you.',
+        'Kills with the pack at night. No charm on night 1; from night 2 may charm one player each night. When you go out, the player charmed on the latest night goes out with you.',
     },
     descShort: {
       GARGOYLE: "Does not know the pack; checks one player's exact role each night.",
@@ -616,7 +616,7 @@ export default {
         "On night 1 pick one player as your role model; you win or lose with the model's camp.",
       VILLAGER: 'Find the wolves through discussion and voting, and protect the village.',
       WOLF_BEAUTY:
-        'Charms one player each night; when you go out, the charmed player goes with you.',
+        'No charm on night 1; from night 2 charms one player each night, and when you go out, the charmed player goes with you.',
     },
     rules: {
       BLACK_WOLF_KING:
