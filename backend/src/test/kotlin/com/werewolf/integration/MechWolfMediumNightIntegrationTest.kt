@@ -196,6 +196,8 @@ class MechWolfMediumNightIntegrationTest {
     /**
      * Drives one full night through every role's sub-phases.
      * [mechAction] is (actionType, target) for an alive mechanical wolf, or null when it is dead.
+     * When [killer] is the mechanical wolf (the last wolf), the WEREWOLF turn runs out by itself
+     * and it kills in its own turn, before [mechAction].
      * [onMediumResult] runs while the loop waits in MEDIUM_RESULT.
      */
     private fun driveNight(
@@ -203,11 +205,13 @@ class MechWolfMediumNightIntegrationTest {
         mechAction: Pair<String, String?>?, mediumTarget: GamePlayer,
         onMediumResult: () -> Unit = {},
     ) {
+        val loneMech = killer.role == PlayerRole.MECHANICAL_WOLF
         waitForSubPhase(g.gameId, day, NightSubPhase.WEREWOLF_PICK)
-        ok(g.token(killer), g.gameId, "WOLF_KILL", killTarget.userId)
+        if (!loneMech) ok(g.token(killer), g.gameId, "WOLF_KILL", killTarget.userId)
 
         if (mechAction != null) {
             waitForSubPhase(g.gameId, day, NightSubPhase.MECH_WOLF_PICK)
+            if (loneMech) ok(g.token(killer), g.gameId, "WOLF_KILL", killTarget.userId)
             ok(g.token(g.mech), g.gameId, mechAction.first, mechAction.second)
             waitForSubPhase(g.gameId, day, NightSubPhase.MECH_WOLF_RESULT)
             ok(g.token(g.mech), g.gameId, "MECH_CONFIRM")
@@ -289,11 +293,11 @@ class MechWolfMediumNightIntegrationTest {
 
         ok(g.hostToken, g.gameId, "START_NIGHT")
         waitForSubPhase(g.gameId, 1, NightSubPhase.WEREWOLF_PICK)
-        // The WEREWOLF turn waits for the mechanical wolf: it is the killer and sees the pick.
+        // The WEREWOLF turn is not the mechanical wolf's: it kills in its own turn (MechWolfLoneKillerTurnIntegrationTest).
         val mechState = state(g.gameId, g.token(g.mech))["nightPhase"] as Map<*, *>
-        assertThat(mechState["wolfKiller"]).isEqualTo(true)
+        assertThat(mechState["wolfKiller"]).isEqualTo(false)
 
-        // driveNight sends the mechanical wolf's WOLF_KILL; night 1 is also its learning night, so it then acts in its own turn.
+        // driveNight sends the mechanical wolf's WOLF_KILL in MECH_WOLF_PICK, then its skill action.
         driveNight(g, 1, g.mech, victim, "MECH_SKIP" to null, g.villagers[1])
 
         assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 1).orElseThrow().wolfTargetUserId)
@@ -320,7 +324,7 @@ class MechWolfMediumNightIntegrationTest {
         g.packWolves.forEach { gamePlayerRepository.save(it.also { p -> p.alive = false }) }
         nightOrchestrator.initNight(g.gameId, 2)
 
-        // Night 2: WEREWOLF_PICK waits for the mechanical wolf, the only wolf left, and accepts its kill.
+        // Night 2: the mechanical wolf, the only wolf left, kills in its own turn.
         driveNight(g, 2, g.mech, n2Victim, "MECH_SKIP" to null, g.first(PlayerRole.HUNTER))
 
         val n2 = nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 2).orElseThrow()

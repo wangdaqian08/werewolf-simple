@@ -186,10 +186,11 @@ class GameService(
                 val playerMap = players.associateBy { it.userId }
 
                 // ── WEREWOLF: share selected target + formatted teammate list ──────────
-                // The mechanical wolf is not in the pack: no teammates, and it sees the
-                // pick only while it is the lone killer. Only current killers (alive) see the pick:
-                // a dead pack wolf gets neither selectedTargetId nor wolfKiller.
-                val wolfKiller = myPlayer != null && myPlayer in RoleRules.wolfKillers(players.filter { it.alive })
+                // Only the killers of the WEREWOLF turn (alive) see the pick: a dead pack wolf gets
+                // neither selectedTargetId nor wolfKiller. The mechanical wolf is not in the pack: no
+                // teammates; a lone wolf (mechanical wolf, gargoyle) kills in its own turn (loneKillPending).
+                val alivePlayers = players.filter { it.alive }
+                val wolfKiller = myPlayer != null && myPlayer in RoleRules.wolfTurnKillers(alivePlayers)
                 base["wolfKiller"] = wolfKiller
                 if (wolfKiller && np.wolfTargetUserId != null) base["selectedTargetId"] = np.wolfTargetUserId
                 if (myPlayer?.role?.isPackWolf == true) {
@@ -263,6 +264,13 @@ class GameService(
                                 }
                             },
                     )
+                }
+
+                // ── Lone wolf: the last wolf must kill in its own turn (RoleRules.LONE_KILL_SUB_PHASES)
+                // before that turn can end; the client shows the wolf kill grid.
+                if (myPlayer != null && myPlayer.role in RoleRules.LONE_KILL_SUB_PHASES) {
+                    base["loneKillPending"] = np.subPhase == RoleRules.LONE_KILL_SUB_PHASES[myPlayer.role] &&
+                        np.wolfTargetUserId == null && RoleRules.isLoneKiller(myPlayer, alivePlayers)
                 }
 
                 // ── GARGOYLE: tonight's check or skip, every player checked so far, and the history ──

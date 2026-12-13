@@ -46,7 +46,7 @@ Sources:
 
 - **W1. Kept apart from the pack.**
   - The other wolf-side roles (`WEREWOLF`, `WHITE_WOLF_KING`, `BLACK_WOLF_KING`) never see the mechanical wolf as a teammate, and it never sees them.
-  - While any pack wolf is alive it gets no `WolfSelectionChanged` broadcast. Once it is the lone killer (W6) it is the only one who gets it.
+  - It never gets a `WolfSelectionChanged` broadcast: while the pack is alive it has no kill, and as the lone killer (W6) it picks alone in its own turn.
   - Wolves may pick it as their kill target.
 - **W2.** It cannot self-destruct (自爆).
 - **W3.** It counts as a wolf in every win check, in both CLASSIC and HARD_MODE. Villagers win only once it is dead too.
@@ -68,8 +68,9 @@ Sources:
   | `VILLAGER`, `IDIOT`, `WEREWOLF`, `WHITE_WOLF_KING` | No skill. An idiot's vote immunity is not copied. |
 
 - **W6. Lone kill.**
-  - Once no other wolf-side player is alive, the mechanical wolf makes the kill in the normal wolf turn (`WEREWOLF_PICK`).
-  - The kill follows the normal wolf-kill rules: the witch sees it and can save it, the guard can block it, 同守同救 applies, and 空刀 follows the room setting.
+  - Once no other wolf-side player is alive, the mechanical wolf makes the kill in its own turn (`MECH_WOLF_PICK`, "机械狼请睁眼"), on the wolf kill grid, before its skill. The `WEREWOLF` turn then runs out like a dead role's. (It was first made in `WEREWOLF_PICK`, but "狼人请睁眼" does not call the mechanical wolf, so the night waited for it with no time limit.)
+  - It must kill a player: no 空刀, whatever the room setting. Its skill (or skip) is refused until the kill is confirmed.
+  - Otherwise the kill follows the normal wolf-kill rules: the witch sees it and can save it, the guard can block it, 同守同救 applies.
   - While any other wolf is alive, it cannot kill.
 - **W7. Room setup.** The mechanical wolf takes one of the room's wolf seats, and at least one plain `WEREWOLF` must remain. This extends the king rule: `wolfCount ≥ (number of special wolves) + 1`, where the special wolves are the kings plus the mechanical wolf. It may be paired with the seer or the medium; neither is required.
 
@@ -111,7 +112,7 @@ Sources:
   - New `MechanicalWolfHandler` and `MediumHandler`.
   - Handler `@Order` sets the night order, so renumber it to give: Werewolf, MechanicalWolf, Witch, Seer/Medium, Guard. Keep Villager, Hunter and Idiot after them.
   - `NightOrchestrator.nightSequence` and `nightRoleLoop` add the two roles when the room has them.
-  - The `WEREWOLF` turn's "alive" check stays "any living wolf-side player", which W6 needs.
+  - The `WEREWOLF` turn's "alive" check is "any living killer other than a lone mechanical wolf" (`RoleRules.wolfTurnKillers`): the lone mechanical wolf kills in its own turn (W6).
 - **Storage.** Add a Flyway migration V30. Never edit an earlier one.
   - `game_players.learned_role` (nullable): the learned role. `night_phases.mech_learn_target_user_id` records which night it learned.
   - `night_phases` per-night columns:
@@ -141,7 +142,7 @@ Sources:
 - Night screens:
   - The mechanical wolf turn: learn, then check, poison, protect, or no action; plus its result screen.
   - The medium turn: pick and result. The result shows a role name.
-  - While the pack is alive, the mechanical wolf sees the normal "eyes closed" screen during `WEREWOLF_PICK`. It sees the wolf kill UI only when it is alone (W6).
+  - The mechanical wolf always sees the normal "eyes closed" screen during `WEREWOLF_PICK`. When it is alone (W6), its own turn opens on the wolf kill grid (no 空刀 button, `loneKillPending`), then its skill UI.
   - Any `isWolf`-based check in the frontend gets the same pack-versus-mechanical-wolf review. Examples: `wolfVariant`, `isWolfTarget`.
 - The game review and role history show the mechanical wolf's learning and its skill use, and the medium's checks.
 

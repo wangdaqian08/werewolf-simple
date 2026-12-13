@@ -50,8 +50,12 @@ class GargoyleHandlerTest {
     private fun nightPhase(sub: NightSubPhase = NightSubPhase.GARGOYLE_PICK, day: Int = 1) =
         NightPhase(gameId = gameId, dayNumber = day).also { it.subPhase = sub }
 
-    private fun ctx(np: NightPhase, vararg players: GamePlayer, earlier: List<NightPhase> = emptyList()) =
-        GameContext(game(), room(), players.toList(), nightPhase = np, allNightPhases = earlier + np)
+    // A living pack wolf by default, so the gargoyle is not the last wolf (which must kill first).
+    private fun ctx(np: NightPhase, vararg players: GamePlayer, earlier: List<NightPhase> = emptyList(), packAlive: Boolean = true) =
+        GameContext(
+            game(), room(), players.toList() + listOfNotNull(player("pack:001", 9, PlayerRole.WEREWOLF).takeIf { packAlive }),
+            nightPhase = np, allNightPhases = earlier + np,
+        )
 
     private fun req(type: ActionType, target: String? = targetId, actor: String = gargoyleId) =
         GameActionRequest(gameId = gameId, actorUserId = actor, actionType = type, targetUserId = target)
@@ -161,6 +165,19 @@ class GargoyleHandlerTest {
         assertThat(result).isEqualTo(GameActionResult.Success())
         assertThat(np.gargoyleCheckedUserId).isNull()
         assertThat(np.gargoyleResultRole).isNull()
+    }
+
+    @Test
+    fun `G8 - the last wolf checks first, and must kill before it confirms`() {
+        val pick = nightPhase()
+        val pickCtx = ctx(pick, gargoyle, player(targetId, 2, PlayerRole.SEER), packAlive = false)
+        assertThat(handler.handle(req(ActionType.GARGOYLE_CHECK), pickCtx)).isInstanceOf(GameActionResult.Success::class.java)
+
+        val result = nightPhase(NightSubPhase.GARGOYLE_RESULT)
+        val resultCtx = ctx(result, gargoyle, player(targetId, 2, PlayerRole.SEER), packAlive = false)
+        assertThat(handler.handle(req(ActionType.GARGOYLE_CONFIRM, null), resultCtx)).isInstanceOf(GameActionResult.Rejected::class.java)
+        result.wolfTargetUserId = targetId // its kill, taken by WerewolfHandler
+        assertThat(handler.handle(req(ActionType.GARGOYLE_CONFIRM, null), resultCtx)).isInstanceOf(GameActionResult.Success::class.java)
     }
 
     @Test
