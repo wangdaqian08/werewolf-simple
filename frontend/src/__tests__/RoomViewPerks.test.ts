@@ -207,6 +207,14 @@ describe('RoomView perk panel', () => {
     expect(card.find('.perk-check').exists()).toBe(true)
   })
 
+  it('a held card hides the holder line', async () => {
+    const activations = [
+      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
+    ]
+    const wrapper = await mountRoom('u2', room({ activations }))
+    expect(wrapper.find('.perk-holder').exists()).toBe(false)
+  })
+
   it('an unselected card has aria-pressed=false and no tick', async () => {
     const wrapper = await mountRoom('u2')
     const card = wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]')

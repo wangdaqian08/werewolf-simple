@@ -1005,6 +1005,14 @@ onUnmounted(() => {
   margin-top: 0.125rem;
 }
 
+.perk-btn {
+  width: auto;
+  padding: 0.375rem 0.625rem;
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .perk-card {
   all: unset;
   box-sizing: border-box;
