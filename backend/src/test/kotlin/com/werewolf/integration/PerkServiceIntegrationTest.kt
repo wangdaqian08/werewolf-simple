@@ -195,7 +195,7 @@ class PerkServiceIntegrationTest {
         val activation = perkActivationRepository.findByGameId(gameId).single()
         assertThat(activation.status).isEqualTo(PerkActivationStatus.VOID)
         assertThat(walletService.balance(host)).isEqualTo(70) // not refunded yet — wolf identity would leak
-        assertThat(perkService.night1ImmuneUserIds(gameId)).isEmpty()
+        assertThat(perkService.night1Immunity(gameId).knife).isEmpty()
 
         // Game-end settlement refunds the inapplicable (wolf-dealt) activation.
         perkSettlementService.settleForGame(gameId, cancelled = false)
@@ -241,7 +241,7 @@ class PerkServiceIntegrationTest {
             roomId, gameId,
             listOf(GamePlayer(gameId = gameId, userId = host, seatIndex = 0, role = PlayerRole.SEER)),
         )
-        assertThat(perkService.night1ImmuneUserIds(gameId)).containsExactly(host)
+        assertThat(perkService.night1Immunity(gameId).knife).containsExactly(host)
 
         // Decisive save on night 1: trigger is recorded, status stays ACTIVE
         // (still in the immune set so kill-list re-computations stay consistent).
@@ -249,7 +249,7 @@ class PerkServiceIntegrationTest {
         val triggered = perkActivationRepository.findByGameId(gameId).single()
         assertThat(triggered.status).isEqualTo(PerkActivationStatus.ACTIVE)
         assertThat(triggered.triggeredAt).isNotNull()
-        assertThat(perkService.night1ImmuneUserIds(gameId)).containsExactly(host)
+        assertThat(perkService.night1Immunity(gameId).knife).containsExactly(host)
 
         // Game-end settlement: triggered → CONSUMED, credits kept, no refund row.
         perkSettlementService.settleForGame(gameId, cancelled = false)
@@ -262,7 +262,7 @@ class PerkServiceIntegrationTest {
                 .filter { it.type == CreditTxType.REFUND },
         ).isEmpty()
         // Still reported immune after settlement (CONSUMED stays in the set).
-        assertThat(perkService.night1ImmuneUserIds(gameId)).containsExactly(host)
+        assertThat(perkService.night1Immunity(gameId).knife).containsExactly(host)
     }
 
     @Test

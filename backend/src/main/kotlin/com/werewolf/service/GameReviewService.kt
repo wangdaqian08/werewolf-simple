@@ -39,7 +39,7 @@ class GameReviewService(
         val players: List<GamePlayer>,
         val nights: List<NightPhase>,
         val events: List<GameEvent>,
-        val night1PerkSaved: Set<String>,
+        val night1PerkSaved: Night1Immunity,
         val rewards: Map<String, Int>,
         val rolePicks: Map<String, Pair<RolePickChoice, Boolean>>,
         val displayNameFor: (String) -> String,
@@ -56,9 +56,7 @@ class GameReviewService(
         val roomNames = roomPlayerRepository.findByRoomId(game.roomId).associateBy { it.userId }
         // PerkService.markNight1Triggered stamps triggeredAt only when the perk was the decisive night-1 save.
         val perks = perkActivationRepository.findByGameId(gameId)
-        val night1PerkSaved = perks
-            .filter { it.perkCode == PERK_NIGHT1_IMMUNITY && it.triggeredAt != null }
-            .mapTo(mutableSetOf()) { it.userId }
+        val night1PerkSaved = night1ImmunityOf(perks.filter { it.triggeredAt != null })
         return ReviewData(
             game,
             players,

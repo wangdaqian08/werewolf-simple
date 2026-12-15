@@ -29,7 +29,7 @@ object PlayerReviewBuilder {
         players: List<GamePlayer>,
         nights: List<NightPhase>,
         events: List<GameEvent>,
-        night1PerkSaved: Set<String>,
+        night1PerkSaved: Night1Immunity,
         viewerId: String,
         rewards: Map<String, Int>,
         myItems: List<RewardBreakdown.Item>,

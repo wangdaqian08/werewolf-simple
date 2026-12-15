@@ -18,6 +18,7 @@ import com.werewolf.repository.GameRepository
 import com.werewolf.repository.NightPhaseRepository
 import com.werewolf.repository.SheriffElectionRepository
 import com.werewolf.service.GameContextLoader
+import com.werewolf.service.Night1Immunity
 import com.werewolf.service.StompPublisher
 import kotlinx.coroutines.*
 import org.slf4j.LoggerFactory
@@ -74,17 +75,19 @@ class NightOrchestrator(
          * unit tests with a mocked orchestrator can delegate stubs here
          * instead of re-deriving the rules.
          */
-        fun computeKills(nightPhase: NightPhase, immuneUserIds: Set<String>, players: List<GamePlayer>): List<String> {
+        fun computeKills(nightPhase: NightPhase, immunity: Night1Immunity, players: List<GamePlayer>): List<String> {
             val kills = mutableListOf<String>()
             val shield = nightPhase.mechGuardTargetUserId // mechanical-wolf guard: absolute night immunity
             val wolfTarget = nightPhase.wolfTargetUserId
             if (wolfTarget != null && wolfTarget != shield && wolfKillLands(nightPhase)) {
-                val perkSaved = nightPhase.dayNumber == 1 && wolfTarget in immuneUserIds
+                val perkSaved = nightPhase.dayNumber == 1 && wolfTarget in immunity.knife
                 if (!perkSaved) {
                     kills.add(wolfTarget)
                 }
             }
-            listOfNotNull(nightPhase.witchPoisonTargetUserId, nightPhase.mechPoisonTargetUserId)
+            val witchPoison = nightPhase.witchPoisonTargetUserId
+                ?.takeUnless { nightPhase.dayNumber == 1 && it in immunity.poison }
+            listOfNotNull(witchPoison, nightPhase.mechPoisonTargetUserId)
                 .filter { it != shield }
                 .forEach { kills.add(it) }
             // 殉情 (W9, M): no shield, guard or antidote stops it.
@@ -116,13 +119,12 @@ class NightOrchestrator(
          * on night 1 and the attack would otherwise land ([wolfKillLands]).
          * Settlement marks these CONSUMED at game end; all other holders are refunded.
          */
-        fun night1PerkDecisiveSaves(nightPhase: NightPhase, immuneUserIds: Set<String>): Set<String> {
+        fun night1PerkDecisiveSaves(nightPhase: NightPhase, immunity: Night1Immunity, players: List<GamePlayer>): Set<String> {
             if (nightPhase.dayNumber != 1) return emptySet()
-            val wolfTarget = nightPhase.wolfTargetUserId ?: return emptySet()
-            if (wolfTarget !in immuneUserIds) return emptySet()
-            if (!wolfKillLands(nightPhase)) return emptySet()
-            if (wolfTarget == nightPhase.mechGuardTargetUserId) return emptySet() // shielded: not the perk's save
-            return setOf(wolfTarget)
+            val shield = nightPhase.mechGuardTargetUserId
+            val knife = nightPhase.wolfTargetUserId?.takeIf { it in immunity.knife && it != shield && wolfKillLands(nightPhase) }
+            val poison = nightPhase.witchPoisonTargetUserId?.takeIf { it in immunity.poison && it != shield }
+            return setOfNotNull(knife, poison) - computeKills(nightPhase, immunity, players).toSet()
         }
     }
 
@@ -312,15 +314,15 @@ class NightOrchestrator(
             return
         }
 
-        val immuneUserIds = perkService.night1ImmuneUserIds(gameId)
-        val pendingKills = computePendingKills(nightPhase, immuneUserIds, context.players)
+        val immunity = perkService.night1Immunity(gameId)
+        val pendingKills = computePendingKills(nightPhase, immunity, context.players)
         val charmVictim = RoleRules.charmVictimAtNight(nightPhase, context.players, pendingKills)
 
         // Record which night-1 immunity perks actually took effect. Status stays
         // ACTIVE (still immune for re-computations); CONSUMED/REFUNDED is decided
         // once at game end by PerkSettlementService.
         if (nightPhase.dayNumber == 1) {
-            val saved = night1PerkDecisiveSaves(nightPhase, immuneUserIds)
+            val saved = night1PerkDecisiveSaves(nightPhase, immunity, context.players)
             if (saved.isNotEmpty()) {
                 perkService.markNight1Triggered(gameId, saved)
             }
@@ -535,7 +537,7 @@ class NightOrchestrator(
      * across call sites and leak the immune player's "death" in the UI.
      */
     fun computePendingKills(gameId: Int, nightPhase: NightPhase): List<String> =
-        computeKills(nightPhase, perkService.night1ImmuneUserIds(gameId), gamePlayerRepository.findByGameId(gameId))
+        computeKills(nightPhase, perkService.night1Immunity(gameId), gamePlayerRepository.findByGameId(gameId))
 
     /**
      * Compute the set of pending kills from a NightPhase row. Pure function —
@@ -547,8 +549,7 @@ class NightOrchestrator(
      * (both = 同守同救, the target dies), or (night 1 only) the target holds the
      * first-night immunity perk — indistinguishable from a save: only the final kill
      * list is filtered, the witch still saw the attack. Witch poison target
-     * dies unconditionally (poison is not a wolf kill, immunity does not
-     * cover it). The mechanical wolf's shield (`mechGuardTargetUserId`) is absolute:
+     * dies unless (night 1 only) it holds poison immunity. The mechanical wolf's shield (`mechGuardTargetUserId`) is absolute:
      * it blocks the wolf kill and any poison on that player; the mechanical wolf's
      * own poison (`mechPoisonTargetUserId`) kills like the witch's. When the 狼美人 dies,
      * the player she charmed that night dies with her (殉情); nothing stops it.
@@ -556,8 +557,8 @@ class NightOrchestrator(
      * The result is sorted by user id, not by seat, so it does not reveal which death
      * came from which source; apply seat order at display time via [bySeat].
      */
-    fun computePendingKills(nightPhase: NightPhase, immuneUserIds: Set<String>, players: List<GamePlayer>): List<String> =
-        computeKills(nightPhase, immuneUserIds, players)
+    fun computePendingKills(nightPhase: NightPhase, immunity: Night1Immunity, players: List<GamePlayer>): List<String> =
+        computeKills(nightPhase, immunity, players)
 
     /**
      * Apply pending night kills to game_players (flip alive=false). Idempotent

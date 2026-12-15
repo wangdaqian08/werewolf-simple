@@ -1,5 +1,6 @@
 package com.werewolf.integration
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.game.DomainEvent
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.integration.TestConstants.CREATE_ROOM_URL
@@ -336,7 +337,7 @@ class GargoyleNightIntegrationTest {
         driveNight(g, 1, "GARGOYLE_CHECK" to seer.userId, g.pack.first(), g.villagers[0])
         // Move to night 2 the way MechWolfMediumNightIntegrationTest does.
         val n1 = nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 1).orElseThrow()
-        nightOrchestrator.applyNightKills(g.gameId, nightOrchestrator.computePendingKills(n1, emptySet(), emptyList()))
+        nightOrchestrator.applyNightKills(g.gameId, nightOrchestrator.computePendingKills(n1, Night1Immunity(), emptyList()))
         nightOrchestrator.initNight(g.gameId, 2)
 
         waitForSubPhase(g, 2, NightSubPhase.GARGOYLE_PICK)

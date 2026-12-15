@@ -1,5 +1,6 @@
 package com.werewolf.unit.night
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.model.GamePlayer
 import com.werewolf.model.NightPhase
@@ -36,7 +37,7 @@ class NightKillMatrixTest {
     }
 
     private fun computeKills(np: NightPhase, players: List<GamePlayer> = emptyList()) =
-        NightOrchestrator.computeKills(np, emptySet(), players)
+        NightOrchestrator.computeKills(np, Night1Immunity(), players)
 
     @Test
     fun `guard AND antidote on the same wolf target - target DIES (同守同救 奶穿)`() {
@@ -133,7 +134,8 @@ class NightKillMatrixTest {
     fun `night-1 perk is not a decisive save when the mech guard shielded the wolf target`() {
         val saves = NightOrchestrator.night1PerkDecisiveSaves(
             night(wolfTarget = "u1", dayNumber = 1, mechGuard = "u1"),
-            setOf("u1"),
+            Night1Immunity(knife = setOf("u1")),
+            emptyList(),
         )
         assertThat(saves).isEmpty()
     }

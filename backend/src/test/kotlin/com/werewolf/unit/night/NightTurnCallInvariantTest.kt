@@ -1,5 +1,6 @@
 package com.werewolf.unit.night
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.audio.RoleAudioConfiguration
 import com.werewolf.audio.RoleRegistry
 import com.werewolf.game.GameActivityTracker
@@ -105,7 +106,7 @@ class NightTurnCallInvariantTest {
         actionLogService = mock(stubOnly = true),
         timing = com.werewolf.config.GameTimingProperties(),
         rewardSettlementService = mock(stubOnly = true),
-        perkService = mock(stubOnly = true) { on { night1ImmuneUserIds(any()) } doReturn emptySet() },
+        perkService = mock(stubOnly = true) { on { night1Immunity(any()) } doReturn Night1Immunity() },
         nightTurnLedger = NightTurnLedger(),
         loopMaxAttempts = 1,
         loopRetryDelayMs = 0,

@@ -1,5 +1,6 @@
 package com.werewolf.integration
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.game.DomainEvent
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.integration.TestConstants.CREATE_ROOM_URL
@@ -285,7 +286,7 @@ class MixedBloodNightIntegrationTest {
         // Move to night 2 the way GargoyleNightIntegrationTest does; the game row still says day 1 here.
         assertThat(gameRepository.findById(g.gameId).orElseThrow().dayNumber).isEqualTo(1)
         val n1 = nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 1).orElseThrow()
-        nightOrchestrator.applyNightKills(g.gameId, nightOrchestrator.computePendingKills(n1, emptySet(), emptyList()))
+        nightOrchestrator.applyNightKills(g.gameId, nightOrchestrator.computePendingKills(n1, Night1Immunity(), emptyList()))
         nightOrchestrator.initNight(g.gameId, 2)
 
         assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 2).orElseThrow().subPhase)

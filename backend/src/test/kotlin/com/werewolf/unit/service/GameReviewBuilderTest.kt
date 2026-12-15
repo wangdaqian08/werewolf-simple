@@ -1,5 +1,6 @@
 package com.werewolf.unit.service
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.dto.*
 import com.werewolf.model.*
 import com.werewolf.service.GameReviewBuilder
@@ -53,7 +54,7 @@ class GameReviewBuilderTest {
         rewards: Map<String, Int> = emptyMap(),
     ) = GameReviewBuilder.build(
         Game(roomId = 1, hostUserId = "w1").also { it.phase = GamePhase.GAME_OVER; it.winner = winner },
-        players, nights, events, perkSaved, rewards,
+        players, nights, events, Night1Immunity(knife = perkSaved), rewards,
     ) { "N-$it" }
 
     @Test

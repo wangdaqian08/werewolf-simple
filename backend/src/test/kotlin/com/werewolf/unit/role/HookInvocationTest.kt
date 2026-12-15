@@ -1,5 +1,6 @@
 package com.werewolf.unit.role
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.game.DomainEvent
 import com.werewolf.game.GameContext
 import com.werewolf.game.action.GameActionRequest
@@ -105,7 +106,7 @@ class HookInvocationTest {
         actionLogService = mock(),
         timing = com.werewolf.config.GameTimingProperties(),
         rewardSettlementService = mock(),
-        perkService = mock(lenient = true) { on { night1ImmuneUserIds(any()) } doReturn emptySet() },
+        perkService = mock(lenient = true) { on { night1Immunity(any()) } doReturn Night1Immunity() },
         nightTurnLedger = NightTurnLedger(),
         loopMaxAttempts = 3,
         loopRetryDelayMs = 0,

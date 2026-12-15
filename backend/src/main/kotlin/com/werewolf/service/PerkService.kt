@@ -13,6 +13,23 @@ import org.springframework.transaction.annotation.Transactional
 /** First-night immunity perk: wolf attack on the holder fails on night 1. */
 const val PERK_NIGHT1_IMMUNITY = "NIGHT1_IMMUNITY"
 
+/** Night-1 knife-only immunity (免刀) and poison-only immunity (免毒). */
+const val PERK_NIGHT1_KNIFE_IMMUNITY = "NIGHT1_KNIFE_IMMUNITY"
+const val PERK_NIGHT1_POISON_IMMUNITY = "NIGHT1_POISON_IMMUNITY"
+val NIGHT1_PERK_CODES = setOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
+
+/** Night-1 immune users per attack kind: [knife] blocks the wolf attack, [poison] blocks witch poison. */
+data class Night1Immunity(val knife: Set<String> = emptySet(), val poison: Set<String> = emptySet())
+
+/** 免死 covers both kinds, 免刀 the knife, 免毒 the poison; other codes are ignored. Callers filter rows first. */
+fun night1ImmunityOf(rows: List<PerkActivation>): Night1Immunity {
+    fun users(vararg codes: String) = rows.filter { it.perkCode in codes }.mapTo(mutableSetOf()) { it.userId }
+    return Night1Immunity(
+        knife = users(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY),
+        poison = users(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY),
+    )
+}
+
 /** Role-pick cards are private: never listed in catalog, DTOs or broadcasts. */
 fun isRolePickCode(code: String): Boolean = code.startsWith("ROLE_PICK_")
 
@@ -181,18 +198,17 @@ class PerkService(
      * stay consistent after settlement marks the activation CONSUMED at game end.
      */
     @Transactional(readOnly = true)
-    fun night1ImmuneUserIds(gameId: Int): Set<String> =
-        perkActivationRepository.findByGameId(gameId)
-            .filter { it.perkCode == PERK_NIGHT1_IMMUNITY }
-            .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED }
-            .map { it.userId }
-            .toSet()
+    fun night1Immunity(gameId: Int): Night1Immunity =
+        night1ImmunityOf(
+            perkActivationRepository.findByGameId(gameId)
+                .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED },
+        )
 
     /** Idempotent: only flips triggered_at from NULL, only for ACTIVE holders. */
     @Transactional
     fun markNight1Triggered(gameId: Int, userIds: Set<String>) {
         if (userIds.isEmpty()) return
-        perkActivationRepository.markTriggered(gameId, PERK_NIGHT1_IMMUNITY, userIds)
+        NIGHT1_PERK_CODES.forEach { perkActivationRepository.markTriggered(gameId, it, userIds) }
     }
 
     /**

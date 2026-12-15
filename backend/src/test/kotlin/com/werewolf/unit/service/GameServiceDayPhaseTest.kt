@@ -1,5 +1,6 @@
 package com.werewolf.unit.service
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.audio.AudioReplayCache
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.game.timer.HostTimerService
@@ -81,7 +82,7 @@ class GameServiceDayPhaseTest {
         // every nightResult scenario below still exercises the actual logic.
         org.mockito.Mockito.lenient()
             .`when`(nightOrchestrator.computePendingKills(eq(gameId), any()))
-            .thenAnswer { NightOrchestrator.computeKills(it.getArgument(1), emptySet(), emptyList()) }
+            .thenAnswer { NightOrchestrator.computeKills(it.getArgument(1), Night1Immunity(), emptyList()) }
     }
 
     private fun setupGameAndPlayers(game: Game, players: List<GamePlayer>, users: List<User>) {

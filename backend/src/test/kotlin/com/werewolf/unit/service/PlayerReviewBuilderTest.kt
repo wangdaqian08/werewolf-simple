@@ -1,5 +1,6 @@
 package com.werewolf.unit.service
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.dto.*
 import com.werewolf.model.*
 import com.werewolf.service.PlayerReviewBuilder
@@ -77,7 +78,7 @@ class PlayerReviewBuilderTest {
         myItems: List<RewardBreakdown.Item> = emptyList(),
     ) = PlayerReviewBuilder.build(
         Game(roomId = 1, hostUserId = "w1").also { it.phase = GamePhase.GAME_OVER; it.winner = winner },
-        players, nights, events, perkSaved, viewer, rewards, myItems,
+        players, nights, events, Night1Immunity(knife = perkSaved), viewer, rewards, myItems,
     ) { "N-$it" }
 
     private fun item(
@@ -596,7 +597,7 @@ class PlayerReviewBuilderTest {
 
     private fun mixedReview(viewer: String, mentor: String? = "seer", winner: WinnerSide = WinnerSide.WEREWOLF) = PlayerReviewBuilder.build(
         Game(roomId = 1, hostUserId = "w1").also { it.phase = GamePhase.GAME_OVER; it.winner = winner },
-        mixedBoard(mentor), listOf(night(1), night(2)), emptyList(), emptySet(), viewer, emptyMap(), emptyList(),
+        mixedBoard(mentor), listOf(night(1), night(2)), emptyList(), Night1Immunity(), viewer, emptyMap(), emptyList(),
     ) { "N-$it" }
 
     @Test

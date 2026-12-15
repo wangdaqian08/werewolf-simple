@@ -10,6 +10,7 @@ import com.werewolf.model.PlayerRole
 import com.werewolf.repository.GamePlayerRepository
 import com.werewolf.repository.GameRepository
 import com.werewolf.repository.NightPhaseRepository
+import com.werewolf.service.Night1Immunity
 import org.springframework.stereotype.Component
 
 /**
@@ -67,7 +68,7 @@ class DayRevealAdvancer(
         if (wolfTarget == nightPhase.mechGuardTargetUserId) return null // shielded: the kill never lands
         if (wolfTarget in setOf(nightPhase.witchPoisonTargetUserId, nightPhase.mechPoisonTargetUserId)) return null // poisoned → cannot shoot
         // 殉情 → cannot shoot (W6). The night-1 perk is left out: it only covers the knife, and night 1 has no charm.
-        if (wolfTarget == RoleRules.charmVictimAtNight(nightPhase, players, NightOrchestrator.computeKills(nightPhase, emptySet(), players))) return null
+        if (wolfTarget == RoleRules.charmVictimAtNight(nightPhase, players, NightOrchestrator.computeKills(nightPhase, Night1Immunity(), players))) return null
         // Self-destructed or taken (the night victim is still alive in the sheriff campaign) → no shot.
         if (wolfTarget == game.selfDestructUserId || wolfTarget == game.selfDestructTakenUserId) return null
         val player = players.find { it.userId == wolfTarget } ?: return null

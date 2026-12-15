@@ -28,7 +28,7 @@ object GameReviewBuilder {
         players: List<GamePlayer>,
         nights: List<NightPhase>,
         events: List<GameEvent>,
-        night1PerkSaved: Set<String>,
+        night1PerkSaved: Night1Immunity,
         rewards: Map<String, Int>,
         rolePicks: Map<String, Pair<RolePickChoice, Boolean>> = emptyMap(),
         displayNameFor: (String) -> String,
@@ -77,7 +77,7 @@ object GameReviewBuilder {
         players: List<GamePlayer>,
         refs: Map<String, ReviewPlayer>,
         died: List<String>,
-        night1PerkSaved: Set<String>,
+        night1PerkSaved: Night1Immunity,
     ): ReviewNight {
         // Every death path sets diedDay; dying during night N (diedDay == N) still means they acted that night.
         fun deadAt(p: GamePlayer) = (p.diedDay ?: Int.MAX_VALUE) < n.dayNumber
@@ -136,7 +136,7 @@ object GameReviewBuilder {
         )
     }
 
-    private fun dawn(n: NightPhase, refs: Map<String, ReviewPlayer>, died: List<String>, night1PerkSaved: Set<String>, charmVictim: String?): Dawn {
+    private fun dawn(n: NightPhase, refs: Map<String, ReviewPlayer>, died: List<String>, night1PerkSaved: Night1Immunity, charmVictim: String?): Dawn {
         val deaths = died.mapNotNull(refs::get).sortedBy { it.seatIndex }.map { p ->
             NightDeath(p, when {
                 // W14: every 殉情 is labelled as one, as the CHARM_DEATH event records it.
@@ -149,7 +149,7 @@ object GameReviewBuilder {
         val saved = n.wolfTargetUserId?.takeIf { it !in died }?.let(refs::get)?.let { p ->
             when {
                 p.userId == n.mechGuardTargetUserId -> SaveSource.GUARD // absolute shield: beats the perk and the antidote
-                n.dayNumber == 1 && p.userId in night1PerkSaved -> SaveSource.PERK
+                n.dayNumber == 1 && p.userId in night1PerkSaved.knife -> SaveSource.PERK
                 n.witchAntidoteUsed -> SaveSource.ANTIDOTE
                 n.guardTargetUserId == p.userId -> SaveSource.GUARD
                 else -> null

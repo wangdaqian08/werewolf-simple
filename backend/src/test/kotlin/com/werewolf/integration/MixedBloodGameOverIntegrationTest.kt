@@ -87,6 +87,7 @@ class MixedBloodGameOverIntegrationTest {
         private const val PERK_URL = "/api/room/perk/activate"
         private const val FUND = 200
         private const val IMMUNITY = "NIGHT1_IMMUNITY"
+        private const val KNIFE_IMMUNITY = "NIGHT1_KNIFE_IMMUNITY"
         private val CARD_CODES = listOf("ROLE_PICK_MIXED_BLOOD", "ROLE_PICK_WOLF", "ROLE_PICK_VILLAGER")
     }
 
@@ -104,7 +105,7 @@ class MixedBloodGameOverIntegrationTest {
 
     /** The test profile builds the schema without Flyway, so the perk catalog is seeded here (20, like the other tests). */
     private fun ensurePerks() {
-        (CARD_CODES + IMMUNITY).forEach { code ->
+        (CARD_CODES + IMMUNITY + KNIFE_IMMUNITY).forEach { code ->
             if (perkRepository.findById(code).isEmpty)
                 perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = 20))
         }
@@ -142,7 +143,7 @@ class MixedBloodGameOverIntegrationTest {
      * A started 6-seat game with roles confirmed. [immunityFor] = which card buyer also activates
      * 首夜免死 (one per room): 0 = the 混血兒 buyer, 1 = the wolf buyer.
      */
-    private fun setupGame(prefix: String, immunityFor: Int? = null): Table {
+    private fun setupGame(prefix: String, immunityFor: Int? = null, immunityCode: String = IMMUNITY): Table {
         ensurePerks()
         val (hostToken, hostId) = login("${prefix}H")
         val guests = (1..5).map { login("${prefix}G$it") }
@@ -175,7 +176,7 @@ class MixedBloodGameOverIntegrationTest {
             assertThat(post(ROLE_PICK_URL, t, mapOf("roomId" to roomId, "choice" to choice.name)).statusCode)
                 .describedAs("$choice card bought").isEqualTo(HttpStatus.OK)
             if (i == immunityFor)
-                assertThat(post(PERK_URL, t, mapOf("roomId" to roomId, "perkCode" to IMMUNITY)).statusCode)
+                assertThat(post(PERK_URL, t, mapOf("roomId" to roomId, "perkCode" to immunityCode)).statusCode)
                     .describedAs("首夜免死 bought").isEqualTo(HttpStatus.OK)
         }
         // With perks on, every player must choose a card (here: none); guests before READY.
@@ -332,10 +333,10 @@ class MixedBloodGameOverIntegrationTest {
     }
 
     @Test
-    fun `wolves win - a 混血兒 that follows a wolf wins though it died, the seer saw it as good, unused 首夜免死 is refunded`() {
-        val g = setupGame("MGB", immunityFor = 0)
+    fun `wolves win - a 混血兒 that follows a wolf wins though it died, the seer saw it as good, unused 首夜免刀 is refunded`() {
+        val g = setupGame("MGB", immunityFor = 0, immunityCode = KNIFE_IMMUNITY)
 
-        // The pack knifes the villager; the witch poisons the 混血兒 (poison is not a knife: 首夜免死 does not help).
+        // The pack knifes the villager; the witch poisons the 混血兒 (poison is not a knife: the 首夜免刀 bought here does not help).
         night1(g, mentor = g.wolfBuyer, kill = g.villager, poison = g.mixed, seerChecks = g.mixed)
         assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 1).orElseThrow().seerResultIsWerewolf)
             .describedAs("the seer reads a wolf-side 混血兒 as good").isFalse()
@@ -345,7 +346,7 @@ class MixedBloodGameOverIntegrationTest {
         assertMixedBloodResult(g, WinnerSide.WEREWOLF, wolfSide = true, won = true, mentorRole = PlayerRole.WEREWOLF, paid = 20)
         assertThat(reward(g, g.wolfBuyer)).describedAs("paid like the wolf it followed").isEqualTo(20)
         assertThat(reward(g, g.villager)).describedAs("good side: participation").isEqualTo(5)
-        assertThat(perk(g, g.mixed, IMMUNITY)).describedAs("never knifed").isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(perk(g, g.mixed, KNIFE_IMMUNITY)).describedAs("never knifed").isEqualTo(PerkActivationStatus.REFUNDED)
         assertThat(perk(g, g.mixed, "ROLE_PICK_MIXED_BLOOD")).isEqualTo(PerkActivationStatus.CONSUMED)
         assertThat(walletService.balance(g.mixed.userId)).isEqualTo(FUND - price("ROLE_PICK_MIXED_BLOOD") + 20)
         assertSettleIsIdempotent(g)
