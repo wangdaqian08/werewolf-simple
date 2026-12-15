@@ -63,12 +63,21 @@ class PerkServiceIntegrationTest {
             )
         }
 
+    private val originalPerks = mutableMapOf<String, Perk?>()
+
+    /** The DB is shared with other specs that seed these codes at other prices: force ours, restore after. */
     private fun ensureFirstNightPerks() {
         ensurePerk()
         mapOf(PERK_NIGHT1_KNIFE_IMMUNITY to 30, PERK_NIGHT1_POISON_IMMUNITY to 20).forEach { (code, price) ->
-            if (perkRepository.findById(code).isEmpty)
-                perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = price))
+            originalPerks.putIfAbsent(code, perkRepository.findById(code).orElse(null))
+            perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = price))
         }
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    fun restoreFirstNightPerks() {
+        originalPerks.forEach { (code, orig) -> if (orig != null) perkRepository.save(orig) else perkRepository.deleteById(code) }
+        originalPerks.clear()
     }
 
     private fun activeCodes(roomId: Int, userId: String) =

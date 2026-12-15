@@ -117,7 +117,7 @@ class NightOrchestrator(
         /**
          * Users whose night-1 immunity perk was the DECISIVE save: a knife that would
          * otherwise land ([wolfKillLands]) or a witch poison that was blocked, and who
-         * survive the night. Charged only if the holder survives the night.
+         * survive the night.
          * Settlement marks these CONSUMED at game end; all other holders are refunded.
          */
         fun night1PerkDecisiveSaves(nightPhase: NightPhase, immunity: Night1Immunity, players: List<GamePlayer>): Set<String> {
