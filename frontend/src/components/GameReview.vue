@@ -293,6 +293,12 @@ function dawnSegs(d: ReviewNight['dawn']): Seg[] {
       name(d.saved.player),
       seg(` ${t(SAVED_BY[d.saved.by])}${t('common.parenClose')}`),
     )
+  if (d.poisonSaved)
+    segs.push(
+      seg(t('common.parenOpen')),
+      name(d.poisonSaved.player),
+      seg(` ${t('rv.poisonSaved')}${t('common.parenClose')}`),
+    )
   return [seg(t('rv.dawn')), ...segs]
 }
 

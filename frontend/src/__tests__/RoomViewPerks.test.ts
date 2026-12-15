@@ -159,9 +159,9 @@ describe('RoomView perk panel', () => {
     expect(wrapper.find('[data-testid="perk-panel"]').exists()).toBe(false)
   })
 
-  it('Activate calls roomService.activatePerk and refreshes the wallet', async () => {
+  it('tapping a card activates it: calls roomService.activatePerk and refreshes the wallet', async () => {
     const wrapper = await mountRoom('u-host')
-    await wrapper.find('[data-testid="perk-activate-btn"]').trigger('click')
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
     await flushPromises()
     expect(h.activatePerkMock).toHaveBeenCalledWith('1', 'NIGHT1_IMMUNITY')
     expect(h.getWalletMock).toHaveBeenCalled() // refreshWallet ran
@@ -171,7 +171,7 @@ describe('RoomView perk panel', () => {
   it('shows the backend error message when activation is rejected (FCFS / insufficient)', async () => {
     h.activatePerkMock.mockRejectedValue(axiosError(400, 'Perk already taken by another player'))
     const wrapper = await mountRoom('u-host')
-    await wrapper.find('[data-testid="perk-activate-btn"]').trigger('click')
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
     await flushPromises()
     const err = wrapper.find('[data-testid="perk-error"]')
     expect(err.exists()).toBe(true)
@@ -181,33 +181,49 @@ describe('RoomView perk panel', () => {
   it('falls back to a generic error message when the response carries no error field', async () => {
     h.activatePerkMock.mockRejectedValue(axiosError(400))
     const wrapper = await mountRoom('u-host')
-    await wrapper.find('[data-testid="perk-activate-btn"]').trigger('click')
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="perk-error"]').text()).toContain('操作失敗')
   })
 
-  it('a held perk shows Withdraw for the holder and calls withdrawPerk', async () => {
+  it('tapping the selected card withdraws it', async () => {
     const activations = [
       { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
     ]
     const wrapper = await mountRoom('u2', room({ activations }))
-    const withdrawBtn = wrapper.find('[data-testid="perk-withdraw-btn"]')
-    expect(withdrawBtn.exists()).toBe(true)
-    expect(wrapper.find('[data-testid="perk-activate-btn"]').exists()).toBe(false)
-    await withdrawBtn.trigger('click')
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
     await flushPromises()
     expect(h.withdrawPerkMock).toHaveBeenCalledWith('1', 'NIGHT1_IMMUNITY')
+    expect(h.activatePerkMock).not.toHaveBeenCalled()
   })
 
-  it('shows a Taken indicator and disables Activate for non-holders, and badges the holder seat', async () => {
+  it('the selected card has aria-pressed=true and shows the tick', async () => {
+    const activations = [
+      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
+    ]
+    const wrapper = await mountRoom('u2', room({ activations }))
+    const card = wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]')
+    expect(card.attributes('aria-pressed')).toBe('true')
+    expect(card.find('.perk-check').exists()).toBe(true)
+  })
+
+  it('an unselected card has aria-pressed=false and no tick', async () => {
+    const wrapper = await mountRoom('u2')
+    const card = wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]')
+    expect(card.attributes('aria-pressed')).toBe('false')
+    expect(card.find('.perk-check').exists()).toBe(false)
+  })
+
+  it('a card held by another player is disabled and shows who took it, and badges the holder seat', async () => {
     const activations = [
       { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
     ]
     const wrapper = await mountRoom('u-host', room({ activations }))
     // Non-holder host sees the perk as taken by Alice and cannot activate.
     expect(wrapper.find('[data-testid="perk-panel"]').text()).toContain('Alice')
-    const activateBtn = wrapper.find('[data-testid="perk-activate-btn"]')
-    expect((activateBtn.element as HTMLButtonElement).disabled).toBe(true)
+    const card = wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]')
+    expect((card.element as HTMLButtonElement).disabled).toBe(true)
+    expect(card.text()).toContain('Alice')
     // Public shield badge on the holder's seat (Alice = seat 2), not elsewhere.
     expect(wrapper.find('[data-testid="perk-badge-2"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="perk-badge-2"]').text()).toContain('🛡')
@@ -221,7 +237,7 @@ describe('RoomView perk panel', () => {
     const readyBtn = () => wrapper.find('button.btn-gold')
     expect((readyBtn().element as HTMLButtonElement).disabled).toBe(false)
 
-    await wrapper.find('[data-testid="perk-activate-btn"]').trigger('click')
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
     await wrapper.vm.$nextTick()
 
     expect((readyBtn().element as HTMLButtonElement).disabled).toBe(true)

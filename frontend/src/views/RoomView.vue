@@ -160,38 +160,51 @@
       <!-- Perk panel: catalog + activation (visible pre-game when host allows perks) -->
       <section v-if="perksEnabled && perks.length" class="perk-panel" data-testid="perk-panel">
         <div class="perk-panel-title">
-          {{ $t('account.perks') }}
+          <span>{{ $t('account.perks') }} · {{ $t('room.perkOnePerPlayer') }}</span>
           <span v-if="userStore.credits !== null" class="perk-balance"
             >◈ {{ userStore.credits }}</span
           >
         </div>
-        <div v-for="perk in perks" :key="perk.perkCode" class="perk-row">
+        <button
+          v-for="perk in perks"
+          :key="perk.perkCode"
+          type="button"
+          class="perk-row perk-card"
+          :class="{
+            selected: iHold(perk.perkCode),
+            taken: holderOf(perk.perkCode) && !iHold(perk.perkCode),
+          }"
+          :data-testid="`perk-card-${perk.perkCode}`"
+          :aria-pressed="iHold(perk.perkCode)"
+          :disabled="perkBusy || (!!holderOf(perk.perkCode) && !iHold(perk.perkCode))"
+          @click="
+            iHold(perk.perkCode)
+              ? handleWithdrawPerk(perk.perkCode)
+              : handleActivatePerk(perk.perkCode)
+          "
+        >
           <div class="perk-info">
             <div class="perk-name">{{ perk.name }} · ◈{{ perk.priceCredits }}</div>
             <div class="perk-desc">{{ perk.description }}</div>
-            <div v-if="holderOf(perk.perkCode)" class="perk-holder">
+            <div v-if="holderOf(perk.perkCode) && !iHold(perk.perkCode)" class="perk-holder">
               {{ $t('room.perkTaken', { name: holderNickname(perk.perkCode) }) }}
             </div>
           </div>
-          <button
-            v-if="iHold(perk.perkCode)"
-            class="btn btn-outline perk-btn"
-            data-testid="perk-withdraw-btn"
-            :disabled="perkBusy"
-            @click="handleWithdrawPerk(perk.perkCode)"
-          >
-            {{ $t('room.withdraw') }}
-          </button>
-          <button
-            v-else
-            class="btn btn-gold perk-btn"
-            data-testid="perk-activate-btn"
-            :disabled="perkBusy || !!holderOf(perk.perkCode)"
-            @click="handleActivatePerk(perk.perkCode)"
-          >
-            {{ $t('room.activate') }}
-          </button>
-        </div>
+          <span v-if="iHold(perk.perkCode)" class="perk-check" aria-hidden="true">
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="#fff"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M2.5 6.2l2.3 2.3 4.7-5" />
+            </svg>
+          </span>
+        </button>
         <p v-if="perkError" class="perk-error" data-testid="perk-error">{{ perkError }}</p>
       </section>
 
@@ -437,11 +450,11 @@ const rolePickLoadFailed = ref(false)
 const rolePickLoading = ref(false)
 let rolePickSeq = 0 // bumped by each choose; a GET issued before it is stale
 const needsRolePick = computed(() => perksEnabled.value && rolePick.value?.choice == null)
+const FIRST_NIGHT_PERKS = ['NIGHT1_IMMUNITY', 'NIGHT1_KNIFE_IMMUNITY', 'NIGHT1_POISON_IMMUNITY']
 const immunityPrice = computed(
   () =>
-    (iHold('NIGHT1_IMMUNITY') &&
-      perks.value.find((p) => p.perkCode === 'NIGHT1_IMMUNITY')?.priceCredits) ||
-    null,
+    perks.value.find((p) => FIRST_NIGHT_PERKS.includes(p.perkCode) && iHold(p.perkCode))
+      ?.priceCredits ?? null,
 )
 
 async function loadRolePick() {
@@ -992,12 +1005,56 @@ onUnmounted(() => {
   margin-top: 0.125rem;
 }
 
-.perk-btn {
-  width: auto;
-  padding: 0.375rem 0.625rem;
-  font-size: 0.6875rem;
-  white-space: nowrap;
-  flex-shrink: 0;
+.perk-card {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 32px 8px 10px;
+  border: 1px solid var(--border-l);
+  border-radius: 6px;
+  background: var(--card);
+  cursor: pointer;
+  text-align: left;
+}
+
+.perk-card + .perk-card {
+  margin-top: 0.5rem;
+}
+
+.perk-card:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.perk-card.selected {
+  border: 1.5px solid var(--gold);
+  background: #fbf6ea;
+}
+
+.perk-card.taken {
+  background: var(--paper);
+  cursor: not-allowed;
+}
+
+.perk-card.taken .perk-name,
+.perk-card.taken .perk-desc {
+  color: #a39885;
+}
+
+.perk-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .perk-error {

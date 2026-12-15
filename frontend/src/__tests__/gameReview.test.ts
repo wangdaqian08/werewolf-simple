@@ -201,6 +201,19 @@ describe('GameReview', () => {
     expect(lines(wrapper)).toEqual([])
   })
 
+  it('shows a blocked poison', () => {
+    const wrapper = render([
+      {
+        day: 1,
+        night: night({
+          dawn: { deaths: [], saved: null, poisonSaved: { player: vil, by: 'PERK' } },
+        }),
+        events: [],
+      },
+    ])
+    expect(lines(wrapper).join('\n')).toContain('首夜道具擋下毒藥')
+  })
+
   it('a night reads as one line per role in night order, then the dawn outcome', () => {
     const wrapper = render([
       {
