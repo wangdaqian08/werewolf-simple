@@ -200,7 +200,12 @@ describe('RoomView perk panel', () => {
   it('holding one first-night card, tapping a different card activates it and does not withdraw', async () => {
     h.getPerksMock.mockResolvedValue([
       ...CATALOG,
-      { perkCode: 'NIGHT1_KNIFE_IMMUNITY', name: 'Knife Immunity', description: 'No knife', priceCredits: 20 },
+      {
+        perkCode: 'NIGHT1_KNIFE_IMMUNITY',
+        name: 'Knife Immunity',
+        description: 'No knife',
+        priceCredits: 20,
+      },
     ])
     const activations = [
       { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
