@@ -9,6 +9,8 @@ import com.werewolf.model.PlayerRole
 import com.werewolf.repository.GamePlayerRepository
 import com.werewolf.repository.GameRepository
 import com.werewolf.repository.NightPhaseRepository
+import com.werewolf.service.Night1Immunity
+import com.werewolf.service.PerkService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -36,7 +38,10 @@ class DayRevealAdvancerTest {
     @Mock
     lateinit var nightPhaseRepository: NightPhaseRepository
 
-    private val advancer by lazy { DayRevealAdvancer(gameRepository, gamePlayerRepository, nightPhaseRepository) }
+    @Mock
+    lateinit var perkService: PerkService
+
+    private val advancer by lazy { DayRevealAdvancer(gameRepository, gamePlayerRepository, nightPhaseRepository, perkService) }
 
     private val gameId = 1
     private val day = 2
@@ -73,6 +78,7 @@ class DayRevealAdvancerTest {
     }
 
     private fun stub(game: Game, players: List<GamePlayer>, night: NightPhase?) {
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity())
         whenever(gameRepository.findById(gameId)).thenReturn(Optional.of(game))
         whenever(gamePlayerRepository.findByGameId(gameId)).thenReturn(players)
         whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, day)).thenReturn(Optional.ofNullable(night))
@@ -170,6 +176,28 @@ class DayRevealAdvancerTest {
     fun `no shot for a mech-shielded hunter even if marked dead (the predicate alone)`() {
         stub(game(), listOf(player("h", PlayerRole.HUNTER, alive = false)), night(wolf = "h", mechGuard = "h"))
         assertThat(advancer.nightShooterUserId(gameId)).isNull()
+    }
+
+    private fun nightShooterOn(dayNumber: Int, immunity: Night1Immunity): String? {
+        val n = NightPhase(gameId = gameId, dayNumber = dayNumber).also {
+            it.wolfTargetUserId = "h"; it.witchPoisonTargetUserId = "h"
+        }
+        return advancer.nightShooterId(game(), n, listOf(player("h", PlayerRole.HUNTER, alive = false)), immunity)
+    }
+
+    @Test
+    fun `night 1 - knifed and poisoned hunter holding 免毒 may shoot`() {
+        assertThat(nightShooterOn(1, Night1Immunity(poison = setOf("h")))).isEqualTo("h")
+    }
+
+    @Test
+    fun `night 1 - knifed and poisoned hunter without a perk cannot shoot`() {
+        assertThat(nightShooterOn(1, Night1Immunity())).isNull()
+    }
+
+    @Test
+    fun `night 2 - poison immunity does not restore the shot`() {
+        assertThat(nightShooterOn(2, Night1Immunity(poison = setOf("h")))).isNull()
     }
 
     @Test
