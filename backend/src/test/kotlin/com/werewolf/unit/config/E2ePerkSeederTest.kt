@@ -25,9 +25,9 @@ class E2ePerkSeederTest {
         E2ePerkSeeder(repo).run(DefaultApplicationArguments())
 
         val saved = argumentCaptor<Perk>()
-        verify(repo, times(4)).save(saved.capture())
+        verify(repo, times(6)).save(saved.capture())
         assertThat(saved.allValues.associate { it.perkCode to it.priceCredits }).isEqualTo(
-            mapOf("ROLE_PICK_WOLF" to 30, "ROLE_PICK_GOD" to 25, "ROLE_PICK_VILLAGER" to 10, "ROLE_PICK_MIXED_BLOOD" to 30),
+            mapOf("NIGHT1_KNIFE_IMMUNITY" to 30, "NIGHT1_POISON_IMMUNITY" to 20, "ROLE_PICK_WOLF" to 30, "ROLE_PICK_GOD" to 25, "ROLE_PICK_VILLAGER" to 10, "ROLE_PICK_MIXED_BLOOD" to 30),
         )
     }
 }

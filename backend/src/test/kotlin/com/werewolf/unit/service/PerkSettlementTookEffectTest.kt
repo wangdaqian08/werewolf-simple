@@ -4,7 +4,7 @@ import com.werewolf.model.PerkActivation
 import com.werewolf.model.PerkActivationStatus
 import com.werewolf.model.RolePickChoice
 import com.werewolf.repository.PerkActivationRepository
-import com.werewolf.service.PERK_NIGHT1_IMMUNITY
+import com.werewolf.service.NIGHT1_PERK_CODES
 import com.werewolf.service.PerkSettlementService
 import com.werewolf.service.WalletService
 import com.werewolf.service.isRolePickCode
@@ -43,7 +43,7 @@ class PerkSettlementTookEffectTest {
     fun `every triggered role-pick card and night-1 immunity is consumed`() {
         val codes = RolePickChoice.entries.mapNotNull { it.perkCode } + FUTURE_CARD
         assertThat(codes).allMatch { isRolePickCode(it) }
-        (codes + PERK_NIGHT1_IMMUNITY).forEach { code ->
+        (codes + NIGHT1_PERK_CODES).forEach { code ->
             assertThat(settledStatus(code)).describedAs(code).isEqualTo(PerkActivationStatus.CONSUMED)
         }
     }
@@ -51,6 +51,13 @@ class PerkSettlementTookEffectTest {
     @Test
     fun `untriggered role-pick card is refunded`() {
         (RolePickChoice.entries.mapNotNull { it.perkCode } + FUTURE_CARD).forEach { code ->
+            assertThat(settledStatus(code, triggered = false)).describedAs(code).isEqualTo(PerkActivationStatus.REFUNDED)
+        }
+    }
+
+    @Test
+    fun `untriggered first-night perks are refunded`() {
+        NIGHT1_PERK_CODES.forEach { code ->
             assertThat(settledStatus(code, triggered = false)).describedAs(code).isEqualTo(PerkActivationStatus.REFUNDED)
         }
     }

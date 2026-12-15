@@ -109,6 +109,11 @@ class PerkService(
         val existing = perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
         if (existing.any { it.perkCode == perkCode })
             throw PerkTakenException("Perk already taken by another player")
+        // One first-night perk per player: buying another switches. Read before refundActivation clears the context.
+        // A failed debit below rolls this refund back (same transaction).
+        if (perkCode in NIGHT1_PERK_CODES) {
+            existing.firstOrNull { it.userId == userId && it.perkCode in NIGHT1_PERK_CODES }?.let { refundActivation(it) }
+        }
 
         val activation = perkActivationRepository.save(
             PerkActivation(roomId = roomId, userId = userId, perkCode = perkCode, pricePaid = perk.priceCredits),
@@ -169,7 +174,7 @@ class PerkService(
             .forEach { refundBound(it) }
         val wolfUserIds = players.filter { it.role.isWolf }.map { it.userId }
         if (wolfUserIds.isEmpty()) return
-        if (perkActivationRepository.voidWolfHolders(gameId, PERK_NIGHT1_IMMUNITY, wolfUserIds) > 0) {
+        if (NIGHT1_PERK_CODES.sumOf { perkActivationRepository.voidWolfHolders(gameId, it, wolfUserIds) } > 0) {
             perkActivationRepository.findByGameId(gameId)
                 .filter { it.status == PerkActivationStatus.VOID }
                 .forEach {
