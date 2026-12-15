@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component
 
 /**
  * The e2e profile runs on H2 with Flyway disabled, so the perk catalog that
- * V19 (NIGHT1_IMMUNITY) and V31 (role-pick cards, priced by V36) seed in real
+ * V19 (NIGHT1_IMMUNITY), V48 (首夜免刀 / 首夜免毒) and V31 (role-pick cards, priced by V36) seed in real
  * databases is empty. Mirror those rows here, at production prices, so
  * real-backend specs can buy perks.
  */

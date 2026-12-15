@@ -249,6 +249,10 @@ class PerkServiceIntegrationTest {
             .single { it.roomId == roomId && it.perkCode == PERK_NIGHT1_POISON_IMMUNITY }
         assertThat(poison.status).isEqualTo(PerkActivationStatus.REFUNDED)
         assertThat(walletService.balance(host)).isEqualTo(70)
+        val txs = creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(host)
+        val knife = perkActivationRepository.findAll().single { it.roomId == roomId && it.perkCode == PERK_NIGHT1_KNIFE_IMMUNITY }
+        assertThat(txs.filter { it.type == CreditTxType.REFUND }.map { it.perkActivationId }).containsExactly(poison.id)
+        assertThat(txs.filter { it.type == CreditTxType.PERK_SPEND && it.perkActivationId == knife.id }).hasSize(1)
     }
 
     @Test

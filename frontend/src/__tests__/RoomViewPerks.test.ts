@@ -197,6 +197,21 @@ describe('RoomView perk panel', () => {
     expect(h.activatePerkMock).not.toHaveBeenCalled()
   })
 
+  it('holding one first-night card, tapping a different card activates it and does not withdraw', async () => {
+    h.getPerksMock.mockResolvedValue([
+      ...CATALOG,
+      { perkCode: 'NIGHT1_KNIFE_IMMUNITY', name: 'Knife Immunity', description: 'No knife', priceCredits: 20 },
+    ])
+    const activations = [
+      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
+    ]
+    const wrapper = await mountRoom('u2', room({ activations }))
+    await wrapper.find('[data-testid="perk-card-NIGHT1_KNIFE_IMMUNITY"]').trigger('click')
+    await flushPromises()
+    expect(h.activatePerkMock).toHaveBeenCalledWith('1', 'NIGHT1_KNIFE_IMMUNITY')
+    expect(h.withdrawPerkMock).not.toHaveBeenCalled()
+  })
+
   it('the selected card has aria-pressed=true and shows the tick', async () => {
     const activations = [
       { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },

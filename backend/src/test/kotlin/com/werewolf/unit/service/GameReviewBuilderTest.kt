@@ -166,6 +166,19 @@ class GameReviewBuilderTest {
     }
 
     @Test
+    fun `an old 免死 holder poisoned, not knifed, died to POISON`() {
+        // The service passes only 免毒 holders as covered, so an old 免死 row leaves the set empty.
+        val dawn = v1(Night1Immunity(), died = true) { witchPoisonTargetUserId = "v" }
+        assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.POISON))
+    }
+
+    @Test
+    fun `a 免毒 holder poisoned but not knifed died to POISON`() {
+        val dawn = v1(Night1Immunity(), poisonCovered = setOf("v"), died = true) { witchPoisonTargetUserId = "v" }
+        assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.POISON))
+    }
+
+    @Test
     fun `a 免毒 holder poisoned by the mech wolf still dies to POISON`() {
         val dawn = v1(Night1Immunity(), poisonCovered = setOf("v"), died = true) { mechPoisonTargetUserId = "v" }
         assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.POISON))

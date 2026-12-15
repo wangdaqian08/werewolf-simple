@@ -65,7 +65,7 @@ class DayRevealAdvancer(
      * not shielded by the mechanical wolf's guard, and did not 自爆 or get taken by the
      * White Wolf King during the sheriff campaign. Otherwise null.
      */
-    fun nightShooterId(game: Game, nightPhase: NightPhase?, players: List<GamePlayer>, immunity: Night1Immunity = Night1Immunity()): String? {
+    fun nightShooterId(game: Game, nightPhase: NightPhase?, players: List<GamePlayer>, immunity: Night1Immunity): String? {
         val wolfTarget = nightPhase?.wolfTargetUserId ?: return null
         if (!NightOrchestrator.wolfKillLands(nightPhase)) return null
         if (wolfTarget == nightPhase.mechGuardTargetUserId) return null // shielded: the kill never lands

@@ -718,7 +718,6 @@ export default {
   },
   room: {
     actionFailed: '操作失敗',
-    activate: '啟用',
     allReady: '✓ 全員已準備，可以開始遊戲',
     editBoard: '✏️ 調整人數 / 角色',
     hostWaiting: '✓ {ready} / {total} 已準備 · 等待玩家準備',
@@ -736,7 +735,6 @@ export default {
     titleReady: '準備就緒',
     titleWaiting: '等待中',
     undoReady: '取消準備',
-    withdraw: '退還',
     youReady: '✓ 你已準備 · {ready} / {total} 已準備',
   },
   rules: {

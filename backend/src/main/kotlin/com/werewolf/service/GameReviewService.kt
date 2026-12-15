@@ -64,7 +64,8 @@ class GameReviewService(
             nightPhaseRepository.findByGameId(gameId),
             gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId),
             night1PerkSaved,
-            night1ImmunityOf(perks.filter { it.status != PerkActivationStatus.VOID }).poison,
+            // Only 免毒 falls through to the knife: a 免死 holder never dies on night 1, so an old 免死 row must not hide a poison death.
+            night1ImmunityOf(perks.filter { it.status != PerkActivationStatus.VOID && it.perkCode == PERK_NIGHT1_POISON_IMMUNITY }).poison,
             // Rewards come from the ledger, the durable record, so both replays show the same numbers.
             creditTransactionRepository.findByGameIdAndType(gameId, CreditTxType.GAME_REWARD)
                 .associate { it.userId to it.amount },

@@ -145,7 +145,7 @@ object GameReviewBuilder {
                 p.userId == charmVictim -> DeathCause.CHARM
                 // A night-1 poison the holder's perk covered did not kill: the knife (or nothing else) is the cause.
                 p.userId == n.mechPoisonTargetUserId -> DeathCause.POISON // the perk never covers the mech wolf's poison
-                p.userId == n.witchPoisonTargetUserId && !(n.dayNumber == 1 && p.userId in night1PoisonCovered) -> DeathCause.POISON
+                p.userId == n.witchPoisonTargetUserId && !(n.dayNumber == 1 && p.userId in night1PoisonCovered && p.userId == n.wolfTargetUserId) -> DeathCause.POISON
                 p.userId == n.wolfTargetUserId && n.witchAntidoteUsed && n.guardTargetUserId == p.userId -> DeathCause.BOTH_SAVES
                 else -> DeathCause.WOLF
             })

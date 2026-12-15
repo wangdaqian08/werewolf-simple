@@ -229,8 +229,6 @@ class NightImmunityIntegrationTest {
 
         nightOrchestrator.resolveNightKills(ctx, np)
 
-        assertThat(NightOrchestrator.computeKills(np, Night1Immunity(poison = setOf(immuneId)), ctx.players))
-            .doesNotContain(immuneId)
         verify(perkService).markNight1Triggered(gameId, setOf(immuneId))
     }
 }

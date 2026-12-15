@@ -110,6 +110,14 @@ class Night1ImmunityTest {
     }
 
     @Test
+    fun `免死 holder with the guard on the knife and the witch poison - nothing dies, the perk is decisive`() {
+        val np = night(dayNumber = 1, wolfTarget = "v", guardTarget = "v", poisonTarget = "v")
+        val imm = Night1Immunity(setOf("v"), setOf("v"))
+        assertThat(NightOrchestrator.computeKills(np, imm, emptyList())).isEmpty()
+        assertThat(NightOrchestrator.night1PerkDecisiveSaves(np, imm, emptyList())).containsExactly("v")
+    }
+
+    @Test
     fun `免刀 holder knifed and poisoned dies and is not charged`() {
         val np = night(dayNumber = 1, wolfTarget = "v", poisonTarget = "v")
         val imm = Night1Immunity(knife = setOf("v"))

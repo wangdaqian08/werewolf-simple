@@ -180,7 +180,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       line('第一夜被狼人刀或被女巫毒，', k('你不會死'), '。'),
       {
         kind: 'seal',
-        cases: ['第一夜沒被刀也沒被毒', '被守衛或女巫救了', '還是死了', '你拿到狼人'],
+        cases: ['第一夜沒被刀也沒被毒', '刀被守衛或女巫救了，也沒被毒', '還是死了', '你拿到狼人'],
       },
       { kind: 'sub', title: '首夜免刀', price: 'NIGHT1_KNIFE_IMMUNITY' },
       line('第一夜被狼人刀，', k('你不會死'), '。'),

@@ -732,7 +732,6 @@ export default {
   },
   room: {
     actionFailed: 'Action failed',
-    activate: 'Activate',
     allReady: '✓ All ready! Start the game',
     editBoard: '✏️ Edit players & roles',
     hostWaiting: '✓ {ready} / {total} ready · Waiting for players to be ready',
@@ -750,7 +749,6 @@ export default {
     titleReady: 'Ready to Start',
     titleWaiting: 'Waiting',
     undoReady: 'Undo Ready',
-    withdraw: 'Withdraw',
     youReady: '✓ You are ready — {ready} / {total} ready',
   },
   rules: {

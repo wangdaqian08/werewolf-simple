@@ -240,6 +240,33 @@ class GameReviewIntegrationTest {
     }
 
     @Test
+    fun `an old 免死 holder poisoned and not knifed shows a POISON death`() {
+        val wolf = login("ReviewOldPoisonWolf")
+        val holder = login("ReviewOldPoisonHolder")
+        val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = wolf.userId, totalPlayers = 6))
+        val gameId = gameRepository.save(Game(roomId = room.roomId!!, hostUserId = wolf.userId).also {
+            it.phase = GamePhase.GAME_OVER; it.winner = WinnerSide.WEREWOLF; it.endedAt = LocalDateTime.now()
+        }).gameId!!
+        gamePlayerRepository.saveAll(listOf(
+            GamePlayer(gameId = gameId, userId = wolf.userId, seatIndex = 1, role = PlayerRole.WEREWOLF),
+            GamePlayer(gameId = gameId, userId = holder.userId, seatIndex = 2, role = PlayerRole.VILLAGER).also { it.alive = false; it.diedDay = 1 },
+        ))
+        nightPhaseRepository.save(NightPhase(gameId = gameId, dayNumber = 1).also {
+            it.subPhase = NightSubPhase.COMPLETE
+            it.witchPoisonTargetUserId = holder.userId
+        })
+        actionLogService.recordNightDeaths(gameId, 1, listOf(holder.userId))
+        // Old row: 免死 did not block poison then.
+        perkActivationRepository.save(
+            PerkActivation(roomId = room.roomId!!, gameId = gameId, userId = holder.userId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30),
+        )
+
+        val night = (getReview(gameId, wolf.token).body!!["rounds"] as List<Map<String, Any?>>).single()["night"] as Map<*, *>
+
+        assertThat(((night["dawn"] as Map<*, *>)["deaths"] as List<Map<*, *>>).single()["cause"]).isEqualTo("POISON")
+    }
+
+    @Test
     fun `the review stays closed while the game is running`() {
         val wolf = login("ReviewEarlyWolf")
         val seer = login("ReviewEarlySeer")
