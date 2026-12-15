@@ -40,6 +40,7 @@ class GameReviewService(
         val nights: List<NightPhase>,
         val events: List<GameEvent>,
         val night1PerkSaved: Night1Immunity,
+        val night1PoisonCovered: Set<String>,
         val rewards: Map<String, Int>,
         val rolePicks: Map<String, Pair<RolePickChoice, Boolean>>,
         val displayNameFor: (String) -> String,
@@ -63,6 +64,7 @@ class GameReviewService(
             nightPhaseRepository.findByGameId(gameId),
             gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId),
             night1PerkSaved,
+            night1ImmunityOf(perks.filter { it.status != PerkActivationStatus.VOID }).poison,
             // Rewards come from the ledger, the durable record, so both replays show the same numbers.
             creditTransactionRepository.findByGameIdAndType(gameId, CreditTxType.GAME_REWARD)
                 .associate { it.userId to it.amount },
@@ -73,7 +75,7 @@ class GameReviewService(
     /** Every role and night action, with every player's true role. */
     @Transactional(readOnly = true)
     fun getReview(gameId: Int, userId: String): GameReview = with(load(gameId, userId)) {
-        GameReviewBuilder.build(game, players, nights, events, night1PerkSaved, rewards, rolePicks, displayNameFor)
+        GameReviewBuilder.build(game, players, nights, events, night1PerkSaved, night1PoisonCovered, rewards, rolePicks, displayNameFor)
             .copy(tasks = players.sortedBy { it.seatIndex }.mapNotNull { reviewTask(it, displayNameFor) })
     }
 
