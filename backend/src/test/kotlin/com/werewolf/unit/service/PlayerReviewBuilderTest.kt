@@ -247,6 +247,15 @@ class PlayerReviewBuilderTest {
     }
 
     @Test
+    fun `an old row stamped for the knife does not tell the witch her poison was blocked when it killed`() {
+        val review = build(
+            "witch", board(mapOf("v" to 1)), listOf(night(1) { witchPoisonTargetUserId = "v" }),
+            listOf(nightDeath(1, "v")), poisonSaved = setOf("v"),
+        )
+        assertThat((review.rounds.single().night!!.action as MyNightAction.Witch).poisonBlocked).isFalse()
+    }
+
+    @Test
     fun `only the wolves and the witch are told the attack failed`() {
         val nights = listOf(night(1) { wolfTargetUserId = "v"; guardTargetUserId = "v" })
 

@@ -242,7 +242,7 @@ object PlayerReviewBuilder {
                 attacked = target?.let(seat),
                 antidote = target?.takeIf { n.witchAntidoteUsed }?.let(seat),
                 poison = n.witchPoisonTargetUserId?.let(seat),
-                poisonBlocked = n.dayNumber == 1 && n.witchPoisonTargetUserId in night1PerkSaved.poison,
+                poisonBlocked = n.dayNumber == 1 && n.witchPoisonTargetUserId in night1PerkSaved.poison && n.witchPoisonTargetUserId !in died,
             )
             me.role == PlayerRole.GUARD -> MyNightAction.Guard(n.guardTargetUserId?.let(seat))
             else -> null

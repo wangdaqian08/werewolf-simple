@@ -166,6 +166,12 @@ class GameReviewBuilderTest {
     }
 
     @Test
+    fun `a 免毒 holder poisoned by the mech wolf still dies to POISON`() {
+        val dawn = v1(Night1Immunity(), poisonCovered = setOf("v"), died = true) { mechPoisonTargetUserId = "v" }
+        assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.POISON))
+    }
+
+    @Test
     fun `a cancelled game's last night, never revealed at dawn, still shows who died`() {
         val review = build(
             board(mapOf("v" to 1)),
