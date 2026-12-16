@@ -177,22 +177,9 @@
     >
       <div class="sr-wrap">
         <div
-          :class="[
-            'sr-card',
-            nightPhase.seerResult.isWerewolf === null
-              ? 'sr-blocked'
-              : nightPhase.seerResult.isWerewolf
-                ? 'sr-wolf'
-                : 'sr-village',
-          ]"
+          :class="['sr-card', `sr-${seerAlignment}`]"
           data-testid="seer-result-card"
-          :data-alignment="
-            nightPhase.seerResult.isWerewolf === null
-              ? 'blocked'
-              : nightPhase.seerResult.isWerewolf
-                ? 'wolf'
-                : 'village'
-          "
+          :data-alignment="seerAlignment"
           :data-checked-seat="nightPhase.seerResult.checkedSeatIndex"
         >
           <div class="sr-player">
@@ -204,13 +191,7 @@
             }}
           </div>
           <div class="sr-verdict">
-            {{
-              nightPhase.seerResult.isWerewolf === null
-                ? $t('night.isBlocked')
-                : nightPhase.seerResult.isWerewolf
-                  ? $t('night.isWolf')
-                  : $t('night.isGood')
-            }}
+            {{ $t(SEER_VERDICT[seerAlignment]) }}
           </div>
         </div>
         <div class="sr-hist">
@@ -678,6 +659,12 @@ const emit = defineEmits<{
 }>()
 
 const subPhase = computed(() => props.nightPhase.subPhase)
+// null = the check was blocked by 首夜免查
+const seerAlignment = computed(() => {
+  const w = props.nightPhase.seerResult?.isWerewolf
+  return w === null ? 'blocked' : w ? 'wolf' : 'village'
+})
+const SEER_VERDICT = { blocked: 'night.isBlocked', wolf: 'night.isWolf', village: 'night.isGood' }
 const poisonMode = ref(false)
 
 // ── Optimistic "I've acted" flag ───────────────────────────────────────────

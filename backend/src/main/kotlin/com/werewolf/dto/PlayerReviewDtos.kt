@@ -107,7 +107,7 @@ sealed interface MyNightAction {
     @JsonTypeName("WOLF_BEAUTY")
     data class WolfBeauty(val teammates: List<PlayerSeat>, val target: PlayerSeat?, val selfKill: Boolean, val charm: PlayerSeat?) : MyNightAction
 
-    /** [target] null = the seer did not check. [isWerewolf] is the answer they were given. */
+    /** [target] null = the seer did not check. [isWerewolf] is the answer they were given; null with a target = blocked by 首夜免查. */
     @JsonTypeName("SEER")
     data class Seer(val target: PlayerSeat?, val isWerewolf: Boolean?) : MyNightAction
 
