@@ -177,9 +177,9 @@
     >
       <div class="sr-wrap">
         <div
-          :class="['sr-card', nightPhase.seerResult.isWerewolf ? 'sr-wolf' : 'sr-village']"
+          :class="['sr-card', `sr-${seerAlignment}`]"
           data-testid="seer-result-card"
-          :data-alignment="nightPhase.seerResult.isWerewolf ? 'wolf' : 'village'"
+          :data-alignment="seerAlignment"
           :data-checked-seat="nightPhase.seerResult.checkedSeatIndex"
         >
           <div class="sr-player">
@@ -191,7 +191,7 @@
             }}
           </div>
           <div class="sr-verdict">
-            {{ nightPhase.seerResult.isWerewolf ? $t('night.isWolf') : $t('night.isGood') }}
+            {{ $t(SEER_VERDICT[seerAlignment]) }}
           </div>
         </div>
         <div class="sr-hist">
@@ -206,8 +206,18 @@
               <span class="srh-sep">·</span>
               <span class="srh-name">{{ h.nickname }}</span>
               <span class="srh-arrow">→</span>
-              <span :class="h.isWerewolf ? 'srh-wolf' : 'srh-ok'">
-                {{ h.isWerewolf ? $t('night.histWolf') : $t('night.histGood') }}
+              <span
+                :class="
+                  h.isWerewolf === null ? 'srh-blocked' : h.isWerewolf ? 'srh-wolf' : 'srh-ok'
+                "
+              >
+                {{
+                  h.isWerewolf === null
+                    ? $t('night.histBlocked')
+                    : h.isWerewolf
+                      ? $t('night.histWolf')
+                      : $t('night.histGood')
+                }}
               </span>
             </div>
           </template>
@@ -649,6 +659,12 @@ const emit = defineEmits<{
 }>()
 
 const subPhase = computed(() => props.nightPhase.subPhase)
+// null = the check was blocked by 首夜免查
+const seerAlignment = computed(() => {
+  const w = props.nightPhase.seerResult?.isWerewolf
+  return w === null ? 'blocked' : w ? 'wolf' : 'village'
+})
+const SEER_VERDICT = { blocked: 'night.isBlocked', wolf: 'night.isWolf', village: 'night.isGood' }
 const poisonMode = ref(false)
 
 // ── Optimistic "I've acted" flag ───────────────────────────────────────────
@@ -1148,6 +1164,12 @@ const isPoisonTargetFn = (p: GamePlayer) => isPoisonTarget(p, props.myUserId)
   border: 1px solid rgba(45, 106, 63, 0.5);
 }
 
+/* Blocked by 首夜免查: neutral, so it never reads as "good". */
+.sr-blocked {
+  background: rgba(138, 122, 101, 0.22);
+  border: 1px solid rgba(138, 122, 101, 0.5);
+}
+
 .sr-player {
   font-size: 1rem;
   font-weight: 600;
@@ -1225,6 +1247,11 @@ const isPoisonTargetFn = (p: GamePlayer) => isPoisonTarget(p, props.myUserId)
 
 .srh-ok {
   color: #7dda96;
+  font-weight: 600;
+}
+
+.srh-blocked {
+  color: rgba(245, 240, 232, 0.7);
   font-weight: 600;
 }
 

@@ -53,7 +53,7 @@ object RoleHistoryBuilder {
             me.role == PlayerRole.SEER -> mapOf(
                 "role" to "SEER",
                 "entries" to done.filter { it.seerCheckedUserId != null }.map {
-                    entry(it.dayNumber, "CHECK", it.seerCheckedUserId) + ("isWerewolf" to (it.seerResultIsWerewolf ?: false))
+                    entry(it.dayNumber, "CHECK", it.seerCheckedUserId) + ("isWerewolf" to it.seerResultIsWerewolf)
                 },
             )
             me.role == PlayerRole.GUARD -> mapOf(

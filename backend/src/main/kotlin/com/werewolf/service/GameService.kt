@@ -212,12 +212,12 @@ class GameService(
                         "checkedPlayerId"  to np.seerCheckedUserId,
                         "checkedNickname"  to (userLookup[np.seerCheckedUserId]?.nickname ?: np.seerCheckedUserId),
                         "checkedSeatIndex" to (playerMap[np.seerCheckedUserId]?.seatIndex ?: 0),
-                        "isWerewolf"       to (np.seerResultIsWerewolf ?: false),
+                        "isWerewolf"       to np.seerResultIsWerewolf,
                         "history"          to history.map { h ->
                             mapOf(
                                 "round"      to h.dayNumber,
                                 "nickname"   to (userLookup[h.seerCheckedUserId]?.nickname ?: h.seerCheckedUserId),
-                                "isWerewolf" to (h.seerResultIsWerewolf ?: false),
+                                "isWerewolf" to h.seerResultIsWerewolf,
                             )
                         }
                     )

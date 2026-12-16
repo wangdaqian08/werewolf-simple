@@ -78,6 +78,13 @@ class GameReviewBuilderTest {
     }
 
     @Test
+    fun `a blocked seer check has a null result`() {
+        val review = build(board(), listOf(night(1) { seerCheckedUserId = "w1"; seerResultIsWerewolf = null }))
+        assertThat(review.rounds.single().night!!.seer)
+            .isEqualTo(SeerTurn(ref("seer"), dead = false, target = ref("w1"), isWerewolf = null))
+    }
+
+    @Test
     fun `a night shows each role's action and who died at dawn, with the cause`() {
         val nights = listOf(night(1) {
             wolfTargetUserId = "v"
@@ -237,7 +244,7 @@ class GameReviewBuilderTest {
         val (n1, n2) = review.rounds.map { it.night!! }
         assertThat(n1.seer!!.dead).isFalse()
         assertThat(n1.witch!!.dead).isFalse()
-        assertThat(n2.seer).isEqualTo(SeerTurn(ref("seer"), dead = true, target = null, isWerewolf = false))
+        assertThat(n2.seer).isEqualTo(SeerTurn(ref("seer"), dead = true, target = null, isWerewolf = null))
         assertThat(n2.witch).isEqualTo(WitchTurn(ref("witch"), dead = true, antidote = null, poison = null))
         assertThat(n2.guard).isEqualTo(GuardTurn(ref("guard"), dead = false, target = null))
         assertThat(n2.wolf.actors).containsExactly(ref("w1"), ref("king"))

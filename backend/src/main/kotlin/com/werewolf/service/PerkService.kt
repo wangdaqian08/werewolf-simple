@@ -16,6 +16,8 @@ const val PERK_NIGHT1_IMMUNITY = "NIGHT1_IMMUNITY"
 /** Night-1 knife-only immunity (免刀) and poison-only immunity (免毒). */
 const val PERK_NIGHT1_KNIFE_IMMUNITY = "NIGHT1_KNIFE_IMMUNITY"
 const val PERK_NIGHT1_POISON_IMMUNITY = "NIGHT1_POISON_IMMUNITY"
+/** 首夜免查: the night-1 seer check on the holder shows "cannot check". Own group: not in [NIGHT1_PERK_CODES]. */
+const val PERK_NIGHT1_CHECK_IMMUNITY = "NIGHT1_CHECK_IMMUNITY"
 val NIGHT1_PERK_CODES = setOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
 
 /** Night-1 immune users per attack kind: [knife] blocks the wolf attack, [poison] blocks witch poison. */
@@ -59,8 +61,8 @@ class PerkService(
 
     @Transactional(readOnly = true)
     fun catalog() = perkRepository.findByActiveTrue().filterNot { isRolePickCode(it.perkCode) }
-        // Fixed card order 免死, 免刀, 免毒 (the DB returns rows in no set order); other codes go last.
-        .sortedBy { NIGHT1_PERK_CODES.indexOf(it.perkCode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+        // Fixed card order 免死, 免刀, 免毒, 免查 (the DB returns rows in no set order); other codes go last.
+        .sortedBy { (NIGHT1_PERK_CODES + PERK_NIGHT1_CHECK_IMMUNITY).indexOf(it.perkCode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
         .map {
         mapOf(
             "perkCode" to it.perkCode,
@@ -175,6 +177,12 @@ class PerkService(
         perkActivationRepository.findByGameId(gameId)
             .filter { isRolePickCode(it.perkCode) && it.status == PerkActivationStatus.ACTIVE && it.triggeredAt == null }
             .forEach { refundBound(it) }
+        // 免查 is never VOID (wolves keep it): it counts when another player holds the seer role.
+        if (players.any { it.role == PlayerRole.SEER }) {
+            perkActivationRepository.markTriggered(
+                gameId, PERK_NIGHT1_CHECK_IMMUNITY, players.filter { it.role != PlayerRole.SEER }.map { it.userId },
+            )
+        }
         val wolfUserIds = players.filter { it.role.isWolf }.map { it.userId }
         if (wolfUserIds.isEmpty()) return
         if (NIGHT1_PERK_CODES.sumOf { perkActivationRepository.voidWolfHolders(gameId, it, wolfUserIds) } > 0) {
@@ -211,6 +219,13 @@ class PerkService(
             perkActivationRepository.findByGameId(gameId)
                 .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED },
         )
+
+    /** Users whose night-1 seer check is blocked: ACTIVE 首夜免查 rows bound to [gameId] (any role; a withdrawn holder is REFUNDED, unbound). */
+    @Transactional(readOnly = true)
+    fun night1CheckImmune(gameId: Int): Set<String> =
+        perkActivationRepository.findByGameId(gameId)
+            .filter { it.perkCode == PERK_NIGHT1_CHECK_IMMUNITY && it.status == PerkActivationStatus.ACTIVE }
+            .mapTo(mutableSetOf()) { it.userId }
 
     /** Idempotent: only flips triggered_at from NULL, only for ACTIVE holders. */
     @Transactional

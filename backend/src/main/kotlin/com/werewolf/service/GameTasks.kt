@@ -94,9 +94,13 @@ object GameTasks {
         else -> task.score
     }
 
-    /** The nights the seer was alive to check: night N comes before day N, so a seer dead on day N still checked on night N. */
+    /**
+     * The nights the seer was alive to check: night N comes before day N, so a seer dead on day N still checked on night N.
+     * A check blocked by 首夜免查 (checked, no result) does not count.
+     */
     private fun seerNights(player: GamePlayer, f: Facts): List<NightPhase> =
         f.nights.filter { it.dayNumber <= (player.diedDay ?: Int.MAX_VALUE) }
+            .filterNot { it.seerCheckedUserId != null && it.seerResultIsWerewolf == null }
 
     /** The tallied days this player could vote on: alive, and not an idiot past its reveal. */
     private fun votingDays(player: GamePlayer, f: Facts): List<Int> = f.talliedDays.sorted().filter { d ->

@@ -241,6 +241,24 @@ class GameServiceNightPhaseTest {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
+    fun `getGameState - SEER sees a null result for a blocked night-1 check`() {
+        val seer = player("u1", 1, PlayerRole.SEER)
+        val players = listOf(seer, player("u3", 3, PlayerRole.WEREWOLF))
+        val users = listOf(user("u1", "Seer"), user("u3", "Wolf"))
+        setupGameAndPlayers(game(), players, users, NightSubPhase.SEER_RESULT)
+        val np = nightPhase(subPhase = NightSubPhase.SEER_RESULT, seerChecked = "u3", seerIsWolf = null)
+        whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, day)).thenReturn(Optional.of(np))
+        whenever(nightPhaseRepository.findByGameId(gameId)).thenReturn(listOf(np))
+
+        @Suppress("UNCHECKED_CAST")
+        val seerResult = nightPhaseResult(gameService.getGameState(gameId, "u1"))["seerResult"] as Map<String, Any?>
+
+        assertThat(seerResult).containsEntry("isWerewolf", null)
+        @Suppress("UNCHECKED_CAST")
+        assertThat((seerResult["history"] as List<Map<String, Any?>>)[0]).containsEntry("isWerewolf", null)
+    }
+
+    @Test
     fun `getGameState - SEER gets seerResult when check is complete`() {
         val seer = player("u1", 1, PlayerRole.SEER)
         val target = player("u3", 3, PlayerRole.WEREWOLF)

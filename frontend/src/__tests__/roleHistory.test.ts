@@ -53,6 +53,14 @@ describe('RoleHistory', () => {
     expect(rows(wrapper)).toEqual(['第1夜 · 查驗 3號 Wolfy → 狼人', '第2夜 · 查驗 6號 Gina → 好人'])
   })
 
+  it('seer: a blocked night-1 check reads 無法查驗, not 好人', async () => {
+    const wrapper = await openPanel({
+      role: 'SEER',
+      entries: [{ round: 1, action: 'CHECK', target: ref('Wolfy', 3), isWerewolf: null }],
+    })
+    expect(rows(wrapper)).toEqual(['第1夜 · 查驗 3號 Wolfy → 無法查驗'])
+  })
+
   it('guard: each protected player, skipped nights shown as 空守', async () => {
     const wrapper = await openPanel({
       role: 'GUARD',

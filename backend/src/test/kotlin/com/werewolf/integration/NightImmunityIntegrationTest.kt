@@ -231,4 +231,53 @@ class NightImmunityIntegrationTest {
 
         verify(perkService).markNight1Triggered(gameId, setOf(immuneId))
     }
+
+    // ── 首夜免查 blocks only the seer: other check-like skills still see the real role (spec rule 3) ──
+
+    private fun checkCtx(np: NightPhase, vararg players: GamePlayer) =
+        GameContext(game(1), room(), players.toList(), nightPhase = np, allNightPhases = listOf(np))
+
+    private fun act(actor: String, type: ActionType, target: String) =
+        com.werewolf.game.action.GameActionRequest(gameId = gameId, actorUserId = actor, actionType = type, targetUserId = target)
+
+    @Test
+    fun `night 1 - MEDIUM_CHECK on a check-immunity holder still shows the real role`() {
+        whenever(perkService.night1CheckImmune(gameId)).thenReturn(setOf(immuneId))
+        val np = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = NightSubPhase.MEDIUM_PICK }
+        val ctx = checkCtx(np, player("medium:1", 1, PlayerRole.MEDIUM), player(immuneId, 2, PlayerRole.WITCH))
+
+        val r = com.werewolf.game.role.MediumHandler(nightPhaseRepository).handle(act("medium:1", ActionType.MEDIUM_CHECK, immuneId), ctx)
+
+        assertThat(r).isInstanceOf(com.werewolf.game.action.GameActionResult.Success::class.java)
+        assertThat(np.mediumResultRole).isEqualTo(PlayerRole.WITCH)
+    }
+
+    @Test
+    fun `night 1 - GARGOYLE_CHECK on a check-immunity holder still shows the real role`() {
+        whenever(perkService.night1CheckImmune(gameId)).thenReturn(setOf(immuneId))
+        val np = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = NightSubPhase.GARGOYLE_PICK }
+        val ctx = checkCtx(
+            np, player("gargoyle:1", 1, PlayerRole.GARGOYLE), player(wolfId, 3, PlayerRole.WEREWOLF), player(immuneId, 2, PlayerRole.WITCH),
+        )
+
+        val r = com.werewolf.game.role.GargoyleHandler(nightPhaseRepository).handle(act("gargoyle:1", ActionType.GARGOYLE_CHECK, immuneId), ctx)
+
+        assertThat(r).isInstanceOf(com.werewolf.game.action.GameActionResult.Success::class.java)
+        assertThat(np.gargoyleResultRole).isEqualTo(PlayerRole.WITCH)
+    }
+
+    @Test
+    fun `night 1 - MECH_LEARN on a check-immunity holder still learns the real role`() {
+        whenever(gamePlayerRepository.save(any<GamePlayer>())).thenAnswer { it.arguments[0] }
+        whenever(perkService.night1CheckImmune(gameId)).thenReturn(setOf(immuneId))
+        val np = NightPhase(gameId = gameId, dayNumber = 1).also { it.subPhase = NightSubPhase.MECH_WOLF_PICK }
+        val mech = player("mech:1", 1, PlayerRole.MECHANICAL_WOLF)
+        val ctx = checkCtx(np, mech, player(wolfId, 3, PlayerRole.WEREWOLF), player(immuneId, 2, PlayerRole.WITCH))
+
+        val r = com.werewolf.game.role.MechanicalWolfHandler(nightPhaseRepository, gamePlayerRepository)
+            .handle(act("mech:1", ActionType.MECH_LEARN, immuneId), ctx)
+
+        assertThat(r).isInstanceOf(com.werewolf.game.action.GameActionResult.Success::class.java)
+        assertThat(mech.learnedRole).isEqualTo(PlayerRole.WITCH)
+    }
 }

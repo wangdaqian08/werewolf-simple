@@ -43,6 +43,18 @@ describe('PlayerReview', () => {
     expect(text).toContain('🔮 我查驗 1號 Alice → 狼人')
   })
 
+  it('a seer check blocked by 首夜免查 says so', () => {
+    const r = review()
+    r.rounds[0]!.night!.action = {
+      type: 'SEER',
+      target: seat(1, 'Alice', null, 'WOLF'),
+      isWerewolf: null,
+    }
+    const text = mount(PlayerReview, { props: { review: r } }).text()
+    expect(text).toContain('（你的查驗被首夜道具擋下）')
+    expect(text).not.toContain('→ 好人')
+  })
+
   it('player review shows MechWolf and Medium night actions', () => {
     const asMech = (action: NonNullable<PlayerReviewData['rounds'][number]['night']>['action']) => {
       const r = review({ me: seat(10, 'Mia', 'MECHANICAL_WOLF') })

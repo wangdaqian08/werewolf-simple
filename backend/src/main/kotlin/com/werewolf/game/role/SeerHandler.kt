@@ -9,6 +9,7 @@ import com.werewolf.model.GamePhase
 import com.werewolf.model.NightSubPhase
 import com.werewolf.model.PlayerRole
 import com.werewolf.repository.NightPhaseRepository
+import com.werewolf.service.PerkService
 import org.slf4j.LoggerFactory
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
@@ -16,7 +17,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Order(5)
 @Component
-class SeerHandler(private val nightPhaseRepository: NightPhaseRepository) : RoleHandler {
+class SeerHandler(
+    private val nightPhaseRepository: NightPhaseRepository,
+    private val perkService: PerkService,
+) : RoleHandler {
 
     private val log = LoggerFactory.getLogger(SeerHandler::class.java)
 
@@ -52,7 +56,9 @@ class SeerHandler(private val nightPhaseRepository: NightPhaseRepository) : Role
                 val targetPlayer = context.alivePlayerById(target)
                     ?: return GameActionResult.Rejected("Target not found or dead")
 
-                val isWerewolf = targetPlayer.role.isWolf
+                // null = blocked by 首夜免查: no answer is stored or sent.
+                val blocked = nightPhase.dayNumber == 1 && target in perkService.night1CheckImmune(context.gameId)
+                val isWerewolf = if (blocked) null else targetPlayer.role.isWolf
                 nightPhase.seerCheckedUserId = target
                 nightPhase.seerResultIsWerewolf = isWerewolf
                 nightPhaseRepository.save(nightPhase)
@@ -62,13 +68,14 @@ class SeerHandler(private val nightPhaseRepository: NightPhaseRepository) : Role
                 // AFTER this line logged seerChecked=<target>, the afterCommit barrier
                 // failed to hold (either not installed, or @Transactional missing upstream).
                 log.info(
-                    "[race] SEER_CHECK wrote game={} day={} thread={} txActive={} seerChecked={} seerIsWolf={} (tx has NOT committed yet — afterCommit is what the coroutine must wait for)",
+                    "[race] SEER_CHECK wrote game={} day={} thread={} txActive={} seerChecked={} seerIsWolf={} blocked={} (tx has NOT committed yet — afterCommit is what the coroutine must wait for)",
                     context.gameId,
                     nightPhase.dayNumber,
                     Thread.currentThread().name,
                     TransactionSynchronizationManager.isActualTransactionActive(),
                     target,
                     isWerewolf,
+                    blocked,
                 )
 
                 // Result is returned as an event — caller (NightOrchestrator) sends it privately

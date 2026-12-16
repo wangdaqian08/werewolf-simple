@@ -2,6 +2,7 @@ package com.werewolf.integration
 
 import com.werewolf.model.*
 import com.werewolf.repository.*
+import com.werewolf.service.PERK_NIGHT1_CHECK_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
 import com.werewolf.service.PerkService
 import com.werewolf.service.PerkSettlementService
@@ -103,6 +104,54 @@ class PerkSettlementServiceIntegrationTest {
     private fun refundRows(userId: String) =
         creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(userId)
             .filter { it.type == CreditTxType.REFUND }
+
+    private fun checkImmunityGame(otherRole: PlayerRole, holderRole: PlayerRole = PlayerRole.VILLAGER): Pair<Int, String> {
+        val orig = perkRepository.findById(PERK_NIGHT1_CHECK_IMMUNITY).orElse(null)
+        perkRepository.save(Perk(perkCode = PERK_NIGHT1_CHECK_IMMUNITY, name = "check", description = "t", priceCredits = 20))
+        try {
+            val user = newUser("k"); val other = newUser("s")
+            val roomId = newRoom(user)
+            val gameId = nextGameId()
+            fund(user, 100)
+            perkService.activate(user, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+            perkService.onGameStart(
+                roomId, gameId,
+                listOf(
+                    GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = holderRole),
+                    GamePlayer(gameId = gameId, userId = other, seatIndex = 1, role = otherRole),
+                ),
+            )
+            return gameId to user
+        } finally {
+            if (orig != null) perkRepository.save(orig) else perkRepository.deleteById(PERK_NIGHT1_CHECK_IMMUNITY)
+        }
+    }
+
+    @Test
+    fun `check immunity with a seer is CONSUMED, without one REFUNDED, cancelled REFUNDED`() {
+        val (g1, u1) = checkImmunityGame(PlayerRole.SEER)
+        perkSettlementService.settleForGame(g1, cancelled = false)
+        assertThat(perkActivationRepository.findByGameId(g1).single { it.userId == u1 }.status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(u1)).isEqualTo(80)
+
+        val (g2, u2) = checkImmunityGame(PlayerRole.WITCH)
+        perkSettlementService.settleForGame(g2, cancelled = false)
+        assertThat(perkActivationRepository.findByGameId(g2).single { it.userId == u2 }.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(walletService.balance(u2)).isEqualTo(100)
+
+        val (g3, u3) = checkImmunityGame(PlayerRole.SEER)
+        perkSettlementService.settleForGame(g3, cancelled = true)
+        assertThat(perkActivationRepository.findByGameId(g3).single { it.userId == u3 }.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(walletService.balance(u3)).isEqualTo(100)
+    }
+
+    @Test
+    fun `check immunity held by a wolf with a seer in the game is charged, not VOID`() {
+        val (g, u) = checkImmunityGame(PlayerRole.SEER, holderRole = PlayerRole.WEREWOLF)
+        perkSettlementService.settleForGame(g, cancelled = false)
+        assertThat(perkActivationRepository.findByGameId(g).single { it.userId == u }.status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(u)).isEqualTo(80)
+    }
 
     @Test
     fun `triggered activation is CONSUMED - no refund, balance unchanged`() {

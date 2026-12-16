@@ -694,7 +694,7 @@ class NightOrchestratorTest {
 
     @Test
     fun `sequence puts GRAVEKEEPER_RESULT after the seer and before the guard`() {
-        val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.SeerHandler(nightPhaseRepository)))
+        val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.SeerHandler(nightPhaseRepository, mock())))
 
         assertThat(orchestrator.nightSequence(GameContext(game(), gravekeeperRoom(), emptyList()), 1)).containsExactly(
             NightSubPhase.WEREWOLF_PICK,
@@ -723,7 +723,7 @@ class NightOrchestratorTest {
 
     @Test
     fun `sequence is identical with or without an exile and with a dead gravekeeper`() {
-        val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.SeerHandler(nightPhaseRepository)))
+        val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.SeerHandler(nightPhaseRepository, mock())))
         val r = gravekeeperRoom()
         val wolf = player("w", 2, PlayerRole.WEREWOLF)
         val day2 = game().also { it.dayNumber = 2 }
@@ -793,7 +793,7 @@ class NightOrchestratorTest {
     fun `G9 - full night order puts the gargoyle first, then wolves, witch, seer, gravekeeper, guard`() {
         val orchestrator = makeOrchestrator(
             realHandlers(
-                com.werewolf.game.role.SeerHandler(nightPhaseRepository),
+                com.werewolf.game.role.SeerHandler(nightPhaseRepository, mock()),
                 com.werewolf.game.role.GargoyleHandler(nightPhaseRepository),
             ),
         )
@@ -815,7 +815,7 @@ class NightOrchestratorTest {
     fun `W2 - the wolf beauty wakes right after the wolves, before the witch`() {
         val orchestrator = makeOrchestrator(
             realHandlers(
-                com.werewolf.game.role.SeerHandler(nightPhaseRepository),
+                com.werewolf.game.role.SeerHandler(nightPhaseRepository, mock()),
                 com.werewolf.game.role.GargoyleHandler(nightPhaseRepository),
                 com.werewolf.game.role.WolfBeautyHandler(nightPhaseRepository),
             ),
@@ -963,7 +963,7 @@ class NightOrchestratorTest {
 
     private fun mixedBloodOrchestrator() = makeOrchestrator(
         realHandlers(
-            com.werewolf.game.role.SeerHandler(nightPhaseRepository),
+            com.werewolf.game.role.SeerHandler(nightPhaseRepository, mock()),
             com.werewolf.game.role.GargoyleHandler(nightPhaseRepository),
             com.werewolf.game.role.MixedBloodHandler(gamePlayerRepository),
         ),

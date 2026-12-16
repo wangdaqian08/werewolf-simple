@@ -325,8 +325,8 @@ export interface RoleHistoryEntry {
     | 'MENTOR'
   /** null = 空守 (guard) / 空刀 (wolf KILL, WITCH attacked) */
   target: RoleHistoryPlayer | null
-  /** SEER, the mechanical wolf's learned alignment check, and GRAVE (the exiled player's camp) */
-  isWerewolf?: boolean
+  /** SEER, the mechanical wolf's learned alignment check, and GRAVE (the exiled player's camp); null = SEER night-1 check blocked by 首夜免查 */
+  isWerewolf?: boolean | null
   /** MEDIUM / GARGOYLE / mechanical-wolf role check: the role told; LEARN: the role learned */
   role?: PlayerRole | null
 }
@@ -365,7 +365,8 @@ export interface ReviewNight {
     actor: ReviewPlayer
     dead: boolean
     target: ReviewPlayer | null
-    isWerewolf: boolean
+    /** null with a target = the check was blocked by 首夜免查 */
+    isWerewolf: boolean | null
   } | null
   mech: {
     actor: ReviewPlayer
@@ -518,7 +519,7 @@ export type MyNightAction =
       charm: PlayerSeat | null
     }
   | { type: 'MIXED_BLOOD'; target: PlayerSeat | null }
-  | { type: 'SEER'; target: PlayerSeat | null; isWerewolf: boolean }
+  | { type: 'SEER'; target: PlayerSeat | null; isWerewolf: boolean | null }
   | {
       type: 'WITCH'
       attacked: PlayerSeat | null
@@ -1044,7 +1045,8 @@ export type NightSubPhase =
 export interface SeerHistoryEntry {
   round: number
   nickname: string
-  isWerewolf: boolean
+  /** null = blocked by 首夜免查 */
+  isWerewolf: boolean | null
 }
 
 export interface MediumHistoryEntry {
@@ -1122,7 +1124,8 @@ export interface NightPhaseState {
     checkedPlayerId: string
     checkedNickname: string
     checkedSeatIndex: number
-    isWerewolf: boolean
+    /** null = blocked by 首夜免查 */
+    isWerewolf: boolean | null
     history: SeerHistoryEntry[]
   }
   // Medium result

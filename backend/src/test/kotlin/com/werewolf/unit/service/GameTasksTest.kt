@@ -211,6 +211,15 @@ class GameTasksTest {
     }
 
     @Test
+    fun `seer - a blocked night-1 check is not a wolf found`() {
+        val blocked = listOf(
+            night(1) { seerCheckedUserId = "w1"; seerResultIsWerewolf = null },
+            night(2) { seerCheckedUserId = "w2"; seerResultIsWerewolf = true },
+        )
+        assertThat(done(GameTask.SEER_FIND_TWO_WOLVES, seat("seer", SEER), facts(nights = blocked))).isFalse()
+    }
+
+    @Test
     fun `seer - two different wolves checked`() {
         val twice = listOf(
             night(1) { seerCheckedUserId = "w1"; seerResultIsWerewolf = true },
@@ -312,6 +321,28 @@ class GameTasksTest {
         assertThat(done(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER), facts(nights = checks(true, false)))).isFalse()
         assertThat(done(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER), facts(nights = checks(true, null)))).isFalse()
         assertThat(score(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER), facts(nights = checks(true, false)))).isEqualTo(0)
+    }
+
+    private fun blockedNight1() = night(1) { seerCheckedUserId = "w1"; seerResultIsWerewolf = null }
+
+    @Test
+    fun `seer - a night-1 check blocked by the check immunity does not count, the other nights decide`() {
+        val f = facts(nights = listOf(blockedNight1()) + checks(null, true, true).drop(1))
+        assertThat(done(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER), f)).isTrue()
+        assertThat(score(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER), f)).isEqualTo(20)
+    }
+
+    @Test
+    fun `seer - a blocked night 1 and no wolf on night 2 still fails`() {
+        val f = facts(nights = listOf(blockedNight1()) + checks(null, false).drop(1))
+        assertThat(done(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER), f)).isFalse()
+    }
+
+    @Test
+    fun `seer - only a blocked night 1 before dying is not done`() {
+        val f = facts(nights = listOf(blockedNight1()), nightDeathDay = mapOf("seer" to 1))
+        assertThat(done(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER, diedDay = 1), f)).isFalse()
+        assertThat(score(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER, diedDay = 1), f)).isEqualTo(0)
     }
 
     @Test

@@ -23,6 +23,7 @@ import org.mockito.kotlin.*
 class RoleHandlerTest {
 
     @Mock lateinit var nightPhaseRepository: NightPhaseRepository
+    @Mock lateinit var perkService: com.werewolf.service.PerkService
 
 
     private val gameId = 1
@@ -43,7 +44,8 @@ class RoleHandlerTest {
     private fun nightPhase(
         subPhase: NightSubPhase,
         prevGuardTarget: String? = null,
-    ) = NightPhase(gameId = gameId, dayNumber = 1).also {
+        day: Int = 1,
+    ) = NightPhase(gameId = gameId, dayNumber = day).also {
         it.subPhase = subPhase
         it.prevGuardTargetUserId = prevGuardTarget
     }
@@ -387,14 +389,15 @@ class RoleHandlerTest {
 
         @BeforeEach
         fun setUp() {
-            handler = SeerHandler(nightPhaseRepository)
+            handler = SeerHandler(nightPhaseRepository, perkService)
         }
 
         private fun seerCtx(
             subPhase: NightSubPhase = NightSubPhase.SEER_PICK,
             targetRole: PlayerRole = PlayerRole.VILLAGER,
+            day: Int = 1,
         ): GameContext {
-            val np = nightPhase(subPhase)
+            val np = nightPhase(subPhase, day = day)
             val seer = player("seer", 1, PlayerRole.SEER)
             val target = player("u2", 2, targetRole)
             return GameContext(game(), room(), listOf(seer, target), nightPhase = np)
@@ -413,6 +416,54 @@ class RoleHandlerTest {
             val seerResult = events[0] as DomainEvent.SeerResult
             assertThat(seerResult.checkedUserId).isEqualTo("u2")
             assertThat(seerResult.isWerewolf).isTrue()
+        }
+
+        @Test
+        fun `seer check on night 1 of a check-immunity holder gives no result`() {
+            val ctx = seerCtx(targetRole = PlayerRole.WEREWOLF)
+            whenever(perkService.night1CheckImmune(gameId)).thenReturn(setOf("u2"))
+            whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+
+            val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
+
+            assertThat(ctx.nightPhase!!.seerCheckedUserId).isEqualTo("u2")
+            assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isNull()
+            assertThat((result as GameActionResult.Success).events).containsExactly(DomainEvent.SeerResult(gameId, "u2", null))
+        }
+
+        @Test
+        fun `seer check on night 1 of a good check-immunity holder gives no result`() {
+            val ctx = seerCtx(targetRole = PlayerRole.VILLAGER)
+            whenever(perkService.night1CheckImmune(gameId)).thenReturn(setOf("u2"))
+            whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+
+            val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
+
+            assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isNull()
+            assertThat((result as GameActionResult.Success).events).containsExactly(DomainEvent.SeerResult(gameId, "u2", null))
+        }
+
+        @Test
+        fun `seer check on night 2 of a check-immunity holder gives the real result`() {
+            val ctx = seerCtx(targetRole = PlayerRole.WEREWOLF, day = 2)
+            org.mockito.Mockito.lenient().`when`(perkService.night1CheckImmune(gameId)).thenReturn(setOf("u2"))
+            whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+
+            val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
+
+            assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isTrue()
+            assertThat((result as GameActionResult.Success).events).containsExactly(DomainEvent.SeerResult(gameId, "u2", true))
+        }
+
+        @Test
+        fun `seer check on night 1 of a non-holder gives the real result`() {
+            val ctx = seerCtx(targetRole = PlayerRole.WEREWOLF)
+            whenever(perkService.night1CheckImmune(gameId)).thenReturn(setOf("someone-else"))
+            whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+
+            handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
+
+            assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isTrue()
         }
 
         @Test
