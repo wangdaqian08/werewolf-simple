@@ -229,6 +229,12 @@ class PlayerReviewBuilderTest {
     }
 
     @Test
+    fun `a night without a seer check shows result false`() {
+        val review = build("seer", board(), listOf(night(1) { wolfTargetUserId = "v" }))
+        assertThat(review.rounds.first().night!!.action).isEqualTo(MyNightAction.Seer(null, isWerewolf = false))
+    }
+
+    @Test
     fun `a blocked seer check teaches no camp and shows a null result`() {
         val review = build("seer", board(), listOf(night(1) { seerCheckedUserId = "w1"; seerResultIsWerewolf = null }))
 

@@ -99,7 +99,7 @@ object GameReviewBuilder {
                 target = target,
             ),
             seer = holder(PlayerRole.SEER)?.let {
-                SeerTurn(refs.getValue(it.userId), deadAt(it), n.seerCheckedUserId?.let(refs::get), n.seerResultIsWerewolf)
+                SeerTurn(refs.getValue(it.userId), deadAt(it), n.seerCheckedUserId?.let(refs::get), (if (n.seerCheckedUserId == null) false else n.seerResultIsWerewolf))
             },
             mech = holder(PlayerRole.MECHANICAL_WOLF)?.let { m ->
                 val skill = m.learnedRole?.learnedSkill

@@ -244,7 +244,7 @@ class GameReviewBuilderTest {
         val (n1, n2) = review.rounds.map { it.night!! }
         assertThat(n1.seer!!.dead).isFalse()
         assertThat(n1.witch!!.dead).isFalse()
-        assertThat(n2.seer).isEqualTo(SeerTurn(ref("seer"), dead = true, target = null, isWerewolf = null))
+        assertThat(n2.seer).isEqualTo(SeerTurn(ref("seer"), dead = true, target = null, isWerewolf = false))
         assertThat(n2.witch).isEqualTo(WitchTurn(ref("witch"), dead = true, antidote = null, poison = null))
         assertThat(n2.guard).isEqualTo(GuardTurn(ref("guard"), dead = false, target = null))
         assertThat(n2.wolf.actors).containsExactly(ref("w1"), ref("king"))

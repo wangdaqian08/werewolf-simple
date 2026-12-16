@@ -238,7 +238,7 @@ object PlayerReviewBuilder {
                 target = target?.let(seat),
                 selfKill = target != null && byId[target]?.role?.isPackWolf == true,
             )
-            me.role == PlayerRole.SEER -> MyNightAction.Seer(n.seerCheckedUserId?.let(seat), n.seerResultIsWerewolf)
+            me.role == PlayerRole.SEER -> MyNightAction.Seer(n.seerCheckedUserId?.let(seat), (if (n.seerCheckedUserId == null) false else n.seerResultIsWerewolf))
             // The witch is shown the night's attack before she chooses.
             me.role == PlayerRole.WITCH -> MyNightAction.Witch(
                 attacked = target?.let(seat),
