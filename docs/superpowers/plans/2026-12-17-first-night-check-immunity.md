@@ -163,7 +163,7 @@ history and reviews as `isWerewolf: null`.
     `line('第一夜預言家查驗你時，只會得到', k('「無法查驗」'), '。')`;
     `line('拿到狼人也有效。通靈師、石像鬼的查驗和機械狼的學習不受影響。')`;
     `{ kind: 'seal', cases: ['本局沒有其他玩家拿到預言家'] }`.
-  - Panel header and help line 「每人最多一張首夜道具」: wording per the owner's answer (see Open question).
+  - Panel header and help line: the owner's wording in the section "Owner decision" below.
   - If any `/help` screenshot shows the perk cards, rerun `frontend/scripts/help-screenshots.mjs` and commit the
     new `public/help-img/*.webp`.
 
@@ -181,8 +181,9 @@ history and reviews as `isWerewolf: null`.
   Phone width only.
 - [ ] **Step 3:** `graphify update .`; push the branch; open the PR (body ends with the session's PR line). Do not merge.
 
-## Open question for the owner (before Task 3)
+## Owner decision: one-per-player wording (2026-12-17)
 
-The panel header 「道具 · 每人最多一張首夜道具」 and the help line 「每人最多一張首夜道具。」 become wrong: a player can
-hold 免查 plus one of the other three. Proposed: header 「道具 · 免死／免刀／免毒限一張」 (en "Perks · one of
-immunity/knife/poison"), help line 「免死、免刀、免毒每人最多一張；免查可以另外再買。」.
+The old 「每人最多一張首夜道具」 is wrong once 免查 exists. Use exactly:
+- Room panel header (`room.perkOnePerPlayer`): zh 「免死／免刀／免毒限一張」, en "One of immunity/knife/poison".
+  The header renders as 「道具 · 免死／免刀／免毒限一張」.
+- Help line: 「免死、免刀、免毒每人最多一張；免查可以另外再買。」
