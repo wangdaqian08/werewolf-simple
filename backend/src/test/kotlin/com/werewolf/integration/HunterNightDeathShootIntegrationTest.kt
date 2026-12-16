@@ -14,6 +14,7 @@ import com.werewolf.repository.GameRepository
 import com.werewolf.repository.NightPhaseRepository
 import com.werewolf.repository.PerkActivationRepository
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
+import com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -384,6 +385,31 @@ class HunterNightDeathShootIntegrationTest {
         val resp = action(room.g1.token, gameId, "HUNTER_SHOOT", room.g4.userId)
         assertThat(resp.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
         assertThat(alive(gameId, room.g4.userId)).isTrue()
+    }
+
+    @Test
+    fun `night-1 免毒 hunter both wolf-targeted and poisoned can shoot`() {
+        val room = setupRoom("HNS10")
+        val gameId = openDay2(room)
+        val game = gameRepository.findById(gameId).orElseThrow()
+        game.dayNumber = 1
+        gameRepository.save(game)
+        perkActivationRepository.save(
+            PerkActivation(
+                roomId = room.roomId, gameId = gameId, userId = room.g1.userId,
+                perkCode = PERK_NIGHT1_POISON_IMMUNITY, pricePaid = 30,
+            ),
+        )
+        nightPhaseRepository.save(NightPhase(gameId = gameId, dayNumber = 1).also {
+            it.subPhase = NightSubPhase.COMPLETE
+            it.wolfTargetUserId = room.g1.userId
+            it.witchPoisonTargetUserId = room.g1.userId // blocked by 免毒; the knife still kills
+        })
+
+        reveal(room, gameId)
+
+        assertThat(alive(gameId, room.g1.userId)).isFalse()
+        assertThat(canShoot(room.g1, gameId)).isTrue()
     }
 
     @Test

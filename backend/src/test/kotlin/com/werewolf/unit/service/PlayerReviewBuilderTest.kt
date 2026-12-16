@@ -1,5 +1,6 @@
 package com.werewolf.unit.service
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.dto.*
 import com.werewolf.model.*
 import com.werewolf.service.PlayerReviewBuilder
@@ -72,12 +73,13 @@ class PlayerReviewBuilderTest {
         nights: List<NightPhase>,
         events: List<GameEvent> = emptyList(),
         perkSaved: Set<String> = emptySet(),
+        poisonSaved: Set<String> = emptySet(),
         winner: WinnerSide? = WinnerSide.WEREWOLF,
         rewards: Map<String, Int> = emptyMap(),
         myItems: List<RewardBreakdown.Item> = emptyList(),
     ) = PlayerReviewBuilder.build(
         Game(roomId = 1, hostUserId = "w1").also { it.phase = GamePhase.GAME_OVER; it.winner = winner },
-        players, nights, events, perkSaved, viewer, rewards, myItems,
+        players, nights, events, Night1Immunity(knife = perkSaved, poison = poisonSaved), viewer, rewards, myItems,
     ) { "N-$it" }
 
     private fun item(
@@ -232,6 +234,25 @@ class PlayerReviewBuilderTest {
 
         assertThat(review.rounds.single().night!!.action)
             .isEqualTo(MyNightAction.Witch(attacked = seat("v"), antidote = seat("v"), poison = null))
+    }
+
+    @Test
+    fun `the witch sees her night-1 poison was blocked`() {
+        fun blocked(day: Int, perk: Set<String>) = (build(
+            "witch", board(), (1..day).map { d -> night(d) { if (d == day) witchPoisonTargetUserId = "v" } }, poisonSaved = perk,
+        ).rounds.last().night!!.action as MyNightAction.Witch).poisonBlocked
+        assertThat(blocked(1, setOf("v"))).isTrue()
+        assertThat(blocked(1, emptySet())).isFalse()
+        assertThat(blocked(2, setOf("v"))).isFalse()
+    }
+
+    @Test
+    fun `an old row stamped for the knife does not tell the witch her poison was blocked when it killed`() {
+        val review = build(
+            "witch", board(mapOf("v" to 1)), listOf(night(1) { witchPoisonTargetUserId = "v" }),
+            listOf(nightDeath(1, "v")), poisonSaved = setOf("v"),
+        )
+        assertThat((review.rounds.single().night!!.action as MyNightAction.Witch).poisonBlocked).isFalse()
     }
 
     @Test
@@ -596,7 +617,7 @@ class PlayerReviewBuilderTest {
 
     private fun mixedReview(viewer: String, mentor: String? = "seer", winner: WinnerSide = WinnerSide.WEREWOLF) = PlayerReviewBuilder.build(
         Game(roomId = 1, hostUserId = "w1").also { it.phase = GamePhase.GAME_OVER; it.winner = winner },
-        mixedBoard(mentor), listOf(night(1), night(2)), emptyList(), emptySet(), viewer, emptyMap(), emptyList(),
+        mixedBoard(mentor), listOf(night(1), night(2)), emptyList(), Night1Immunity(), viewer, emptyMap(), emptyList(),
     ) { "N-$it" }
 
     @Test

@@ -28,7 +28,8 @@ object GameReviewBuilder {
         players: List<GamePlayer>,
         nights: List<NightPhase>,
         events: List<GameEvent>,
-        night1PerkSaved: Set<String>,
+        night1PerkSaved: Night1Immunity,
+        night1PoisonCovered: Set<String> = emptySet(),
         rewards: Map<String, Int>,
         rolePicks: Map<String, Pair<RolePickChoice, Boolean>> = emptyMap(),
         displayNameFor: (String) -> String,
@@ -53,7 +54,7 @@ object GameReviewBuilder {
                     // NIGHT_DEATH is written at the dawn reveal; a game cancelled before it has none for its last night.
                     val died = nightDeaths[day]
                         ?: if (game.winner == null && day == lastNight) NightOrchestrator.computeKills(n, night1PerkSaved, players) else emptyList()
-                    night(n, players, refs, died, night1PerkSaved)
+                    night(n, players, refs, died, night1PerkSaved, night1PoisonCovered)
                 },
                 events = dayEvents(eventsByDay[day].orEmpty(), refs),
             )
@@ -77,7 +78,8 @@ object GameReviewBuilder {
         players: List<GamePlayer>,
         refs: Map<String, ReviewPlayer>,
         died: List<String>,
-        night1PerkSaved: Set<String>,
+        night1PerkSaved: Night1Immunity,
+        night1PoisonCovered: Set<String>,
     ): ReviewNight {
         // Every death path sets diedDay; dying during night N (diedDay == N) still means they acted that night.
         fun deadAt(p: GamePlayer) = (p.diedDay ?: Int.MAX_VALUE) < n.dayNumber
@@ -119,7 +121,7 @@ object GameReviewBuilder {
             guard = holder(PlayerRole.GUARD)?.let {
                 GuardTurn(refs.getValue(it.userId), deadAt(it), n.guardTargetUserId?.let(refs::get))
             },
-            dawn = dawn(n, refs, died, night1PerkSaved, RoleRules.charmVictimAtNight(n, players, died)),
+            dawn = dawn(n, refs, died, night1PerkSaved, night1PoisonCovered, RoleRules.charmVictimAtNight(n, players, died)),
             gravekeeper = holder(PlayerRole.GRAVEKEEPER)?.let {
                 GravekeeperTurn(refs.getValue(it.userId), deadAt(it), n.gravekeeperExiledUserId?.let(refs::get), n.gravekeeperResult)
             },
@@ -136,12 +138,14 @@ object GameReviewBuilder {
         )
     }
 
-    private fun dawn(n: NightPhase, refs: Map<String, ReviewPlayer>, died: List<String>, night1PerkSaved: Set<String>, charmVictim: String?): Dawn {
+    private fun dawn(n: NightPhase, refs: Map<String, ReviewPlayer>, died: List<String>, night1PerkSaved: Night1Immunity, night1PoisonCovered: Set<String>, charmVictim: String?): Dawn {
         val deaths = died.mapNotNull(refs::get).sortedBy { it.seatIndex }.map { p ->
             NightDeath(p, when {
                 // W14: every 殉情 is labelled as one, as the CHARM_DEATH event records it.
                 p.userId == charmVictim -> DeathCause.CHARM
-                p.userId == n.witchPoisonTargetUserId || p.userId == n.mechPoisonTargetUserId -> DeathCause.POISON
+                // A night-1 poison the holder's perk covered did not kill: the knife (or nothing else) is the cause.
+                p.userId == n.mechPoisonTargetUserId -> DeathCause.POISON // the perk never covers the mech wolf's poison
+                p.userId == n.witchPoisonTargetUserId && !(n.dayNumber == 1 && p.userId in night1PoisonCovered && p.userId == n.wolfTargetUserId) -> DeathCause.POISON
                 p.userId == n.wolfTargetUserId && n.witchAntidoteUsed && n.guardTargetUserId == p.userId -> DeathCause.BOTH_SAVES
                 else -> DeathCause.WOLF
             })
@@ -149,13 +153,16 @@ object GameReviewBuilder {
         val saved = n.wolfTargetUserId?.takeIf { it !in died }?.let(refs::get)?.let { p ->
             when {
                 p.userId == n.mechGuardTargetUserId -> SaveSource.GUARD // absolute shield: beats the perk and the antidote
-                n.dayNumber == 1 && p.userId in night1PerkSaved -> SaveSource.PERK
+                n.dayNumber == 1 && p.userId in night1PerkSaved.knife && NightOrchestrator.wolfKillLands(n) -> SaveSource.PERK
                 n.witchAntidoteUsed -> SaveSource.ANTIDOTE
                 n.guardTargetUserId == p.userId -> SaveSource.GUARD
                 else -> null
             }?.let { NightSave(p, it) }
         }
-        return Dawn(deaths, saved)
+        // A row stamped for the knife may sit beside a poison that killed (old games): then nothing was saved.
+        val poisonSaved = n.witchPoisonTargetUserId?.takeIf { n.dayNumber == 1 && it in night1PerkSaved.poison && it !in died }
+            ?.let(refs::get)?.let { NightSave(it, SaveSource.PERK) }
+        return Dawn(deaths, saved, poisonSaved)
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -39,7 +39,8 @@ class GameReviewService(
         val players: List<GamePlayer>,
         val nights: List<NightPhase>,
         val events: List<GameEvent>,
-        val night1PerkSaved: Set<String>,
+        val night1PerkSaved: Night1Immunity,
+        val night1PoisonCovered: Set<String>,
         val rewards: Map<String, Int>,
         val rolePicks: Map<String, Pair<RolePickChoice, Boolean>>,
         val displayNameFor: (String) -> String,
@@ -56,15 +57,15 @@ class GameReviewService(
         val roomNames = roomPlayerRepository.findByRoomId(game.roomId).associateBy { it.userId }
         // PerkService.markNight1Triggered stamps triggeredAt only when the perk was the decisive night-1 save.
         val perks = perkActivationRepository.findByGameId(gameId)
-        val night1PerkSaved = perks
-            .filter { it.perkCode == PERK_NIGHT1_IMMUNITY && it.triggeredAt != null }
-            .mapTo(mutableSetOf()) { it.userId }
+        val night1PerkSaved = night1ImmunityOf(perks.filter { it.triggeredAt != null })
         return ReviewData(
             game,
             players,
             nightPhaseRepository.findByGameId(gameId),
             gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId),
             night1PerkSaved,
+            // Only 免毒 falls through to the knife: a 免死 holder never dies on night 1, so an old 免死 row must not hide a poison death.
+            night1ImmunityOf(perks.filter { it.status != PerkActivationStatus.VOID && it.perkCode == PERK_NIGHT1_POISON_IMMUNITY }).poison,
             // Rewards come from the ledger, the durable record, so both replays show the same numbers.
             creditTransactionRepository.findByGameIdAndType(gameId, CreditTxType.GAME_REWARD)
                 .associate { it.userId to it.amount },
@@ -75,7 +76,7 @@ class GameReviewService(
     /** Every role and night action, with every player's true role. */
     @Transactional(readOnly = true)
     fun getReview(gameId: Int, userId: String): GameReview = with(load(gameId, userId)) {
-        GameReviewBuilder.build(game, players, nights, events, night1PerkSaved, rewards, rolePicks, displayNameFor)
+        GameReviewBuilder.build(game, players, nights, events, night1PerkSaved, night1PoisonCovered, rewards, rolePicks, displayNameFor)
             .copy(tasks = players.sortedBy { it.seatIndex }.mapNotNull { reviewTask(it, displayNameFor) })
     }
 

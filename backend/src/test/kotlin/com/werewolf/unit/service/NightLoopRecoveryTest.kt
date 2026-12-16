@@ -1,5 +1,6 @@
 package com.werewolf.unit.service
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.audio.RoleRegistry
 import com.werewolf.audio.impl.SeerAudioConfig
 import com.werewolf.audio.impl.WerewolfAudioConfig
@@ -90,7 +91,7 @@ class NightLoopRecoveryTest {
         whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1)).thenReturn(Optional.of(np))
         whenever(nightPhaseRepository.updateSubPhase(eq(gameId), eq(1), any())).thenAnswer { np.subPhase = it.arguments[2] as NightSubPhase; updates.add(np.subPhase); 1 }
         whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
-        whenever(perkService.night1ImmuneUserIds(any())).thenReturn(emptySet())
+        whenever(perkService.night1Immunity(any())).thenReturn(Night1Immunity())
         whenever(stompPublisher.broadcastGame(eq(gameId), any())).thenAnswer { events.add(it.arguments[1]); Unit }
     }
 
@@ -192,7 +193,7 @@ class NightLoopRecoveryTest {
 
     @Test
     fun `resolve throws once - it runs again and the night ends`() {
-        whenever(perkService.night1ImmuneUserIds(any())).thenThrow(RuntimeException("boom: perk read")).thenReturn(emptySet())
+        whenever(perkService.night1Immunity(any())).thenThrow(RuntimeException("boom: perk read")).thenReturn(Night1Immunity())
         val o = orchestrator()
         val job = o.startNightPhase(gameId, newDayNumber = 1)
         awaitSub(NightSubPhase.WEREWOLF_PICK); act(o, NightSubPhase.WEREWOLF_PICK)

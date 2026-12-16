@@ -28,7 +28,9 @@ const SECTION_IDS = [
 
 const FACTS: HelpFacts = {
   perks: [
-    { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', priceCredits: 30 },
+    { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', priceCredits: 50 },
+    { perkCode: 'NIGHT1_KNIFE_IMMUNITY', name: '首夜免刀', priceCredits: 30 },
+    { perkCode: 'NIGHT1_POISON_IMMUNITY', name: '首夜免毒', priceCredits: 20 },
     { perkCode: 'ROLE_PICK_VILLAGER', name: '点将卡·村民', priceCredits: 10 },
     { perkCode: 'ROLE_PICK_GOD', name: '点将卡·神', priceCredits: 25 },
     { perkCode: 'ROLE_PICK_WOLF', name: '点将卡·狼人', priceCredits: 30 },
@@ -132,6 +134,15 @@ describe('HelpView', () => {
     expect(wrapper.get('[data-testid="help-price-ROLE_PICK_WOLF"]').text()).toContain('30')
     expect(wrapper.get('[data-testid="help-reward-WIN"]').text()).toContain('20')
     expect(wrapper.get('[data-testid="help-refund-days"]').text()).toContain('14')
+  })
+
+  it('the price list has the three first-night perks', async () => {
+    const { wrapper } = await mountHelp()
+    expect(wrapper.get('[data-testid="help-price-NIGHT1_IMMUNITY"]').text()).toContain('50')
+    expect(wrapper.get('[data-testid="help-price-NIGHT1_KNIFE_IMMUNITY"]').text()).toContain('30')
+    expect(wrapper.get('[data-testid="help-price-NIGHT1_POISON_IMMUNITY"]').text()).toContain('20')
+    expect(wrapper.text()).toContain('首夜免刀')
+    expect(wrapper.text()).toContain('首夜免毒')
   })
 
   it('missing perk hides only its price', async () => {

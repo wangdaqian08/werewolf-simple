@@ -203,7 +203,13 @@ function actionSegs(a: MyNightAction): Seg[] {
         ? [seg(t('pr.witchAttacked')), ...withTag(a.attacked), seg(t('pr.witchAttackedTail'))]
         : [seg(t('pr.witchNoAttack'))]
       if (a.antidote) return [...head, seg(t('pr.witchSaved'))]
-      if (a.poison) return [...head, seg(t('pr.witchPoison')), ...withTag(a.poison)]
+      if (a.poison)
+        return [
+          ...head,
+          seg(t('pr.witchPoison')),
+          ...withTag(a.poison),
+          ...(a.poisonBlocked ? [seg(t('pr.witchPoisonBlocked'))] : []),
+        ]
       return [...head, seg(t('pr.witchNone'))]
     }
     case 'GUARD':

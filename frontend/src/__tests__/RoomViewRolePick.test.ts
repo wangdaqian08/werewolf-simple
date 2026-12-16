@@ -291,11 +291,23 @@ describe('RoomView role-pick gate', () => {
     expect(w.find('[data-testid="role-pick-WOLF"]').classes()).toContain('rp-sel')
   })
 
+  it('the wolf hint shows the price of the held 免毒', async () => {
+    h.getPerksMock.mockResolvedValue([
+      ...CATALOG,
+      { perkCode: 'NIGHT1_KNIFE_IMMUNITY', name: 'Knife', description: 'k', priceCredits: 30 },
+      { perkCode: 'NIGHT1_POISON_IMMUNITY', name: 'Poison', description: 'p', priceCredits: 20 },
+    ])
+    h.getRolePickMock.mockResolvedValue({ ...VIEW_NONE, choice: 'WOLF' })
+    const activations = [{ userId: 'u2', perkCode: 'NIGHT1_POISON_IMMUNITY', perkName: 'Poison' }]
+    const w = await mountRoom('u2', room({ u2Ready: false, activations }))
+    expect(w.get('[data-testid="role-pick-immunity-hint"]').text()).toContain('20◈')
+  })
+
   it('refreshes the role-pick view after activating immunity', async () => {
     h.activatePerkMock.mockResolvedValue(undefined)
     const w = await mountRoom('u2', room({ u2Ready: false }))
     h.getRolePickMock.mockClear()
-    await w.find('[data-testid="perk-activate-btn"]').trigger('click')
+    await w.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
     await flushPromises()
     expect(h.getRolePickMock).toHaveBeenCalledTimes(1)
   })

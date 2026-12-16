@@ -6,9 +6,11 @@ import com.werewolf.repository.PerkRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.springframework.boot.DefaultApplicationArguments
@@ -16,18 +18,19 @@ import org.springframework.boot.DefaultApplicationArguments
 class E2ePerkSeederTest {
 
     @Test
-    fun `inserts only the missing catalog rows, with the production prices (V19, V36, V45)`() {
+    fun `inserts only the missing catalog rows, with the production prices (V19, V36, V45, V48)`() {
         val repo = mock<PerkRepository> {
             on { existsById(any()) } doReturn false
-            on { existsById("NIGHT1_IMMUNITY") } doReturn true
+            on { existsById("ROLE_PICK_GOD") } doReturn true
         }
 
         E2ePerkSeeder(repo).run(DefaultApplicationArguments())
 
         val saved = argumentCaptor<Perk>()
-        verify(repo, times(4)).save(saved.capture())
+        verify(repo, times(6)).save(saved.capture())
         assertThat(saved.allValues.associate { it.perkCode to it.priceCredits }).isEqualTo(
-            mapOf("ROLE_PICK_WOLF" to 30, "ROLE_PICK_GOD" to 25, "ROLE_PICK_VILLAGER" to 10, "ROLE_PICK_MIXED_BLOOD" to 30),
+            mapOf("NIGHT1_IMMUNITY" to 50, "NIGHT1_KNIFE_IMMUNITY" to 30, "NIGHT1_POISON_IMMUNITY" to 20, "ROLE_PICK_WOLF" to 30, "ROLE_PICK_VILLAGER" to 10, "ROLE_PICK_MIXED_BLOOD" to 30),
         )
+        verify(repo, never()).save(argThat { perkCode == "ROLE_PICK_GOD" })
     }
 }

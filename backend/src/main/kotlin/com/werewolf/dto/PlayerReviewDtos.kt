@@ -113,7 +113,7 @@ sealed interface MyNightAction {
 
     /** [attacked] = the wolves' target, which the witch is shown before she acts. */
     @JsonTypeName("WITCH")
-    data class Witch(val attacked: PlayerSeat?, val antidote: PlayerSeat?, val poison: PlayerSeat?) : MyNightAction
+    data class Witch(val attacked: PlayerSeat?, val antidote: PlayerSeat?, val poison: PlayerSeat?, val poisonBlocked: Boolean = false) : MyNightAction
 
     @JsonTypeName("GUARD")
     data class Guard(val target: PlayerSeat?) : MyNightAction

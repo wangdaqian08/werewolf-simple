@@ -503,6 +503,7 @@ export default {
     witchNoAttack: '🧪 No one was attacked tonight',
     witchNone: ', I used no potion',
     witchPoison: ', I poisoned ',
+    witchPoisonBlocked: ' (your poison was stopped by a night-1 perk)',
     witchSaved: ', I saved them with the antidote',
     wolfBeautyCharm: '🌹 I charmed ',
     mixedBloodFollow: 'Followed #{n} ({camp})',
@@ -626,9 +627,9 @@ export default {
       GRAVEKEEPER:
         'Camp: good (a god role).\nEach night you learn whether the player voted out the day before was good or a wolf (White Wolf King, Black Wolf King, Mechanical Wolf and Gargoyle all count as wolves); there is no information on the first night.\nOnly a vote-out counts: a player who was shot, duelled, taken by the White Wolf King, taken along by the Wolf Beauty or declared out by the host, or an Idiot who revealed, does not count, and you see "Nobody was exiled yesterday".',
       GUARD:
-        "Camp: good (a god role).\nEach night protect one living player (yourself included) from the wolves; if the room allows it you may also protect no one.\nYou cannot protect the same player two nights in a row.\nProtection does not stop the witch's poison.\nIf you and the witch's antidote save the same player, that player still dies (unless they hold night-1 immunity).",
+        "Camp: good (a god role).\nEach night protect one living player (yourself included) from the wolves; if the room allows it you may also protect no one.\nYou cannot protect the same player two nights in a row.\nProtection does not stop the witch's poison.\nIf you and the witch's antidote save the same player, that player still dies (unless they hold a night-1 immunity or knife-immunity perk).",
       HUNTER:
-        'Camp: good (a god role).\nWhen you are out (voted out, killed by the wolves at night, or shot by the Black Wolf King) you may shoot one player, or hold fire.\nNo shot if the witch poisons you, the White Wolf King takes you, or you go out charmed by the Wolf Beauty, nor if your death already decides the game.\nShoot before the host moves on, or the shot is lost.',
+        "Camp: good (a god role).\nWhen you are out (voted out, killed by the wolves at night, or shot by the Black Wolf King) you may shoot one player, or hold fire.\nNo shot if the witch's poison kills you, the White Wolf King takes you, or you go out charmed by the Wolf Beauty, nor if your death already decides the game.\nShoot before the host moves on, or the shot is lost.",
       IDIOT:
         'Camp: good (a god role).\nWhen voted out you reveal your card and stay in, but lose your vote; a sheriff keeps the badge but cannot vote.\nThis works once only; any other death (night kill, poison, a shot, a White Wolf King take) still kills you.',
       KNIGHT:
@@ -647,7 +648,7 @@ export default {
       WHITE_WOLF_KING:
         "Camp: wolves.\nHunts with the wolves at night; the seer sees you as a wolf.\nWhen you self-destruct you may take one player with you (not yourself); they get no shot. As the last wolf you cannot take anyone.\nNo ability once voted out, shot, duelled by the Knight, or killed at night; but in the day-1 sheriff election last night's deaths are not yet shown, so you can still self-destruct and take someone.",
       WITCH:
-        "Camp: good (a god role).\nOne antidote and one poison, each usable once per game.\nThe antidote only saves tonight's wolf victim; you cannot use both potions in one night.\nYou may save yourself on night 1 only, and only if the room allows it.\nYou cannot poison yourself; a poisoned hunter or Black Wolf King gets no shot.\nIf you and the guard save the same player, that player still dies (unless they hold night-1 immunity).",
+        "Camp: good (a god role).\nOne antidote and one poison, each usable once per game.\nThe antidote only saves tonight's wolf victim; you cannot use both potions in one night.\nYou may save yourself on night 1 only, and only if the room allows it.\nYou cannot poison yourself; a poisoned hunter or Black Wolf King gets no shot.\nOn night 1, the poison does not kill a holder of the night-1 immunity or poison-immunity perk.\nIf you and the guard save the same player, that player still dies (unless they hold a night-1 immunity or knife-immunity perk).",
       WOLF_BEAUTY:
         "Camp: wolves (part of the pack).\nHunts with the pack at night. The seer and the gravekeeper see you as a wolf; the medium and the gargoyle see Wolf Beauty.\nFrom night 2, after the wolves' kill you wake alone and may charm one living player, or skip; no charm on night 1.\nYou cannot charm yourself or a fellow wolf, nor the same player two nights in a row.\nWhen you are out, the player you charmed on the latest night goes out with you and cannot use a skill (a hunter cannot shoot, for example); earlier charms do not count.\nThe charmed player goes out with you when you are voted out, shot, taken by the White Wolf King, or poisoned (by the witch or the Mechanical Wolf); only a Knight's duel or the host declaring you out takes no one with you.\nNeither the guard, the witch's antidote nor the Mechanical Wolf's learned protection can stop it.\nBy day it is announced as \"N (Wolf Beauty) is out, M goes out with them, charmed\"; by night it is announced with the other deaths, with no cause given; if no one goes out with you, your role is not shown. A charmed sheriff hands over the badge as usual.\nYou cannot self-destruct, and the pack cannot attack you.\nThe charm settles before your own exit: if it takes the last god or the last villager, the wolves win, even if you are the last wolf.",
     },
@@ -726,12 +727,11 @@ export default {
     loadFailed: 'Failed to load role card',
     retry: 'Retry',
     immunityHint:
-      'Note: First Night Immunity has no effect if you draw wolf; its {price}◈ is refunded when the game ends.',
+      'Tip: if you are dealt a wolf, your night-1 perk is void and its {price}◈ is refunded at game end.',
     status: 'Pick a role card first (you can choose "None")',
   },
   room: {
     actionFailed: 'Action failed',
-    activate: 'Activate',
     allReady: '✓ All ready! Start the game',
     editBoard: '✏️ Edit players & roles',
     hostWaiting: '✓ {ready} / {total} ready · Waiting for players to be ready',
@@ -742,13 +742,13 @@ export default {
     notSeated: 'Not seated',
     ofPlayers: '/ {n} players',
     perkTaken: 'Taken by {name}',
+    perkOnePerPlayer: 'One night-1 perk per player',
     playersReady: '{ready} / {total} players ready',
     ready: 'Ready',
     startGame: 'Start Game',
     titleReady: 'Ready to Start',
     titleWaiting: 'Waiting',
     undoReady: 'Undo Ready',
-    withdraw: 'Withdraw',
     youReady: '✓ You are ready — {ready} / {total} ready',
   },
   rules: {
@@ -837,8 +837,9 @@ export default {
     saved: {
       ANTIDOTE: 'was saved by the witch',
       GUARD: 'was guarded',
-      PERK: 'night-1 immunity took effect',
+      PERK: 'the night-1 perk stopped the knife',
     },
+    poisonSaved: 'the night-1 perk stopped the poison',
     seerHead: '🔮 Seer {seat} ',
     selfDestruct: ' self-destructed',
     selfKill: 'Self-kill ',

@@ -415,6 +415,7 @@ export interface ReviewNight {
     /** CHARM = 殉情: taken along by the 狼美人 */
     deaths: { player: ReviewPlayer; cause: 'WOLF' | 'POISON' | 'BOTH_SAVES' | 'CHARM' }[]
     saved: { player: ReviewPlayer; by: 'GUARD' | 'ANTIDOTE' | 'PERK' } | null
+    poisonSaved?: { player: ReviewPlayer; by: 'PERK' } | null
   }
 }
 
@@ -523,6 +524,7 @@ export type MyNightAction =
       attacked: PlayerSeat | null
       antidote: PlayerSeat | null
       poison: PlayerSeat | null
+      poisonBlocked?: boolean
     }
   | { type: 'GUARD'; target: PlayerSeat | null }
   | { type: 'MEDIUM'; target: PlayerSeat | null; role: PlayerRole | null }

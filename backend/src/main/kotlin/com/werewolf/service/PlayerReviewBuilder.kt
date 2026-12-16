@@ -29,7 +29,7 @@ object PlayerReviewBuilder {
         players: List<GamePlayer>,
         nights: List<NightPhase>,
         events: List<GameEvent>,
-        night1PerkSaved: Set<String>,
+        night1PerkSaved: Night1Immunity,
         viewerId: String,
         rewards: Map<String, Int>,
         myItems: List<RewardBreakdown.Item>,
@@ -164,7 +164,7 @@ object PlayerReviewBuilder {
         val rounds = days.map { day ->
             PlayerRound(
                 day = day,
-                night = completed[day]?.let { night(it, me, players, byId, deathsAt(day), ::seat) },
+                night = completed[day]?.let { night(it, me, players, byId, deathsAt(day), night1PerkSaved, ::seat) },
                 events = dayEvents(
                     visibleEvents(day), ::seat, viewerId,
                     voteItem?.each?.takeIf { day in voteItem.onDays },
@@ -194,6 +194,7 @@ object PlayerReviewBuilder {
         players: List<GamePlayer>,
         byId: Map<String, GamePlayer>,
         died: List<String>,
+        night1PerkSaved: Night1Immunity,
         seat: (String) -> PlayerSeat?,
     ): PlayerNight {
         // Dying during night N (diedDay == N) still means they acted that night.
@@ -241,6 +242,7 @@ object PlayerReviewBuilder {
                 attacked = target?.let(seat),
                 antidote = target?.takeIf { n.witchAntidoteUsed }?.let(seat),
                 poison = n.witchPoisonTargetUserId?.let(seat),
+                poisonBlocked = n.dayNumber == 1 && n.witchPoisonTargetUserId in night1PerkSaved.poison && n.witchPoisonTargetUserId !in died,
             )
             me.role == PlayerRole.GUARD -> MyNightAction.Guard(n.guardTargetUserId?.let(seat))
             else -> null

@@ -4,6 +4,9 @@ import com.werewolf.model.*
 import com.werewolf.repository.*
 import com.werewolf.service.InsufficientCreditsException
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
+import com.werewolf.service.NIGHT1_PERK_CODES
+import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
+import com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY
 import com.werewolf.service.PerkNotFoundException
 import com.werewolf.service.PerkService
 import com.werewolf.service.RoomService
@@ -60,6 +63,27 @@ class PerkServiceIntegrationTest {
                 ),
             )
         }
+
+    private val originalPerks = mutableMapOf<String, Perk?>()
+
+    /** The DB is shared with other specs that seed these codes at other prices: force ours, restore after. */
+    private fun ensureFirstNightPerks() {
+        ensurePerk()
+        mapOf(PERK_NIGHT1_KNIFE_IMMUNITY to 30, PERK_NIGHT1_POISON_IMMUNITY to 20).forEach { (code, price) ->
+            originalPerks.putIfAbsent(code, perkRepository.findById(code).orElse(null))
+            perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = price))
+        }
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    fun restoreFirstNightPerks() {
+        originalPerks.forEach { (code, orig) -> if (orig != null) perkRepository.save(orig) else perkRepository.deleteById(code) }
+        originalPerks.clear()
+    }
+
+    private fun activeCodes(roomId: Int, userId: String) =
+        perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
+            .filter { it.userId == userId }.map { it.perkCode }
 
     private fun ensureRolePickPerks() {
         listOf("ROLE_PICK_WOLF", "ROLE_PICK_GOD", "ROLE_PICK_VILLAGER").forEach { code ->
@@ -195,7 +219,7 @@ class PerkServiceIntegrationTest {
         val activation = perkActivationRepository.findByGameId(gameId).single()
         assertThat(activation.status).isEqualTo(PerkActivationStatus.VOID)
         assertThat(walletService.balance(host)).isEqualTo(70) // not refunded yet — wolf identity would leak
-        assertThat(perkService.night1ImmuneUserIds(gameId)).isEmpty()
+        assertThat(perkService.night1Immunity(gameId).knife).isEmpty()
 
         // Game-end settlement refunds the inapplicable (wolf-dealt) activation.
         perkSettlementService.settleForGame(gameId, cancelled = false)
@@ -209,6 +233,99 @@ class PerkServiceIntegrationTest {
         assertThat(refunds).hasSize(1)
         assertThat(refunds.single().amount).isEqualTo(30)
         assertThat(refunds.single().perkActivationId).isEqualTo(settled.id)
+    }
+
+    @Test
+    fun `buying a second first-night perk switches`() {
+        ensureFirstNightPerks()
+        val host = newUser("h")
+        val roomId = newRoom(host)
+        fund(host, 100)
+
+        perkService.activate(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
+        perkService.activate(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
+
+        assertThat(activeCodes(roomId, host)).containsExactly(PERK_NIGHT1_KNIFE_IMMUNITY)
+        val poison = perkActivationRepository.findAll()
+            .single { it.roomId == roomId && it.perkCode == PERK_NIGHT1_POISON_IMMUNITY }
+        assertThat(poison.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(walletService.balance(host)).isEqualTo(70)
+        val txs = creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(host)
+        val knife = perkActivationRepository.findAll().single { it.roomId == roomId && it.perkCode == PERK_NIGHT1_KNIFE_IMMUNITY }
+        assertThat(txs.filter { it.type == CreditTxType.REFUND }.map { it.perkActivationId }).containsExactly(poison.id)
+        assertThat(txs.filter { it.type == CreditTxType.PERK_SPEND && it.perkActivationId == knife.id }).hasSize(1)
+    }
+
+    @Test
+    fun `a switch without enough coins keeps the old perk`() {
+        ensureFirstNightPerks()
+        val host = newUser("h")
+        val roomId = newRoom(host)
+        fund(host, 25)
+        perkService.activate(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
+
+        assertThatThrownBy { perkService.activate(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY) }
+            .isInstanceOf(InsufficientCreditsException::class.java)
+
+        assertThat(activeCodes(roomId, host)).containsExactly(PERK_NIGHT1_POISON_IMMUNITY)
+        assertThat(walletService.balance(host)).isEqualTo(5)
+        assertThat(perkActivationRepository.findAll().filter { it.roomId == roomId }).hasSize(1)
+    }
+
+    @Test
+    fun `a switch to a perk another player holds keeps the old perk`() {
+        ensureFirstNightPerks()
+        val a = newUser("a")
+        val b = newUser("b")
+        val roomId = newRoom(a)
+        join(roomId, b)
+        fund(a, 100)
+        fund(b, 100)
+        perkService.activate(b, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
+        perkService.activate(a, roomId, PERK_NIGHT1_POISON_IMMUNITY)
+
+        assertThatThrownBy { perkService.activate(a, roomId, PERK_NIGHT1_KNIFE_IMMUNITY) }
+            .isInstanceOf(PerkTakenException::class.java)
+
+        assertThat(activeCodes(roomId, a)).containsExactly(PERK_NIGHT1_POISON_IMMUNITY)
+        assertThat(walletService.balance(a)).isEqualTo(80)
+    }
+
+    @Test
+    fun `two players may hold different first-night perks`() {
+        ensureFirstNightPerks()
+        val a = newUser("a")
+        val b = newUser("b")
+        val roomId = newRoom(a)
+        join(roomId, b)
+        fund(a, 100)
+        fund(b, 100)
+
+        perkService.activate(a, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
+        perkService.activate(b, roomId, PERK_NIGHT1_POISON_IMMUNITY)
+
+        assertThat(activeCodes(roomId, a)).containsExactly(PERK_NIGHT1_KNIFE_IMMUNITY)
+        assertThat(activeCodes(roomId, b)).containsExactly(PERK_NIGHT1_POISON_IMMUNITY)
+    }
+
+    @Test
+    fun `a wolf holder of each first-night perk is voided at the deal`() {
+        ensureFirstNightPerks()
+        val users = listOf(newUser("w1"), newUser("w2"), newUser("w3"))
+        val roomId = newRoom(users[0])
+        users.drop(1).forEach { join(roomId, it) }
+        users.forEach { fund(it, 100) }
+        listOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
+            .forEachIndexed { i, code -> perkService.activate(users[i], roomId, code) }
+
+        val gameId = 999_800 + seq
+        perkService.onGameStart(
+            roomId, gameId,
+            users.mapIndexed { i, u -> GamePlayer(gameId = gameId, userId = u, seatIndex = i, role = PlayerRole.WEREWOLF) },
+        )
+
+        assertThat(perkActivationRepository.findByGameId(gameId).map { it.status })
+            .containsExactly(PerkActivationStatus.VOID, PerkActivationStatus.VOID, PerkActivationStatus.VOID)
     }
 
     @Test
@@ -241,7 +358,7 @@ class PerkServiceIntegrationTest {
             roomId, gameId,
             listOf(GamePlayer(gameId = gameId, userId = host, seatIndex = 0, role = PlayerRole.SEER)),
         )
-        assertThat(perkService.night1ImmuneUserIds(gameId)).containsExactly(host)
+        assertThat(perkService.night1Immunity(gameId).knife).containsExactly(host)
 
         // Decisive save on night 1: trigger is recorded, status stays ACTIVE
         // (still in the immune set so kill-list re-computations stay consistent).
@@ -249,7 +366,7 @@ class PerkServiceIntegrationTest {
         val triggered = perkActivationRepository.findByGameId(gameId).single()
         assertThat(triggered.status).isEqualTo(PerkActivationStatus.ACTIVE)
         assertThat(triggered.triggeredAt).isNotNull()
-        assertThat(perkService.night1ImmuneUserIds(gameId)).containsExactly(host)
+        assertThat(perkService.night1Immunity(gameId).knife).containsExactly(host)
 
         // Game-end settlement: triggered → CONSUMED, credits kept, no refund row.
         perkSettlementService.settleForGame(gameId, cancelled = false)
@@ -262,7 +379,7 @@ class PerkServiceIntegrationTest {
                 .filter { it.type == CreditTxType.REFUND },
         ).isEmpty()
         // Still reported immune after settlement (CONSUMED stays in the set).
-        assertThat(perkService.night1ImmuneUserIds(gameId)).containsExactly(host)
+        assertThat(perkService.night1Immunity(gameId).knife).containsExactly(host)
     }
 
     @Test
@@ -576,6 +693,13 @@ class PerkServiceIntegrationTest {
         ensurePerk(); ensureRolePickPerks()
         assertThat(perkService.catalog().map { it["perkCode"] as String }).noneMatch { it.startsWith("ROLE_PICK_") }
             .contains(PERK_NIGHT1_IMMUNITY)
+    }
+
+    @Test
+    fun `catalog lists the first-night perks in a fixed order`() {
+        ensureFirstNightPerks()
+        assertThat(perkService.catalog().map { it["perkCode"] as String }.filter { it in NIGHT1_PERK_CODES })
+            .containsExactly(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
     }
 
     @Test

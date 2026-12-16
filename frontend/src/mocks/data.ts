@@ -1709,7 +1709,9 @@ export const MOCK_REWARD_RULES: RewardRule[] = [
 // Public numbers for /help, at production values (perks table + application.yml).
 export const MOCK_HELP_FACTS: HelpFacts = {
   perks: [
-    { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', priceCredits: 30 },
+    { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', priceCredits: 50 },
+    { perkCode: 'NIGHT1_KNIFE_IMMUNITY', name: '首夜免刀', priceCredits: 30 },
+    { perkCode: 'NIGHT1_POISON_IMMUNITY', name: '首夜免毒', priceCredits: 20 },
     { perkCode: 'ROLE_PICK_VILLAGER', name: '点将卡·村民', priceCredits: 10 },
     { perkCode: 'ROLE_PICK_GOD', name: '点将卡·神', priceCredits: 25 },
     { perkCode: 'ROLE_PICK_WOLF', name: '点将卡·狼人', priceCredits: 30 },

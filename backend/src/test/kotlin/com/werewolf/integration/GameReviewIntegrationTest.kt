@@ -14,6 +14,7 @@ import com.werewolf.repository.RoomRepository
 import com.werewolf.service.ActionLogService
 import com.werewolf.service.WalletService
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
+import com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -208,6 +209,61 @@ class GameReviewIntegrationTest {
         val night = (getReview(gameId, wolf.token).body!!["rounds"] as List<Map<String, Any?>>).single()["night"] as Map<*, *>
 
         assertThat(((night["dawn"] as Map<*, *>)["saved"] as Map<*, *>?)?.get("by")).isEqualTo("PERK")
+    }
+
+    @Test
+    fun `a 免毒 holder knifed and poisoned shows a WOLF death, read from the perk record`() {
+        val wolf = login("ReviewPoisonWolf")
+        val holder = login("ReviewPoisonHolder")
+        val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = wolf.userId, totalPlayers = 6))
+        val gameId = gameRepository.save(Game(roomId = room.roomId!!, hostUserId = wolf.userId).also {
+            it.phase = GamePhase.GAME_OVER; it.winner = WinnerSide.WEREWOLF; it.endedAt = LocalDateTime.now()
+        }).gameId!!
+        gamePlayerRepository.saveAll(listOf(
+            GamePlayer(gameId = gameId, userId = wolf.userId, seatIndex = 1, role = PlayerRole.WEREWOLF),
+            GamePlayer(gameId = gameId, userId = holder.userId, seatIndex = 2, role = PlayerRole.VILLAGER).also { it.alive = false; it.diedDay = 1 },
+        ))
+        nightPhaseRepository.save(NightPhase(gameId = gameId, dayNumber = 1).also {
+            it.subPhase = NightSubPhase.COMPLETE
+            it.wolfTargetUserId = holder.userId
+            it.witchPoisonTargetUserId = holder.userId
+        })
+        actionLogService.recordNightDeaths(gameId, 1, listOf(holder.userId))
+        // Still ACTIVE and never triggered: the knife killed, so the perk did not save the holder.
+        perkActivationRepository.save(
+            PerkActivation(roomId = room.roomId!!, gameId = gameId, userId = holder.userId, perkCode = PERK_NIGHT1_POISON_IMMUNITY, pricePaid = 30),
+        )
+
+        val night = (getReview(gameId, wolf.token).body!!["rounds"] as List<Map<String, Any?>>).single()["night"] as Map<*, *>
+
+        assertThat(((night["dawn"] as Map<*, *>)["deaths"] as List<Map<*, *>>).single()["cause"]).isEqualTo("WOLF")
+    }
+
+    @Test
+    fun `an old 免死 holder poisoned and not knifed shows a POISON death`() {
+        val wolf = login("ReviewOldPoisonWolf")
+        val holder = login("ReviewOldPoisonHolder")
+        val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = wolf.userId, totalPlayers = 6))
+        val gameId = gameRepository.save(Game(roomId = room.roomId!!, hostUserId = wolf.userId).also {
+            it.phase = GamePhase.GAME_OVER; it.winner = WinnerSide.WEREWOLF; it.endedAt = LocalDateTime.now()
+        }).gameId!!
+        gamePlayerRepository.saveAll(listOf(
+            GamePlayer(gameId = gameId, userId = wolf.userId, seatIndex = 1, role = PlayerRole.WEREWOLF),
+            GamePlayer(gameId = gameId, userId = holder.userId, seatIndex = 2, role = PlayerRole.VILLAGER).also { it.alive = false; it.diedDay = 1 },
+        ))
+        nightPhaseRepository.save(NightPhase(gameId = gameId, dayNumber = 1).also {
+            it.subPhase = NightSubPhase.COMPLETE
+            it.witchPoisonTargetUserId = holder.userId
+        })
+        actionLogService.recordNightDeaths(gameId, 1, listOf(holder.userId))
+        // Old row: 免死 did not block poison then.
+        perkActivationRepository.save(
+            PerkActivation(roomId = room.roomId!!, gameId = gameId, userId = holder.userId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30),
+        )
+
+        val night = (getReview(gameId, wolf.token).body!!["rounds"] as List<Map<String, Any?>>).single()["night"] as Map<*, *>
+
+        assertThat(((night["dawn"] as Map<*, *>)["deaths"] as List<Map<*, *>>).single()["cause"]).isEqualTo("POISON")
     }
 
     @Test

@@ -10,8 +10,25 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** First-night immunity perk: wolf attack on the holder fails on night 1. */
+/** First-night immunity perk (免死): on night 1 neither the wolf attack nor the witch poison kills the holder. */
 const val PERK_NIGHT1_IMMUNITY = "NIGHT1_IMMUNITY"
+
+/** Night-1 knife-only immunity (免刀) and poison-only immunity (免毒). */
+const val PERK_NIGHT1_KNIFE_IMMUNITY = "NIGHT1_KNIFE_IMMUNITY"
+const val PERK_NIGHT1_POISON_IMMUNITY = "NIGHT1_POISON_IMMUNITY"
+val NIGHT1_PERK_CODES = setOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
+
+/** Night-1 immune users per attack kind: [knife] blocks the wolf attack, [poison] blocks witch poison. */
+data class Night1Immunity(val knife: Set<String> = emptySet(), val poison: Set<String> = emptySet())
+
+/** 免死 covers both kinds, 免刀 the knife, 免毒 the poison; other codes are ignored. Callers filter rows first. */
+fun night1ImmunityOf(rows: List<PerkActivation>): Night1Immunity {
+    fun users(vararg codes: String) = rows.filter { it.perkCode in codes }.mapTo(mutableSetOf()) { it.userId }
+    return Night1Immunity(
+        knife = users(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY),
+        poison = users(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY),
+    )
+}
 
 /** Role-pick cards are private: never listed in catalog, DTOs or broadcasts. */
 fun isRolePickCode(code: String): Boolean = code.startsWith("ROLE_PICK_")
@@ -41,7 +58,10 @@ class PerkService(
     private val log = LoggerFactory.getLogger(PerkService::class.java)
 
     @Transactional(readOnly = true)
-    fun catalog() = perkRepository.findByActiveTrue().filterNot { isRolePickCode(it.perkCode) }.map {
+    fun catalog() = perkRepository.findByActiveTrue().filterNot { isRolePickCode(it.perkCode) }
+        // Fixed card order 免死, 免刀, 免毒 (the DB returns rows in no set order); other codes go last.
+        .sortedBy { NIGHT1_PERK_CODES.indexOf(it.perkCode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+        .map {
         mapOf(
             "perkCode" to it.perkCode,
             "name" to it.name,
@@ -92,6 +112,11 @@ class PerkService(
         val existing = perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
         if (existing.any { it.perkCode == perkCode })
             throw PerkTakenException("Perk already taken by another player")
+        // One first-night perk per player: buying another switches. Read before refundActivation clears the context.
+        // A failed debit below rolls this refund back (same transaction).
+        if (perkCode in NIGHT1_PERK_CODES) {
+            existing.firstOrNull { it.userId == userId && it.perkCode in NIGHT1_PERK_CODES }?.let { refundActivation(it) }
+        }
 
         val activation = perkActivationRepository.save(
             PerkActivation(roomId = roomId, userId = userId, perkCode = perkCode, pricePaid = perk.priceCredits),
@@ -152,7 +177,7 @@ class PerkService(
             .forEach { refundBound(it) }
         val wolfUserIds = players.filter { it.role.isWolf }.map { it.userId }
         if (wolfUserIds.isEmpty()) return
-        if (perkActivationRepository.voidWolfHolders(gameId, PERK_NIGHT1_IMMUNITY, wolfUserIds) > 0) {
+        if (NIGHT1_PERK_CODES.sumOf { perkActivationRepository.voidWolfHolders(gameId, it, wolfUserIds) } > 0) {
             perkActivationRepository.findByGameId(gameId)
                 .filter { it.status == PerkActivationStatus.VOID }
                 .forEach {
@@ -181,18 +206,17 @@ class PerkService(
      * stay consistent after settlement marks the activation CONSUMED at game end.
      */
     @Transactional(readOnly = true)
-    fun night1ImmuneUserIds(gameId: Int): Set<String> =
-        perkActivationRepository.findByGameId(gameId)
-            .filter { it.perkCode == PERK_NIGHT1_IMMUNITY }
-            .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED }
-            .map { it.userId }
-            .toSet()
+    fun night1Immunity(gameId: Int): Night1Immunity =
+        night1ImmunityOf(
+            perkActivationRepository.findByGameId(gameId)
+                .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED },
+        )
 
     /** Idempotent: only flips triggered_at from NULL, only for ACTIVE holders. */
     @Transactional
     fun markNight1Triggered(gameId: Int, userIds: Set<String>) {
         if (userIds.isEmpty()) return
-        perkActivationRepository.markTriggered(gameId, PERK_NIGHT1_IMMUNITY, userIds)
+        NIGHT1_PERK_CODES.forEach { perkActivationRepository.markTriggered(gameId, it, userIds) }
     }
 
     /**

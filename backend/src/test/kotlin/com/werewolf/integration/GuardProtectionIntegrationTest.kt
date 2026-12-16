@@ -1,5 +1,6 @@
 package com.werewolf.integration
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.game.GameContext
 import com.werewolf.game.action.GameActionRequest
 import com.werewolf.game.action.GameActionResult
@@ -64,7 +65,7 @@ class GuardProtectionIntegrationTest {
             actionLogService = mock(),
             timing = com.werewolf.config.GameTimingProperties(),
             rewardSettlementService = mock(),
-            perkService = mock(lenient = true) { on { night1ImmuneUserIds(any()) } doReturn emptySet() },
+            perkService = mock(lenient = true) { on { night1Immunity(any()) } doReturn Night1Immunity() },
             nightTurnLedger = NightTurnLedger(),
             loopMaxAttempts = 3,
             loopRetryDelayMs = 0,
@@ -182,7 +183,7 @@ class GuardProtectionIntegrationTest {
         // Guard-saved victim has no pending kill regardless.
         assertThat(victim.alive).isTrue()
         verify(gamePlayerRepository, never()).save(victim)
-        assertThat(nightOrchestrator.computePendingKills(np, emptySet(), emptyList())).isEmpty()
+        assertThat(nightOrchestrator.computePendingKills(np, Night1Immunity(), emptyList())).isEmpty()
 
         // NightResult is no longer broadcast at end-of-night (it would leak
         // pending kill list before host controls the reveal moment). Only
@@ -228,7 +229,7 @@ class GuardProtectionIntegrationTest {
         // Variant B: kill is computed but deferred. Pending kill list contains
         // victim; alive flip happens later via applyNightKills (called from
         // GamePhasePipeline.revealNightResult on host's reveal click).
-        assertThat(nightOrchestrator.computePendingKills(np, emptySet(), emptyList())).contains(victimId)
+        assertThat(nightOrchestrator.computePendingKills(np, Night1Immunity(), emptyList())).contains(victimId)
         assertThat(victim.alive).isTrue()
         verify(gamePlayerRepository, never()).save(victim)
     }

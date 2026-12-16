@@ -1,5 +1,6 @@
 package com.werewolf.unit.service
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.dto.*
 import com.werewolf.model.*
 import com.werewolf.service.GameReviewBuilder
@@ -49,11 +50,13 @@ class GameReviewBuilderTest {
         nights: List<NightPhase>,
         events: List<GameEvent> = emptyList(),
         perkSaved: Set<String> = emptySet(),
+        immunity: Night1Immunity = Night1Immunity(knife = perkSaved),
+        poisonCovered: Set<String> = emptySet(),
         winner: WinnerSide? = WinnerSide.WEREWOLF,
         rewards: Map<String, Int> = emptyMap(),
     ) = GameReviewBuilder.build(
         Game(roomId = 1, hostUserId = "w1").also { it.phase = GamePhase.GAME_OVER; it.winner = winner },
-        players, nights, events, perkSaved, rewards,
+        players, nights, events, immunity, poisonCovered, rewards,
     ) { "N-$it" }
 
     @Test
@@ -128,6 +131,57 @@ class GameReviewBuilderTest {
 
         assertThat(review.rounds.map { it.night!!.dawn.saved })
             .containsExactly(null, null, NightSave(ref("seer"), SaveSource.ANTIDOTE))
+    }
+
+    private fun v1(immunity: Night1Immunity, poisonCovered: Set<String> = emptySet(), died: Boolean = false, night: NightPhase.() -> Unit) =
+        build(
+            board(if (died) mapOf("v" to 1) else emptyMap()), listOf(night(1, night)),
+            if (died) listOf(nightDeath(1, "v")) else emptyList(), immunity = immunity, poisonCovered = poisonCovered,
+        ).rounds.single().night!!.dawn
+
+    @Test
+    fun `a blocked poison shows as poisonSaved by PERK`() {
+        val dawn = v1(Night1Immunity(poison = setOf("v"))) { witchPoisonTargetUserId = "v" }
+        assertThat(dawn.poisonSaved).isEqualTo(NightSave(ref("v"), SaveSource.PERK))
+        assertThat(dawn.deaths).isEmpty()
+    }
+
+    @Test
+    fun `免死 holder - guard stops the knife and the perk stops the poison`() {
+        val dawn = v1(Night1Immunity(setOf("v"), setOf("v"))) { wolfTargetUserId = "v"; guardTargetUserId = "v"; witchPoisonTargetUserId = "v" }
+        assertThat(dawn.saved!!.by).isEqualTo(SaveSource.GUARD)
+        assertThat(dawn.poisonSaved!!.by).isEqualTo(SaveSource.PERK)
+    }
+
+    @Test
+    fun `an old row stamped for the knife while the poison killed shows no poisonSaved`() {
+        val dawn = v1(Night1Immunity(setOf("v"), setOf("v")), died = true) { wolfTargetUserId = "v"; witchPoisonTargetUserId = "v" }
+        assertThat(dawn.poisonSaved).isNull()
+    }
+
+    @Test
+    fun `a 免毒 holder knifed and poisoned dies to the WOLF`() {
+        val dawn = v1(Night1Immunity(), poisonCovered = setOf("v"), died = true) { wolfTargetUserId = "v"; witchPoisonTargetUserId = "v" }
+        assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.WOLF))
+    }
+
+    @Test
+    fun `an old 免死 holder poisoned, not knifed, died to POISON`() {
+        // The service passes only 免毒 holders as covered, so an old 免死 row leaves the set empty.
+        val dawn = v1(Night1Immunity(), died = true) { witchPoisonTargetUserId = "v" }
+        assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.POISON))
+    }
+
+    @Test
+    fun `a 免毒 holder poisoned but not knifed died to POISON`() {
+        val dawn = v1(Night1Immunity(), poisonCovered = setOf("v"), died = true) { witchPoisonTargetUserId = "v" }
+        assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.POISON))
+    }
+
+    @Test
+    fun `a 免毒 holder poisoned by the mech wolf still dies to POISON`() {
+        val dawn = v1(Night1Immunity(), poisonCovered = setOf("v"), died = true) { mechPoisonTargetUserId = "v" }
+        assertThat(dawn.deaths).containsExactly(NightDeath(ref("v"), DeathCause.POISON))
     }
 
     @Test

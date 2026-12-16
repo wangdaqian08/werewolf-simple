@@ -88,7 +88,7 @@ enum class SaveSource { GUARD, ANTIDOTE, PERK }
 
 data class NightDeath(val player: ReviewPlayer, val cause: DeathCause)
 data class NightSave(val player: ReviewPlayer, val by: SaveSource)
-data class Dawn(val deaths: List<NightDeath>, val saved: NightSave?)
+data class Dawn(val deaths: List<NightDeath>, val saved: NightSave?, val poisonSaved: NightSave? = null)
 
 enum class VoteKind { SHERIFF, EXILE }
 

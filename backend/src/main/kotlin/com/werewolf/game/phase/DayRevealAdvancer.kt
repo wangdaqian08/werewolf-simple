@@ -10,6 +10,8 @@ import com.werewolf.model.PlayerRole
 import com.werewolf.repository.GamePlayerRepository
 import com.werewolf.repository.GameRepository
 import com.werewolf.repository.NightPhaseRepository
+import com.werewolf.service.Night1Immunity
+import com.werewolf.service.PerkService
 import org.springframework.stereotype.Component
 
 /**
@@ -31,6 +33,7 @@ class DayRevealAdvancer(
     private val gameRepository: GameRepository,
     private val gamePlayerRepository: GamePlayerRepository,
     private val nightPhaseRepository: NightPhaseRepository,
+    private val perkService: PerkService,
 ) {
     /** The next day sub-phase given the current persisted state of [gameId]. */
     fun nextSubPhase(gameId: Int): DaySubPhase {
@@ -50,24 +53,27 @@ class DayRevealAdvancer(
         val game = gameRepository.findById(gameId).orElse(null) ?: return null
         val players = gamePlayerRepository.findByGameId(gameId)
         val nightPhase = nightPhaseRepository.findByGameIdAndDayNumber(gameId, game.dayNumber).orElse(null)
-        return nightShooterId(game, nightPhase, players)
+        return nightShooterId(game, nightPhase, players, perkService.night1Immunity(gameId))
     }
 
     /**
      * Pure predicate: the wolf-target userId when that player
      * [PlayerRole.shootsOnDeath], actually died to the wolves this night
      * ([NightOrchestrator.wolfKillLands], so 同守同救 counts), was NOT also
-     * poisoned by the witch or the mechanical wolf (poison disables the gun), was
+     * poisoned by the witch or the mechanical wolf (poison disables the gun; a night-1
+     * witch poison blocked by 免毒 never happened, so it does not), was
      * not shielded by the mechanical wolf's guard, and did not 自爆 or get taken by the
      * White Wolf King during the sheriff campaign. Otherwise null.
      */
-    fun nightShooterId(game: Game, nightPhase: NightPhase?, players: List<GamePlayer>): String? {
+    fun nightShooterId(game: Game, nightPhase: NightPhase?, players: List<GamePlayer>, immunity: Night1Immunity): String? {
         val wolfTarget = nightPhase?.wolfTargetUserId ?: return null
         if (!NightOrchestrator.wolfKillLands(nightPhase)) return null
         if (wolfTarget == nightPhase.mechGuardTargetUserId) return null // shielded: the kill never lands
-        if (wolfTarget in setOf(nightPhase.witchPoisonTargetUserId, nightPhase.mechPoisonTargetUserId)) return null // poisoned → cannot shoot
-        // 殉情 → cannot shoot (W6). The night-1 perk is left out: it only covers the knife, and night 1 has no charm.
-        if (wolfTarget == RoleRules.charmVictimAtNight(nightPhase, players, NightOrchestrator.computeKills(nightPhase, emptySet(), players))) return null
+        val witchPoisonBlocked = nightPhase.dayNumber == 1 && wolfTarget in immunity.poison // 免毒: that poison had no effect
+        if (wolfTarget == nightPhase.mechPoisonTargetUserId) return null // poisoned → cannot shoot
+        if (wolfTarget == nightPhase.witchPoisonTargetUserId && !witchPoisonBlocked) return null
+        // 殉情 → cannot shoot (W6). Night 1 has no charm, so the perk-free kill set is enough here.
+        if (wolfTarget == RoleRules.charmVictimAtNight(nightPhase, players, NightOrchestrator.computeKills(nightPhase, Night1Immunity(), players))) return null
         // Self-destructed or taken (the night victim is still alive in the sheriff campaign) → no shot.
         if (wolfTarget == game.selfDestructUserId || wolfTarget == game.selfDestructTakenUserId) return null
         val player = players.find { it.userId == wolfTarget } ?: return null

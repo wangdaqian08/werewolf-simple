@@ -188,6 +188,22 @@ describe('PlayerReview', () => {
     expect(mount(PlayerReview, { props: { review: r } }).text()).toContain('⚙ 我無行動')
   })
 
+  it('the witch line shows her poison was blocked', () => {
+    const r = review({ me: seat(5, 'Wit', 'WITCH') })
+    const text = (poisonBlocked: boolean) => {
+      r.rounds[0]!.night!.action = {
+        type: 'WITCH',
+        attacked: null,
+        antidote: null,
+        poison: seat(3, 'Cy'),
+        poisonBlocked,
+      }
+      return mount(PlayerReview, { props: { review: r } }).text()
+    }
+    expect(text(true)).toContain('你的毒藥被首夜道具擋下')
+    expect(text(false)).not.toContain('你的毒藥被首夜道具擋下')
+  })
+
   it('dawn names the dead seat but never the role or the cause', () => {
     const text = mount(PlayerReview, { props: { review: review() } }).text()
     expect(text).toContain('☀ 天亮 2號 Bob 出局')

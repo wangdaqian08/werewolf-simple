@@ -1,5 +1,6 @@
 package com.werewolf.integration
 
+import com.werewolf.service.Night1Immunity
 import com.werewolf.game.GameContext
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.game.night.NightTurnLedger
@@ -10,6 +11,7 @@ import com.werewolf.repository.NightPhaseRepository
 import com.werewolf.service.GameContextLoader
 import com.werewolf.service.PerkService
 import com.werewolf.service.StompPublisher
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -101,7 +103,7 @@ class NightImmunityIntegrationTest {
 
     @Test
     fun `night 1 - wolf target holding immunity is excluded from kills and the trigger is recorded`() {
-        whenever(perkService.night1ImmuneUserIds(gameId)).thenReturn(setOf(immuneId))
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(immuneId)))
         val np = nightPhase(dayNumber = 1, wolfTarget = immuneId)
         val ctx = GameContext(
             game(1), room(),
@@ -114,8 +116,8 @@ class NightImmunityIntegrationTest {
         // Wiring proof: the resolver fed the perk holders into its kill
         // computation (computeKills' use of that set to spare the target is
         // unit-tested in Night1ImmunityTest) — if resolveNightKills reverted to
-        // the perk-blind overload, night1ImmuneUserIds would never be called.
-        verify(perkService, atLeastOnce()).night1ImmuneUserIds(gameId)
+        // the perk-blind overload, night1Immunity would never be called.
+        verify(perkService, atLeastOnce()).night1Immunity(gameId)
         // The decisive save is recorded as triggered — status flips happen only
         // at game-end settlement, never mid-game.
         verify(perkService).markNight1Triggered(gameId, setOf(immuneId))
@@ -123,7 +125,7 @@ class NightImmunityIntegrationTest {
 
     @Test
     fun `night 1 - non-immune wolf target records no trigger`() {
-        whenever(perkService.night1ImmuneUserIds(gameId)).thenReturn(setOf(immuneId))
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(immuneId)))
         val np = nightPhase(dayNumber = 1, wolfTarget = "v2")
         val ctx = GameContext(
             game(1), room(),
@@ -139,7 +141,7 @@ class NightImmunityIntegrationTest {
 
     @Test
     fun `night 1 decisive save with immediate game over - trigger is recorded before settlement`() {
-        whenever(perkService.night1ImmuneUserIds(gameId)).thenReturn(setOf(immuneId))
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(immuneId)))
         // Immediate game over on night 1 (e.g. wolf parity short-circuit).
         whenever(winConditionChecker.check( any(),any(), any(), any(), any())).thenReturn(WinnerSide.WEREWOLF)
         val np = nightPhase(dayNumber = 1, wolfTarget = immuneId)
@@ -161,7 +163,7 @@ class NightImmunityIntegrationTest {
 
     @Test
     fun `night 1 - guard also protected the immune wolf target - no trigger is recorded`() {
-        whenever(perkService.night1ImmuneUserIds(gameId)).thenReturn(setOf(immuneId))
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(immuneId)))
         val np = nightPhase(dayNumber = 1, wolfTarget = immuneId)
         np.guardTargetUserId = immuneId
         val ctx = GameContext(
@@ -179,7 +181,7 @@ class NightImmunityIntegrationTest {
 
     @Test
     fun `night 1 - witch antidote also saved the immune wolf target - no trigger is recorded`() {
-        whenever(perkService.night1ImmuneUserIds(gameId)).thenReturn(setOf(immuneId))
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(immuneId)))
         val np = nightPhase(dayNumber = 1, wolfTarget = immuneId)
         np.witchAntidoteUsed = true
         val ctx = GameContext(
@@ -198,7 +200,7 @@ class NightImmunityIntegrationTest {
     @Test
     fun `night 2 - immunity no longer applies and no trigger is recorded`() {
         // Even though the user is still reported immune, day 2 ignores it.
-        whenever(perkService.night1ImmuneUserIds(gameId)).thenReturn(setOf(immuneId))
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(immuneId)))
         val np = nightPhase(dayNumber = 2, wolfTarget = immuneId)
         val ctx = GameContext(
             game(2), room(),
@@ -212,5 +214,21 @@ class NightImmunityIntegrationTest {
         // later night — an immunity bought for night 1 never covers night 2+,
         // and a spurious trigger would make settlement consume instead of refund.
         verify(perkService, never()).markNight1Triggered(any(), any())
+    }
+
+    @Test
+    fun `night 1 - witch poisons a 免毒 holder - holder lives and the trigger is recorded`() {
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(poison = setOf(immuneId)))
+        val np = nightPhase(dayNumber = 1, wolfTarget = "v2")
+        np.witchPoisonTargetUserId = immuneId
+        val ctx = GameContext(
+            game(1), room(),
+            listOf(player(wolfId, 1, PlayerRole.WEREWOLF), player(immuneId, 2), player("v2", 3)),
+            nightPhase = np,
+        )
+
+        nightOrchestrator.resolveNightKills(ctx, np)
+
+        verify(perkService).markNight1Triggered(gameId, setOf(immuneId))
     }
 }
