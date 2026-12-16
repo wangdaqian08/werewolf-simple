@@ -851,7 +851,7 @@ export default {
     tieNoOut: 'Tie — no one eliminated',
     tiedAppoint: 'Tie — host appoints ',
     toGood: ' → Good',
-    toCheckBlocked: ' → blocked by a night-1 perk',
+    toCheckBlocked: ' → blocked by the First-night check immunity perk',
     toWolf: ' → Werewolf',
     tookAlong: ', took ',
     votedOut: ' voted out',
