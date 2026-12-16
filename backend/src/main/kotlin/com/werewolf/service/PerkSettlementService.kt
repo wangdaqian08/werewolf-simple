@@ -54,6 +54,7 @@ class PerkSettlementService(
 
     /** Generic verdict per perk type; unknown perks fail safe to refund. */
     private fun tookEffect(a: PerkActivation): Boolean =
-        (a.perkCode in NIGHT1_PERK_CODES || a.perkCode == PERK_NIGHT1_CHECK_IMMUNITY || isRolePickCode(a.perkCode)) &&
+        (a.perkCode in NIGHT1_PERK_CODES || a.perkCode == PERK_NIGHT1_CHECK_IMMUNITY || isRolePickCode(a.perkCode) ||
+            a.perkCode == PERK_VOTE_INSIGHT) &&
             a.status == PerkActivationStatus.ACTIVE && a.triggeredAt != null
 }

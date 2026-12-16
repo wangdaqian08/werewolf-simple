@@ -939,6 +939,27 @@ export interface KnightDuelResult {
   targetIsWolf: boolean
 }
 
+/** My private note on another player, one per player per day. */
+export interface PlayerNote {
+  targetUserId: string
+  dayNumber: number
+  text: string
+}
+
+export interface InsightVote {
+  context: 'SHERIFF_ELECTION' | 'ELIMINATION'
+  dayNumber: number
+  votedMe: boolean
+}
+
+/** 投票記錄: `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
+export interface VoteInsight {
+  available: boolean
+  unlocked: boolean
+  price: number | null
+  votes: Record<string, InsightVote[]> | null
+}
+
 export interface DayPhaseState {
   subPhase: DaySubPhase
   dayNumber: number

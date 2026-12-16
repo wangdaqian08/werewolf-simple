@@ -38,7 +38,7 @@ class GameControllerTimerTest {
     fun setUp() {
         controller = GameController(
             gameService, gameActionDispatcher,
-            actionLogService, hostTimerService,gameReviewService
+            actionLogService, hostTimerService, gameReviewService, org.mockito.kotlin.mock(), org.mockito.kotlin.mock(),
         )
         whenever(authentication.principal).thenReturn(hostId)
     }

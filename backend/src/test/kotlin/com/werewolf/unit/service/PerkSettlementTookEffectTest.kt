@@ -50,6 +50,11 @@ class PerkSettlementTookEffectTest {
     }
 
     @Test
+    fun `vote insight is consumed - it is marked used when bought`() {
+        assertThat(settledStatus(com.werewolf.service.PERK_VOTE_INSIGHT)).isEqualTo(PerkActivationStatus.CONSUMED)
+    }
+
+    @Test
     fun `untriggered role-pick card is refunded`() {
         (RolePickChoice.entries.mapNotNull { it.perkCode } + FUTURE_CARD).forEach { code ->
             assertThat(settledStatus(code, triggered = false)).describedAs(code).isEqualTo(PerkActivationStatus.REFUNDED)

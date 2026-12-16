@@ -130,6 +130,9 @@ werewolf:
   perks:
     # How often PerkRefundSweep runs (1 h)
     sweep-interval-ms: 3600000
+  notes:
+    # Longest private note a player can write on another player, in characters
+    max-length: 200
   # Public 功能介紹 page facts (see HelpController)
   help:
     # Browser/CDN cache lifetime of GET /api/help/facts (5 min)

@@ -1,0 +1,251 @@
+package com.werewolf.integration
+
+import com.werewolf.model.*
+import com.werewolf.repository.*
+import com.werewolf.service.GameNotesService
+import com.werewolf.service.InsufficientCreditsException
+import com.werewolf.service.NoteRejectedException
+import com.werewolf.service.PERK_VOTE_INSIGHT
+import com.werewolf.service.PerkService
+import com.werewolf.service.PerkSettlementService
+import com.werewolf.service.PerksDisabledException
+import com.werewolf.service.ReviewForbiddenException
+import com.werewolf.service.VoteInsightService
+import com.werewolf.service.WalletService
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.ActiveProfiles
+
+/** 投票记录 (bought in-game, public votes only) and the private notes, on the Hibernate-made test schema (no V50 index). */
+@SpringBootTest
+@ActiveProfiles("test")
+class VoteInsightServiceIntegrationTest {
+
+    @Autowired lateinit var insight: VoteInsightService
+    @Autowired lateinit var notes: GameNotesService
+    @Autowired lateinit var perkService: PerkService
+    @Autowired lateinit var settlement: PerkSettlementService
+    @Autowired lateinit var walletService: WalletService
+    @Autowired lateinit var perkRepository: PerkRepository
+    @Autowired lateinit var perkActivationRepository: PerkActivationRepository
+    @Autowired lateinit var userRepository: UserRepository
+    @Autowired lateinit var roomRepository: RoomRepository
+    @Autowired lateinit var gameRepository: GameRepository
+    @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
+    @Autowired lateinit var voteRepository: VoteRepository
+    @Autowired lateinit var sheriffElectionRepository: SheriffElectionRepository
+    @Autowired lateinit var roomPlayerRepository: RoomPlayerRepository
+
+    private var original: Perk? = null
+    private var price = 0
+    private lateinit var me: String
+    private lateinit var a: String
+    private lateinit var b: String
+    private var gameId = 0
+
+    /** The DB is shared with other specs: seed the perk if absent, read the price, restore after. */
+    @BeforeEach
+    fun setUp() {
+        original = perkRepository.findById(PERK_VOTE_INSIGHT).orElse(null)
+        price = (original ?: perkRepository.save(Perk(PERK_VOTE_INSIGHT, "投票记录", "test", 150))).priceCredits
+        me = user("me"); a = user("a"); b = user("b")
+        gameId = game(perksAllowed = true)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        // The DB is shared: remove only this test's own rows, and the perk only if nothing else uses it.
+        perkActivationRepository.deleteAll(perkActivationRepository.findAll().filter { it.userId == me })
+        if (original == null && perkActivationRepository.findAll().none { it.perkCode == PERK_VOTE_INSIGHT })
+            perkRepository.deleteById(PERK_VOTE_INSIGHT)
+    }
+
+    private fun user(prefix: String): String {
+        val id = "guest:vi-$prefix-${System.nanoTime()}"
+        userRepository.save(User(userId = id, nickname = prefix))
+        return id
+    }
+
+    private fun game(perksAllowed: Boolean, dayNumber: Int = 2, phase: GamePhase = GamePhase.DAY_DISCUSSION): Int {
+        val roomId = roomRepository.save(
+            Room(roomCode = (100..999).random().toString(), hostUserId = me, totalPlayers = 6,
+                config = GameConfig(perksAllowed = perksAllowed)),
+        ).roomId ?: error("room not persisted")
+        val id = gameRepository.save(Game(roomId = roomId, hostUserId = me, phase = phase, dayNumber = dayNumber))
+            .gameId ?: error("game not persisted")
+        listOf(me, a, b).forEachIndexed { i, u ->
+            gamePlayerRepository.save(GamePlayer(gameId = id, userId = u, seatIndex = i, role = PlayerRole.VILLAGER))
+        }
+        return id
+    }
+
+    private fun vote(voter: String, target: String?, day: Int, context: VoteContext = VoteContext.ELIMINATION, game: Int = gameId) =
+        voteRepository.save(Vote(gameId = game, voteContext = context, dayNumber = day, voterUserId = voter, targetUserId = target))
+
+    private fun election(subPhase: ElectionSubPhase, game: Int = gameId) =
+        sheriffElectionRepository.save(SheriffElection(gameId = game, subPhase = subPhase))
+
+    private fun fund(amount: Int) = walletService.credit(me, amount, CreditTxType.GAME_REWARD, note = "test-seed")
+
+    @Test
+    fun `before paying the view has the price and no votes`() {
+        vote(a, me, day = 1)
+
+        val view = insight.view(gameId, me)
+
+        assertThat(view.available).isTrue()
+        assertThat(view.unlocked).isFalse()
+        assertThat(view.price).isEqualTo(price)
+        assertThat(view.votes).isNull()
+    }
+
+    @Test
+    fun `unlock charges once and shows who voted for me on earlier days only`() {
+        fund(price + 10)
+        vote(a, me, day = 1)
+        vote(b, a, day = 1)
+        vote(a, me, day = 2) // today's vote: not public yet
+
+        insight.unlock(gameId, me)
+        insight.unlock(gameId, me) // second tap: no second charge
+
+        assertThat(walletService.balance(me)).isEqualTo(10)
+        val votes = insight.view(gameId, me).votes ?: error("votes missing")
+        assertThat(votes[a]).containsExactly(com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, true))
+        assertThat(votes[b]).containsExactly(com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, false))
+    }
+
+    @Test
+    fun `sheriff votes show after the election, only when someone voted for me`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        election(ElectionSubPhase.RESULT)
+        vote(a, b, day = 1, context = VoteContext.SHERIFF_ELECTION)
+        assertThat(insight.view(gameId, me).votes).isEmpty()
+
+        vote(b, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+        val votes = insight.view(gameId, me).votes ?: error("votes missing")
+        assertThat(votes[b]?.single()?.votedMe).isTrue()
+        assertThat(votes[a]?.single()?.votedMe).isFalse()
+    }
+
+    @Test
+    fun `sheriff votes stay hidden while the election runs`() {
+        val running = game(perksAllowed = true, dayNumber = 1, phase = GamePhase.SHERIFF_ELECTION)
+        election(ElectionSubPhase.VOTING, running)
+        fund(price)
+        insight.unlock(running, me)
+        vote(b, me, day = 1, context = VoteContext.SHERIFF_ELECTION, game = running)
+
+        assertThat(insight.view(running, me).votes).isEmpty()
+    }
+
+    @Test
+    fun `an election cut short in its vote never shows its votes, even in the day phase`() {
+        // e.g. a wolf self-destructs during VOTING: the game moves on, the cast votes stay in the table
+        election(ElectionSubPhase.VOTING)
+        fund(price)
+        insight.unlock(gameId, me)
+        vote(b, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+
+        assertThat(insight.view(gameId, me).votes).isEmpty()
+    }
+
+    @Test
+    fun `the room perk endpoint does not sell vote insight`() {
+        val roomId = roomRepository.save(
+            Room(roomCode = (100..999).random().toString(), hostUserId = me, totalPlayers = 6, config = GameConfig()),
+        ).roomId ?: error("room not persisted")
+        roomPlayerRepository.save(RoomPlayer(roomId = roomId, userId = me, host = true))
+        fund(price)
+
+        assertThatThrownBy { perkService.activate(me, roomId, PERK_VOTE_INSIGHT) }
+            .isInstanceOf(com.werewolf.service.PerkNotFoundException::class.java)
+        assertThat(walletService.balance(me)).isEqualTo(price)
+    }
+
+    @Test
+    fun `nothing is readable before the payment - a failed unlock leaves no row at any moment`() {
+        fund(price - 1)
+        runCatching { insight.unlock(gameId, me) }
+
+        assertThat(perkActivationRepository.findByGameId(gameId)).isEmpty()
+    }
+
+    @Test
+    fun `too few credits - no charge and still locked`() {
+        fund(price - 1)
+
+        assertThatThrownBy { insight.unlock(gameId, me) }.isInstanceOf(InsufficientCreditsException::class.java)
+
+        assertThat(walletService.balance(me)).isEqualTo(price - 1)
+        assertThat(insight.view(gameId, me).unlocked).isFalse()
+    }
+
+    @Test
+    fun `a room with perks off has no vote insight`() {
+        val off = game(perksAllowed = false)
+        fund(price)
+
+        assertThat(insight.view(off, me).available).isFalse()
+        assertThatThrownBy { insight.unlock(off, me) }.isInstanceOf(PerksDisabledException::class.java)
+        assertThat(walletService.balance(me)).isEqualTo(price)
+    }
+
+    @Test
+    fun `a user outside the game is refused`() {
+        val stranger = user("x")
+        assertThatThrownBy { insight.view(gameId, stranger) }.isInstanceOf(ReviewForbiddenException::class.java)
+        assertThatThrownBy { notes.list(gameId, stranger) }.isInstanceOf(ReviewForbiddenException::class.java)
+    }
+
+    @Test
+    fun `settlement keeps the credits on a finished game and refunds a cancelled one`() {
+        fund(price * 2)
+        insight.unlock(gameId, me)
+        settlement.settleForGame(gameId, cancelled = false)
+        assertThat(walletService.balance(me)).isEqualTo(price)
+        assertThat(insight.view(gameId, me).unlocked).isTrue() // still readable after settlement
+
+        val cancelled = game(perksAllowed = true)
+        insight.unlock(cancelled, me)
+        settlement.settleForGame(cancelled, cancelled = true)
+        assertThat(walletService.balance(me)).isEqualTo(price)
+    }
+
+    @Test
+    fun `vote insight is not in the room catalog`() {
+        assertThat(perkService.catalog().map { it["perkCode"] }).doesNotContain(PERK_VOTE_INSIGHT)
+    }
+
+    @Test
+    fun `notes are kept per target and day, and an earlier day stays as written`() {
+        notes.save(gameId, me, a, "day two note")
+        val g = gameRepository.findById(gameId).orElseThrow()
+        g.dayNumber = 3
+        gameRepository.save(g)
+        notes.save(gameId, me, a, "day three note")
+        notes.save(gameId, me, b, "about b")
+
+        assertThat(notes.list(gameId, me).map { Triple(it.targetUserId, it.dayNumber, it.text) }).containsExactlyInAnyOrder(
+            Triple(a, 2, "day two note"), Triple(a, 3, "day three note"), Triple(b, 3, "about b"),
+        )
+        assertThat(notes.list(gameId, a)).isEmpty() // private to the author
+    }
+
+    @Test
+    fun `a note on myself, on a stranger or too long is rejected, and blank text removes it`() {
+        assertThatThrownBy { notes.save(gameId, me, me, "x") }.isInstanceOf(NoteRejectedException::class.java)
+        assertThatThrownBy { notes.save(gameId, me, user("x"), "x") }.isInstanceOf(NoteRejectedException::class.java)
+        assertThatThrownBy { notes.save(gameId, me, a, "x".repeat(201)) }.isInstanceOf(NoteRejectedException::class.java)
+
+        notes.save(gameId, me, a, "keep")
+        notes.save(gameId, me, a, " ")
+        assertThat(notes.list(gameId, me)).isEmpty()
+    }
+}
