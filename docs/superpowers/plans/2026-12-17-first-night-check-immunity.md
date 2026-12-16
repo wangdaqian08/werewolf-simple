@@ -34,7 +34,7 @@ history and reviews as `isWerewolf: null`.
    state test, Task 3 NightPhase test.
 2. A holder who withdrew before the game (row REFUNDED, not bound) is checked normally — Task 2 test.
 3. Night 2 check on the holder gives the real result — Task 2 test.
-4. A blocked check is not a wolf hit in 单局任务 (`GameTasks` counts `== true` only) — Task 2 test.
+4. A blocked check is not a wolf hit in 单局任务. For 「活著的每一晚都查驗到狼人」 the blocked night does not count (owner, 2026-12-17) — Task 2 test.
 5. A cancelled game refunds even when the card was stamped at the deal — Task 1 test.
 
 ---

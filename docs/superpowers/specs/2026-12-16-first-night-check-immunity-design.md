@@ -26,10 +26,12 @@ check on the holder gives no result. It works for wolves too — hiding a wolf i
 8. **Room panel:** the 免查 card goes below 免毒, the same tick card; clicking it does not change the other three.
    No explanation line under the panel.
 9. **No in-game notice** to the holder. Night flow, waits and narration audio do not change (no tell).
-10. **What the seer sees:** the night-1 result screen shows 「此人首夜無法查驗」, and his check history shows
+10. **What the seer sees:** the night-1 result screen shows 「此人首夜無法查驗」, and the seer's check history shows
     「N號 → 無法查驗」.
 11. **Post-game review:** the seer's own review shows 「（你的查驗被首夜道具擋下）」; the global review shows
     「N號 查驗 M號 → 被首夜免查擋下」.
+12. **單局任務 「活著的每一晚都查驗到狼人」:** the blocked night does not count, as if the seer had no check that
+    night. The other nights decide the task, and it pays for those nights only (owner, 2026-12-17).
 
 ## Texts (owner-approved wording)
 
