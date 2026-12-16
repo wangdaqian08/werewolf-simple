@@ -760,6 +760,23 @@ class PerkServiceIntegrationTest {
     }
 
     @Test
+    fun `night1CheckImmune lists a bound holder of any role, and not a holder who withdrew before the game`() {
+        val wolf = dealCheck(PlayerRole.WEREWOLF, listOf(PlayerRole.SEER))
+        val gid = wolf.gameId ?: error("not bound")
+        assertThat(perkService.night1CheckImmune(gid)).containsExactly(wolf.userId)
+
+        ensureFirstNightPerks()
+        val host = newUser("h")
+        val roomId = newRoom(host)
+        fund(host, 100)
+        perkService.activate(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+        perkService.withdraw(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+        val gid2 = 8_500_000 + (System.nanoTime() % 1_000_000).toInt()
+        perkService.onGameStart(roomId, gid2, listOf(GamePlayer(gameId = gid2, userId = host, seatIndex = 0, role = PlayerRole.WEREWOLF)))
+        assertThat(perkService.night1CheckImmune(gid2)).isEmpty()
+    }
+
+    @Test
     fun `generic activate and withdraw reject a role-pick code`() {
         ensureRolePickPerks()
         val a = newUser("a")

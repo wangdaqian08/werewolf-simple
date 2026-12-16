@@ -109,7 +109,7 @@ sealed interface MyNightAction {
 
     /** [target] null = the seer did not check. [isWerewolf] is the answer they were given. */
     @JsonTypeName("SEER")
-    data class Seer(val target: PlayerSeat?, val isWerewolf: Boolean) : MyNightAction
+    data class Seer(val target: PlayerSeat?, val isWerewolf: Boolean?) : MyNightAction
 
     /** [attacked] = the wolves' target, which the witch is shown before she acts. */
     @JsonTypeName("WITCH")

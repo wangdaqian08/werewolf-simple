@@ -55,6 +55,12 @@ class RoleHistoryBuilderTest {
     }
 
     @Test
+    fun `seer history keeps a blocked check as null`() {
+        val h = build(seer, game(GamePhase.DAY_DISCUSSION, 2), listOf(night(1) { seerCheckedUserId = "wolf"; seerResultIsWerewolf = null }))
+        assertThat(entries(h)[0]).containsEntry("isWerewolf", null)
+    }
+
+    @Test
     fun `gravekeeper history lists exiles with camp, skips NONE nights and tonight`() {
         val keeper = player("keeper", 10, PlayerRole.GRAVEKEEPER)
         val nights = listOf(

@@ -117,7 +117,7 @@ class NightTurnCallInvariantTest {
         MixedBloodHandler(gamePlayerRepository), GargoyleHandler(nightPhaseRepository),
         WerewolfHandler(nightPhaseRepository), WolfBeautyHandler(nightPhaseRepository),
         MechanicalWolfHandler(nightPhaseRepository, gamePlayerRepository), WitchHandler(nightPhaseRepository),
-        SeerHandler(nightPhaseRepository), MediumHandler(nightPhaseRepository),
+        SeerHandler(nightPhaseRepository, mock()), MediumHandler(nightPhaseRepository),
         GravekeeperHandler(eliminationHistoryRepository), GuardHandler(nightPhaseRepository),
     ).sortedBy { it.javaClass.getAnnotation(Order::class.java).value }
 

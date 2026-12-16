@@ -220,6 +220,13 @@ class PerkService(
                 .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED },
         )
 
+    /** Users whose night-1 seer check is blocked: ACTIVE 首夜免查 rows bound to [gameId] (any role; a withdrawn holder is REFUNDED, unbound). */
+    @Transactional(readOnly = true)
+    fun night1CheckImmune(gameId: Int): Set<String> =
+        perkActivationRepository.findByGameId(gameId)
+            .filter { it.perkCode == PERK_NIGHT1_CHECK_IMMUNITY && it.status == PerkActivationStatus.ACTIVE }
+            .mapTo(mutableSetOf()) { it.userId }
+
     /** Idempotent: only flips triggered_at from NULL, only for ACTIVE holders. */
     @Transactional
     fun markNight1Triggered(gameId: Int, userIds: Set<String>) {

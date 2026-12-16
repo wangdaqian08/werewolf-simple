@@ -104,7 +104,9 @@ object PlayerReviewBuilder {
         // The pack never meets the lone wolves (mechanical wolf, gargoyle), and they never meet it.
         if (me.role.isPackWolf) players.filter { it.role.isPackWolf }.forEach { knownRoles[it.userId] = it.role }
         if (me.role == PlayerRole.SEER) days.mapNotNull(completed::get).forEach { n ->
-            n.seerCheckedUserId?.let { knownCamps[it] = if (n.seerResultIsWerewolf == true) KnownCamp.WOLF else KnownCamp.GOOD }
+            val checked = n.seerCheckedUserId
+            val isWolf = n.seerResultIsWerewolf
+            if (checked != null && isWolf != null) knownCamps[checked] = if (isWolf) KnownCamp.WOLF else KnownCamp.GOOD
         }
         if (me.role == PlayerRole.MEDIUM) days.mapNotNull(completed::get).forEach { n ->
             val checked = n.mediumCheckedUserId
@@ -236,7 +238,7 @@ object PlayerReviewBuilder {
                 target = target?.let(seat),
                 selfKill = target != null && byId[target]?.role?.isPackWolf == true,
             )
-            me.role == PlayerRole.SEER -> MyNightAction.Seer(n.seerCheckedUserId?.let(seat), n.seerResultIsWerewolf ?: false)
+            me.role == PlayerRole.SEER -> MyNightAction.Seer(n.seerCheckedUserId?.let(seat), n.seerResultIsWerewolf)
             // The witch is shown the night's attack before she chooses.
             me.role == PlayerRole.WITCH -> MyNightAction.Witch(
                 attacked = target?.let(seat),

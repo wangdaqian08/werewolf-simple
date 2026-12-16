@@ -63,7 +63,7 @@ data class ReviewNight(
 enum class WolfAction { KILL, SKIP, SELF_KILL }
 
 data class WolfTurn(val actors: List<ReviewPlayer>, val action: WolfAction, val target: ReviewPlayer?)
-data class SeerTurn(val actor: ReviewPlayer, val dead: Boolean, val target: ReviewPlayer?, val isWerewolf: Boolean)
+data class SeerTurn(val actor: ReviewPlayer, val dead: Boolean, val target: ReviewPlayer?, val isWerewolf: Boolean?)
 data class MediumTurn(val actor: ReviewPlayer, val dead: Boolean, val target: ReviewPlayer?, val role: PlayerRole?)
 /** [exiled] = yesterday's vote-out, null when there was none; [result] is null for a dead gravekeeper. */
 data class GravekeeperTurn(val actor: ReviewPlayer, val dead: Boolean, val exiled: ReviewPlayer?, val result: GravekeeperResult?)

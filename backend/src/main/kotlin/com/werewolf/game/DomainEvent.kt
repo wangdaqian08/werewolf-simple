@@ -22,7 +22,7 @@ sealed class DomainEvent {
     @JsonTypeName("NightResult")
     data class NightResult(val gameId: Int, val kills: List<String>) : DomainEvent()
     @JsonTypeName("SeerResult")
-    data class SeerResult(val gameId: Int, val checkedUserId: String, val isWerewolf: Boolean) : DomainEvent()
+    data class SeerResult(val gameId: Int, val checkedUserId: String, val isWerewolf: Boolean?) : DomainEvent()
     @JsonTypeName("MediumResult")
     data class MediumResult(val gameId: Int, val checkedUserId: String, val role: PlayerRole) : DomainEvent()
     // Private to the gargoyle: the exact role of the player it checked.

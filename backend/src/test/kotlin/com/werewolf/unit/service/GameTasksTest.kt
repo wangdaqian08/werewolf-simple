@@ -211,6 +211,15 @@ class GameTasksTest {
     }
 
     @Test
+    fun `seer - a blocked night-1 check is not a wolf found`() {
+        val blocked = listOf(
+            night(1) { seerCheckedUserId = "w1"; seerResultIsWerewolf = null },
+            night(2) { seerCheckedUserId = "w2"; seerResultIsWerewolf = true },
+        )
+        assertThat(done(GameTask.SEER_FIND_TWO_WOLVES, seat("seer", SEER), facts(nights = blocked))).isFalse()
+    }
+
+    @Test
     fun `seer - two different wolves checked`() {
         val twice = listOf(
             night(1) { seerCheckedUserId = "w1"; seerResultIsWerewolf = true },
