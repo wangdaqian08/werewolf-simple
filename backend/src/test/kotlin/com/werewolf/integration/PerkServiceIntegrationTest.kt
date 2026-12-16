@@ -3,6 +3,7 @@ package com.werewolf.integration
 import com.werewolf.model.*
 import com.werewolf.repository.*
 import com.werewolf.service.InsufficientCreditsException
+import com.werewolf.service.PERK_NIGHT1_CHECK_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
 import com.werewolf.service.NIGHT1_PERK_CODES
 import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
@@ -69,7 +70,7 @@ class PerkServiceIntegrationTest {
     /** The DB is shared with other specs that seed these codes at other prices: force ours, restore after. */
     private fun ensureFirstNightPerks() {
         ensurePerk()
-        mapOf(PERK_NIGHT1_KNIFE_IMMUNITY to 30, PERK_NIGHT1_POISON_IMMUNITY to 20).forEach { (code, price) ->
+        mapOf(PERK_NIGHT1_KNIFE_IMMUNITY to 30, PERK_NIGHT1_POISON_IMMUNITY to 20, PERK_NIGHT1_CHECK_IMMUNITY to 20).forEach { (code, price) ->
             originalPerks.putIfAbsent(code, perkRepository.findById(code).orElse(null))
             perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = price))
         }
@@ -698,8 +699,64 @@ class PerkServiceIntegrationTest {
     @Test
     fun `catalog lists the first-night perks in a fixed order`() {
         ensureFirstNightPerks()
-        assertThat(perkService.catalog().map { it["perkCode"] as String }.filter { it in NIGHT1_PERK_CODES })
-            .containsExactly(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
+        assertThat(
+            perkService.catalog().map { it["perkCode"] as String }
+                .filter { it in NIGHT1_PERK_CODES || it == PERK_NIGHT1_CHECK_IMMUNITY },
+        ).containsExactly(
+            PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY,
+        )
+    }
+
+    @Test
+    fun `check immunity is held together with knife immunity`() {
+        ensureFirstNightPerks()
+        val host = newUser("h")
+        val roomId = newRoom(host)
+        fund(host, 100)
+        perkService.activate(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
+        perkService.activate(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+        assertThat(activeCodes(roomId, host)).containsExactlyInAnyOrder(PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY)
+        assertThat(walletService.balance(host)).isEqualTo(50)
+    }
+
+    @Test
+    fun `check immunity is one per room`() {
+        ensureFirstNightPerks()
+        val a = newUser("a"); val b = newUser("b")
+        val roomId = newRoom(a); join(roomId, b)
+        fund(a, 100); fund(b, 100)
+        perkService.activate(a, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+        assertThatThrownBy { perkService.activate(b, roomId, PERK_NIGHT1_CHECK_IMMUNITY) }
+            .isInstanceOf(PerkTakenException::class.java)
+    }
+
+    private fun dealCheck(holderRole: PlayerRole, otherRoles: List<PlayerRole>): PerkActivation {
+        ensureFirstNightPerks()
+        val host = newUser("h")
+        val roomId = newRoom(host)
+        fund(host, 100)
+        perkService.activate(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+        val gameId = 8_000_000 + (System.nanoTime() % 1_000_000).toInt()
+        val players = listOf(GamePlayer(gameId = gameId, userId = host, seatIndex = 0, role = holderRole)) +
+            otherRoles.mapIndexed { i, r -> GamePlayer(gameId = gameId, userId = newUser("o"), seatIndex = i + 1, role = r) }
+        perkService.onGameStart(roomId, gameId, players)
+        return perkActivationRepository.findByGameId(gameId).single()
+    }
+
+    @Test
+    fun `onGameStart stamps check immunity when another player is the seer`() {
+        val v = dealCheck(PlayerRole.VILLAGER, listOf(PlayerRole.SEER, PlayerRole.WEREWOLF))
+        assertThat(v.triggeredAt).isNotNull()
+        assertThat(v.status).isEqualTo(PerkActivationStatus.ACTIVE)
+        val w = dealCheck(PlayerRole.WEREWOLF, listOf(PlayerRole.SEER))
+        assertThat(w.triggeredAt).isNotNull()
+        assertThat(w.status).isEqualTo(PerkActivationStatus.ACTIVE)
+    }
+
+    @Test
+    fun `onGameStart does not stamp check immunity without another seer`() {
+        assertThat(dealCheck(PlayerRole.VILLAGER, listOf(PlayerRole.WITCH)).triggeredAt).isNull()
+        assertThat(dealCheck(PlayerRole.SEER, listOf(PlayerRole.VILLAGER)).triggeredAt).isNull()
     }
 
     @Test
