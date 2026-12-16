@@ -177,7 +177,14 @@
     >
       <div class="sr-wrap">
         <div
-          :class="['sr-card', nightPhase.seerResult.isWerewolf ? 'sr-wolf' : 'sr-village']"
+          :class="[
+            'sr-card',
+            nightPhase.seerResult.isWerewolf === null
+              ? 'sr-blocked'
+              : nightPhase.seerResult.isWerewolf
+                ? 'sr-wolf'
+                : 'sr-village',
+          ]"
           data-testid="seer-result-card"
           :data-alignment="
             nightPhase.seerResult.isWerewolf === null
@@ -218,7 +225,11 @@
               <span class="srh-sep">·</span>
               <span class="srh-name">{{ h.nickname }}</span>
               <span class="srh-arrow">→</span>
-              <span :class="h.isWerewolf ? 'srh-wolf' : 'srh-ok'">
+              <span
+                :class="
+                  h.isWerewolf === null ? 'srh-blocked' : h.isWerewolf ? 'srh-wolf' : 'srh-ok'
+                "
+              >
                 {{
                   h.isWerewolf === null
                     ? $t('night.histBlocked')
@@ -1166,6 +1177,12 @@ const isPoisonTargetFn = (p: GamePlayer) => isPoisonTarget(p, props.myUserId)
   border: 1px solid rgba(45, 106, 63, 0.5);
 }
 
+/* Blocked by 首夜免查: neutral, so it never reads as "good". */
+.sr-blocked {
+  background: rgba(138, 122, 101, 0.22);
+  border: 1px solid rgba(138, 122, 101, 0.5);
+}
+
 .sr-player {
   font-size: 1rem;
   font-weight: 600;
@@ -1243,6 +1260,11 @@ const isPoisonTargetFn = (p: GamePlayer) => isPoisonTarget(p, props.myUserId)
 
 .srh-ok {
   color: #7dda96;
+  font-weight: 600;
+}
+
+.srh-blocked {
+  color: var(--muted);
   font-weight: 600;
 }
 
