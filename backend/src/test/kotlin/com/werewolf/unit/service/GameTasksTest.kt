@@ -324,6 +324,12 @@ class GameTasksTest {
     }
 
     @Test
+    fun `seer - a night-1 check blocked by the check immunity is no wolf found, the task fails`() {
+        val f = facts(nights = checks(null, true, true))
+        assertThat(done(GameTask.SEER_WOLF_EVERY_NIGHT, seat("seer", SEER), f)).isFalse()
+    }
+
+    @Test
     fun `fixed tasks score their base when done and 0 when not`() {
         assertThat(score(GameTask.HOLD_BADGE, seat("v1", VILLAGER), facts(badgeHolders = setOf("v1")))).isEqualTo(10)
         assertThat(score(GameTask.HOLD_BADGE, seat("v1", VILLAGER), facts())).isEqualTo(0)

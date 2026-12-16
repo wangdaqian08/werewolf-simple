@@ -326,6 +326,17 @@ describe('RoomView role-pick gate', () => {
     expect(hint).not.toContain('20◈')
   })
 
+  it('holding 狼人 card with only 免查 shows no void hint', async () => {
+    h.getPerksMock.mockResolvedValue([
+      ...CATALOG,
+      { perkCode: 'NIGHT1_CHECK_IMMUNITY', name: 'Check', description: 'c', priceCredits: 20 },
+    ])
+    h.getRolePickMock.mockResolvedValue({ ...VIEW_NONE, choice: 'WOLF' })
+    const activations = [{ userId: 'u2', perkCode: 'NIGHT1_CHECK_IMMUNITY', perkName: 'Check' }]
+    const w = await mountRoom('u2', room({ u2Ready: false, activations }))
+    expect(w.find('[data-testid="role-pick-immunity-hint"]').exists()).toBe(false)
+  })
+
   it('the perk panel header says 免死／免刀／免毒限一張', async () => {
     const w = await mountRoom('u2', room({ u2Ready: false }))
     expect(w.get('[data-testid="perk-panel"]').text()).toContain('免死／免刀／免毒限一張')

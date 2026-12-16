@@ -1264,7 +1264,7 @@ const isPoisonTargetFn = (p: GamePlayer) => isPoisonTarget(p, props.myUserId)
 }
 
 .srh-blocked {
-  color: var(--muted);
+  color: rgba(245, 240, 232, 0.7);
   font-weight: 600;
 }
 

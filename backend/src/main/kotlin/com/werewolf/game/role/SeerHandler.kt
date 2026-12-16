@@ -68,13 +68,14 @@ class SeerHandler(
                 // AFTER this line logged seerChecked=<target>, the afterCommit barrier
                 // failed to hold (either not installed, or @Transactional missing upstream).
                 log.info(
-                    "[race] SEER_CHECK wrote game={} day={} thread={} txActive={} seerChecked={} seerIsWolf={} (tx has NOT committed yet — afterCommit is what the coroutine must wait for)",
+                    "[race] SEER_CHECK wrote game={} day={} thread={} txActive={} seerChecked={} seerIsWolf={} blocked={} (tx has NOT committed yet — afterCommit is what the coroutine must wait for)",
                     context.gameId,
                     nightPhase.dayNumber,
                     Thread.currentThread().name,
                     TransactionSynchronizationManager.isActualTransactionActive(),
                     target,
                     isWerewolf,
+                    blocked,
                 )
 
                 // Result is returned as an event — caller (NightOrchestrator) sends it privately

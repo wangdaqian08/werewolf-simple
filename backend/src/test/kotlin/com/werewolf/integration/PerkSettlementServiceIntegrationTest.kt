@@ -105,7 +105,7 @@ class PerkSettlementServiceIntegrationTest {
         creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(userId)
             .filter { it.type == CreditTxType.REFUND }
 
-    private fun checkImmunityGame(otherRole: PlayerRole): Pair<Int, String> {
+    private fun checkImmunityGame(otherRole: PlayerRole, holderRole: PlayerRole = PlayerRole.VILLAGER): Pair<Int, String> {
         val orig = perkRepository.findById(PERK_NIGHT1_CHECK_IMMUNITY).orElse(null)
         perkRepository.save(Perk(perkCode = PERK_NIGHT1_CHECK_IMMUNITY, name = "check", description = "t", priceCredits = 20))
         try {
@@ -117,7 +117,7 @@ class PerkSettlementServiceIntegrationTest {
             perkService.onGameStart(
                 roomId, gameId,
                 listOf(
-                    GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = PlayerRole.VILLAGER),
+                    GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = holderRole),
                     GamePlayer(gameId = gameId, userId = other, seatIndex = 1, role = otherRole),
                 ),
             )
@@ -143,6 +143,14 @@ class PerkSettlementServiceIntegrationTest {
         perkSettlementService.settleForGame(g3, cancelled = true)
         assertThat(perkActivationRepository.findByGameId(g3).single { it.userId == u3 }.status).isEqualTo(PerkActivationStatus.REFUNDED)
         assertThat(walletService.balance(u3)).isEqualTo(100)
+    }
+
+    @Test
+    fun `check immunity held by a wolf with a seer in the game is charged, not VOID`() {
+        val (g, u) = checkImmunityGame(PlayerRole.SEER, holderRole = PlayerRole.WEREWOLF)
+        perkSettlementService.settleForGame(g, cancelled = false)
+        assertThat(perkActivationRepository.findByGameId(g).single { it.userId == u }.status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(u)).isEqualTo(80)
     }
 
     @Test
