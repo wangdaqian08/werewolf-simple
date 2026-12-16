@@ -432,8 +432,21 @@ class RoleHandlerTest {
         }
 
         @Test
+        fun `seer check on night 1 of a good check-immunity holder gives no result`() {
+            val ctx = seerCtx(targetRole = PlayerRole.VILLAGER)
+            whenever(perkService.night1CheckImmune(gameId)).thenReturn(setOf("u2"))
+            whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+
+            val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
+
+            assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isNull()
+            assertThat((result as GameActionResult.Success).events).containsExactly(DomainEvent.SeerResult(gameId, "u2", null))
+        }
+
+        @Test
         fun `seer check on night 2 of a check-immunity holder gives the real result`() {
             val ctx = seerCtx(targetRole = PlayerRole.WEREWOLF, day = 2)
+            org.mockito.Mockito.lenient().`when`(perkService.night1CheckImmune(gameId)).thenReturn(setOf("u2"))
             whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
 
             val result = handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
