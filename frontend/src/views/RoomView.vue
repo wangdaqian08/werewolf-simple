@@ -183,13 +183,13 @@
               : handleActivatePerk(perk.perkCode)
           "
         >
-          <div class="perk-info">
-            <div class="perk-name">{{ perk.name }} · ◈{{ perk.priceCredits }}</div>
-            <div class="perk-desc">{{ perk.description }}</div>
-            <div v-if="holderOf(perk.perkCode) && !iHold(perk.perkCode)" class="perk-holder">
+          <span class="perk-info">
+            <span class="perk-name">{{ perk.name }} · ◈{{ perk.priceCredits }}</span>
+            <span class="perk-desc">{{ perk.description }}</span>
+            <span v-if="holderOf(perk.perkCode) && !iHold(perk.perkCode)" class="perk-holder">
               {{ $t('room.perkTaken', { name: holderNickname(perk.perkCode) }) }}
-            </div>
-          </div>
+            </span>
+          </span>
           <span v-if="iHold(perk.perkCode)" class="perk-check" aria-hidden="true">
             <svg
               width="11"
@@ -983,23 +983,27 @@ onUnmounted(() => {
 }
 
 .perk-info {
+  display: block;
   flex: 1;
   min-width: 0;
 }
 
 .perk-name {
+  display: block;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text);
 }
 
 .perk-desc {
+  display: block;
   font-size: 0.625rem;
   color: var(--muted);
   margin-top: 0.125rem;
 }
 
 .perk-holder {
+  display: block;
   font-size: 0.625rem;
   color: var(--green);
   margin-top: 0.125rem;

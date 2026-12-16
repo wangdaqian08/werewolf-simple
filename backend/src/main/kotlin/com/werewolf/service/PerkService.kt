@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** First-night immunity perk: wolf attack on the holder fails on night 1. */
+/** First-night immunity perk (免死): on night 1 neither the wolf attack nor the witch poison kills the holder. */
 const val PERK_NIGHT1_IMMUNITY = "NIGHT1_IMMUNITY"
 
 /** Night-1 knife-only immunity (免刀) and poison-only immunity (免毒). */
@@ -58,7 +58,10 @@ class PerkService(
     private val log = LoggerFactory.getLogger(PerkService::class.java)
 
     @Transactional(readOnly = true)
-    fun catalog() = perkRepository.findByActiveTrue().filterNot { isRolePickCode(it.perkCode) }.map {
+    fun catalog() = perkRepository.findByActiveTrue().filterNot { isRolePickCode(it.perkCode) }
+        // Fixed card order 免死, 免刀, 免毒 (the DB returns rows in no set order); other codes go last.
+        .sortedBy { NIGHT1_PERK_CODES.indexOf(it.perkCode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+        .map {
         mapOf(
             "perkCode" to it.perkCode,
             "name" to it.name,

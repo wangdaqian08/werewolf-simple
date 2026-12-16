@@ -629,7 +629,7 @@ export default {
       GUARD:
         "Camp: good (a god role).\nEach night protect one living player (yourself included) from the wolves; if the room allows it you may also protect no one.\nYou cannot protect the same player two nights in a row.\nProtection does not stop the witch's poison.\nIf you and the witch's antidote save the same player, that player still dies (unless they hold a night-1 immunity or knife-immunity perk).",
       HUNTER:
-        'Camp: good (a god role).\nWhen you are out (voted out, killed by the wolves at night, or shot by the Black Wolf King) you may shoot one player, or hold fire.\nNo shot if the witch poisons you, the White Wolf King takes you, or you go out charmed by the Wolf Beauty, nor if your death already decides the game.\nShoot before the host moves on, or the shot is lost.',
+        "Camp: good (a god role).\nWhen you are out (voted out, killed by the wolves at night, or shot by the Black Wolf King) you may shoot one player, or hold fire.\nNo shot if the witch's poison kills you, the White Wolf King takes you, or you go out charmed by the Wolf Beauty, nor if your death already decides the game.\nShoot before the host moves on, or the shot is lost.",
       IDIOT:
         'Camp: good (a god role).\nWhen voted out you reveal your card and stay in, but lose your vote; a sheriff keeps the badge but cannot vote.\nThis works once only; any other death (night kill, poison, a shot, a White Wolf King take) still kills you.',
       KNIGHT:

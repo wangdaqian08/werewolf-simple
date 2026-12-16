@@ -4,6 +4,7 @@ import com.werewolf.model.*
 import com.werewolf.repository.*
 import com.werewolf.service.InsufficientCreditsException
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
+import com.werewolf.service.NIGHT1_PERK_CODES
 import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY
 import com.werewolf.service.PerkNotFoundException
@@ -692,6 +693,13 @@ class PerkServiceIntegrationTest {
         ensurePerk(); ensureRolePickPerks()
         assertThat(perkService.catalog().map { it["perkCode"] as String }).noneMatch { it.startsWith("ROLE_PICK_") }
             .contains(PERK_NIGHT1_IMMUNITY)
+    }
+
+    @Test
+    fun `catalog lists the first-night perks in a fixed order`() {
+        ensureFirstNightPerks()
+        assertThat(perkService.catalog().map { it["perkCode"] as String }.filter { it in NIGHT1_PERK_CODES })
+            .containsExactly(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
     }
 
     @Test
