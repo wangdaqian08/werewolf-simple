@@ -315,8 +315,12 @@ describe('RoomView role-pick gate', () => {
       { userId: 'u2', perkCode: 'NIGHT1_CHECK_IMMUNITY', perkName: 'Check' },
     ]
     const w = await mountRoom('u2', room({ u2Ready: false, activations }))
-    expect(w.get('[data-testid="perk-card-NIGHT1_KNIFE_IMMUNITY"] .perk-check').exists()).toBe(true)
-    expect(w.get('[data-testid="perk-card-NIGHT1_CHECK_IMMUNITY"] .perk-check').exists()).toBe(true)
+    expect(w.find('[data-testid="perk-card-NIGHT1_KNIFE_IMMUNITY"] .perk-check').exists()).toBe(
+      true,
+    )
+    expect(w.find('[data-testid="perk-card-NIGHT1_CHECK_IMMUNITY"] .perk-check').exists()).toBe(
+      true,
+    )
     const hint = w.get('[data-testid="role-pick-immunity-hint"]').text()
     expect(hint).toContain('30◈')
     expect(hint).not.toContain('20◈')
