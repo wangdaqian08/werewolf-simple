@@ -179,7 +179,13 @@
         <div
           :class="['sr-card', nightPhase.seerResult.isWerewolf ? 'sr-wolf' : 'sr-village']"
           data-testid="seer-result-card"
-          :data-alignment="nightPhase.seerResult.isWerewolf ? 'wolf' : 'village'"
+          :data-alignment="
+            nightPhase.seerResult.isWerewolf === null
+              ? 'blocked'
+              : nightPhase.seerResult.isWerewolf
+                ? 'wolf'
+                : 'village'
+          "
           :data-checked-seat="nightPhase.seerResult.checkedSeatIndex"
         >
           <div class="sr-player">
@@ -191,7 +197,13 @@
             }}
           </div>
           <div class="sr-verdict">
-            {{ nightPhase.seerResult.isWerewolf ? $t('night.isWolf') : $t('night.isGood') }}
+            {{
+              nightPhase.seerResult.isWerewolf === null
+                ? $t('night.isBlocked')
+                : nightPhase.seerResult.isWerewolf
+                  ? $t('night.isWolf')
+                  : $t('night.isGood')
+            }}
           </div>
         </div>
         <div class="sr-hist">
@@ -207,7 +219,13 @@
               <span class="srh-name">{{ h.nickname }}</span>
               <span class="srh-arrow">→</span>
               <span :class="h.isWerewolf ? 'srh-wolf' : 'srh-ok'">
-                {{ h.isWerewolf ? $t('night.histWolf') : $t('night.histGood') }}
+                {{
+                  h.isWerewolf === null
+                    ? $t('night.histBlocked')
+                    : h.isWerewolf
+                      ? $t('night.histWolf')
+                      : $t('night.histGood')
+                }}
               </span>
             </div>
           </template>

@@ -610,6 +610,20 @@ describe('GameReview', () => {
     ])
   })
 
+  it('a seer check blocked by 首夜免查 reads 被首夜免查擋下', () => {
+    const wrapper = render([
+      {
+        day: 1,
+        night: night({ seer: { actor: seer, dead: false, target: w1, isWerewolf: null } }),
+        events: [],
+      },
+    ])
+    const text = wrapper.text().replace(/\s+/g, ' ')
+    expect(text).toContain('被首夜免查擋下')
+    expect(text).not.toContain('→ 狼人')
+    expect(text).not.toContain('→ 好人')
+  })
+
   it('wolf seats are marked so they render red', () => {
     const wrapper = render([
       {

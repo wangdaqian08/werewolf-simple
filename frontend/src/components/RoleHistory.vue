@@ -41,9 +41,11 @@ function describe(e: RoleHistoryEntry): string {
         result:
           e.isWerewolf === undefined
             ? roleName(e.role)
-            : e.isWerewolf
-              ? t('roleHistory.wolf')
-              : t('roleHistory.good'),
+            : e.isWerewolf === null
+              ? t('roleHistory.blocked')
+              : e.isWerewolf
+                ? t('roleHistory.wolf')
+                : t('roleHistory.good'),
       })
     case 'LEARN':
       return t('roleHistory.learn', { who: who(e.target), role: roleName(e.role) })

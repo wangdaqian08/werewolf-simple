@@ -145,6 +145,22 @@ describe('HelpView', () => {
     expect(wrapper.text()).toContain('首夜免毒')
   })
 
+  it('the perks section explains 首夜免查 and the one-per-player rule', async () => {
+    const facts = {
+      ...FACTS,
+      perks: [
+        ...FACTS.perks,
+        { perkCode: 'NIGHT1_CHECK_IMMUNITY', name: '首夜免查', priceCredits: 20 },
+      ],
+    }
+    const { wrapper } = await mountHelp('/help#perks', facts)
+    expect(wrapper.get('[data-testid="help-price-NIGHT1_CHECK_IMMUNITY"]').text()).toContain('20')
+    const text = wrapper.text()
+    expect(text).toContain('只會得到「無法查驗」')
+    expect(text).toContain('本局沒有其他玩家拿到預言家')
+    expect(text).toContain('免死、免刀、免毒每人最多一張；免查可以另外再買。')
+  })
+
   it('missing perk hides only its price', async () => {
     const facts = {
       ...FACTS,

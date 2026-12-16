@@ -192,7 +192,13 @@ function seerSegs(s: NonNullable<ReviewNight['seer']>): Seg[] {
     head,
     seg(t('rv.check')),
     name(s.target),
-    seg(s.isWerewolf ? t('rv.toWolf') : t('rv.toGood')),
+    seg(
+      s.isWerewolf === null
+        ? t('rv.toCheckBlocked')
+        : s.isWerewolf
+          ? t('rv.toWolf')
+          : t('rv.toGood'),
+    ),
   ]
 }
 

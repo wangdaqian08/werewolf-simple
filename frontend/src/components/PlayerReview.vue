@@ -194,7 +194,13 @@ function actionSegs(a: MyNightAction): Seg[] {
         ? [
             seg(t('pr.seerCheck')),
             name(a.target),
-            seg(a.isWerewolf ? t('rv.toWolf') : t('rv.toGood')),
+            seg(
+              a.isWerewolf === null
+                ? t('pr.seerCheckBlocked')
+                : a.isWerewolf
+                  ? t('rv.toWolf')
+                  : t('rv.toGood'),
+            ),
           ]
         : [seg(t('pr.seerNone'))]
     case 'WITCH': {

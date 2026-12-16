@@ -1092,3 +1092,35 @@ describe('NightPhase - stalled night loop', () => {
     expect(wrapper.find('[data-testid="night-stalled"]').exists()).toBe(false)
   })
 })
+
+describe('NightPhase seer blocked by 首夜免查', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  const me = { userId: 's1', nickname: 'Seer', seatIndex: 1, isAlive: true, isSheriff: false }
+  const target = { userId: 'v1', nickname: 'V1', seatIndex: 2, isAlive: true, isSheriff: false }
+
+  it('null result: blocked card and blocked history row', () => {
+    const wrapper = mount(NightPhase, {
+      props: {
+        nightPhase: {
+          subPhase: 'SEER_RESULT',
+          dayNumber: 1,
+          seerResult: {
+            checkedPlayerId: 'v1',
+            checkedNickname: 'V1',
+            checkedSeatIndex: 2,
+            isWerewolf: null,
+            history: [{ round: 1, nickname: 'V1', isWerewolf: null }],
+          },
+        },
+        players: [me, target],
+        myUserId: 's1',
+        myRole: 'SEER',
+      },
+    })
+    const card = wrapper.get('[data-testid="seer-result-card"]')
+    expect(card.attributes('data-alignment')).toBe('blocked')
+    expect(card.text()).toContain('此人首夜無法查驗')
+    expect(wrapper.get('.srh-row').text()).toContain('無法查驗')
+    expect(wrapper.get('.srh-row').text()).not.toContain('好人')
+  })
+})

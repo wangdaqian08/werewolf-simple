@@ -342,11 +342,13 @@ export default {
       wolf: 'Werewolf',
     },
     histGood: 'Good ✓',
+    histBlocked: 'Cannot be checked',
     histRound: 'Night {n}',
     histWolf: 'Wolf ✗',
     history: 'Check history',
     inProgressEn: 'Night is in progress...',
     isGood: '✅ Good camp',
+    isBlocked: 'This player cannot be checked on night 1',
     isWolf: '🐺 A werewolf!',
     mech: {
       checkAlignmentHint: 'Check one player: wolf or good',
@@ -491,6 +493,7 @@ export default {
     },
     savedTail: ' was saved',
     seerCheck: '🔮 I checked ',
+    seerCheckBlocked: '(Your check was blocked by a first-night perk)',
     seerNone: '🔮 I did not check anyone',
     survived: 'survived {n} days',
     tagGood: ' [Good]',
@@ -623,7 +626,7 @@ export default {
       BLACK_WOLF_KING:
         'Camp: wolves.\nHunts with the wolves at night; the seer sees you as a wolf.\nWhen you are out (voted out, killed by the wolves at night, or shot by the hunter) you may shoot one player, or hold fire.\nNo shot if the witch poisons you, you self-destruct, the White Wolf King takes you, or the Knight duels you, nor if your death already decides the game.\nShoot before the host moves on, or the shot is lost.',
       GARGOYLE:
-        "Camp: wolves (not part of the pack).\nYou do not know the other wolves and they do not know you; you never see the pack's picks and are never shown as their teammate, and the wolves may attack you.\nEach night, night 1 included, you may check one living player (not yourself) to learn their exact role, or skip.\nYou can never check the same player twice in a game; players you have checked are greyed out.\nChecking a wolf only tells you its role: it does not make you teammates, and that wolf is not told.\nOnly once every other wolf (Werewolf, White Wolf King, Black Wolf King, Wolf Beauty) is out do you make the night's kill: in your own turn, check (or skip) first, then attack one player. You must attack; you cannot choose no kill. Until then you take no part in the attack and keep your eyes closed when the wolves are called.\nYou cannot self-destruct. You count as a wolf: the villagers win only once you are out too. The seer and the gravekeeper see you as a wolf; the medium sees Gargoyle.",
+        "Camp: wolves (not part of the pack).\nYou do not know the other wolves and they do not know you; you never see the pack's picks and are never shown as their teammate, and the wolves may attack you.\nEach night, night 1 included, you may check one living player (not yourself) to learn their exact role, or skip.\nYou can never check the same player twice in a game; players you have checked are greyed out.\nChecking a wolf only tells you its role: it does not make you teammates, and that wolf is not told.\nOnly once every other wolf (Werewolf, White Wolf King, Black Wolf King, Wolf Beauty) is out do you make the night's kill: in your own turn, check (or skip) first, then attack one player. You must attack; you cannot choose no kill. Until then you take no part in the attack and keep your eyes closed when the wolves are called.\nYou cannot self-destruct. You count as a wolf: the villagers win only once you are out too. The seer and the gravekeeper see you as a wolf; the medium sees Gargoyle.\nYour check is not affected by the First-night check immunity perk.",
       GRAVEKEEPER:
         'Camp: good (a god role).\nEach night you learn whether the player voted out the day before was good or a wolf (White Wolf King, Black Wolf King, Mechanical Wolf and Gargoyle all count as wolves); there is no information on the first night.\nOnly a vote-out counts: a player who was shot, duelled, taken by the White Wolf King, taken along by the Wolf Beauty or declared out by the host, or an Idiot who revealed, does not count, and you see "Nobody was exiled yesterday".',
       GUARD:
@@ -635,12 +638,12 @@ export default {
       KNIGHT:
         'Camp: good (a god role).\nAfter the night result is shown and before voting starts, you may reveal your card and duel one living player (not yourself), once per game; no duel during the sheriff election.\nIf the target is a wolf (White Wolf King and Black Wolf King included): they are out, there is no vote today and the game goes straight to night; a duelled wolf cannot shoot or take anyone.\nIf the target is good: you are out, and the day carries on as normal.\nNo duel once a wolf has self-destructed that day. A successful duel ends the day at once, so it is best to duel after any shots are done.\nIf the dead player is the sheriff, the badge is handed over as usual.',
       MECHANICAL_WOLF:
-        "Camp: wolves (not part of the pack).\nYou do not know the other wolves and they do not know you; you never see the pack's picks and are never shown as their teammate, and the wolves may attack you.\nOn any night you may learn one living player (not yourself) to see their role and gain that role's skill, or skip. You learn once per game and the learned role never changes.\nChecks, poison and protection work from the next night: medium or seer checks one player each night; witch has one poison and no antidote; guard protects once per game (yourself included); hunter or Black Wolf King may shoot when out, from the night you learn.\nOnly once every other wolf (Werewolf, White Wolf King, Black Wolf King, Wolf Beauty) is out do you make the night's kill: in your own turn, attack one player first, then learn or use your skill. You must attack; you cannot choose no kill. Until then you take no part in the attack and keep your eyes closed when the wolves are called.\nYou cannot self-destruct. You count as a wolf: the villagers win only once you are dead too. The seer sees you as a wolf; the medium sees an unlearned you as Mechanical Wolf, and a learned you as the role you learned.",
+        "Camp: wolves (not part of the pack).\nYou do not know the other wolves and they do not know you; you never see the pack's picks and are never shown as their teammate, and the wolves may attack you.\nOn any night you may learn one living player (not yourself) to see their role and gain that role's skill, or skip. You learn once per game and the learned role never changes.\nChecks, poison and protection work from the next night: medium or seer checks one player each night; witch has one poison and no antidote; guard protects once per game (yourself included); hunter or Black Wolf King may shoot when out, from the night you learn.\nOnly once every other wolf (Werewolf, White Wolf King, Black Wolf King, Wolf Beauty) is out do you make the night's kill: in your own turn, attack one player first, then learn or use your skill. You must attack; you cannot choose no kill. Until then you take no part in the attack and keep your eyes closed when the wolves are called.\nYou cannot self-destruct. You count as a wolf: the villagers win only once you are dead too. The seer sees you as a wolf; the medium sees an unlearned you as Mechanical Wolf, and a learned you as the role you learned.\nYour night-1 learn is not affected by the First-night check immunity perk: you still see the role and gain the skill.",
       MIXED_BLOOD:
         "Camp: follows the role model's camp (good or wolf); you do not know which. Counts as a villager when the wolves clear a side.\nThe seer and the gravekeeper see you as good; the medium and the gargoyle see you as Mixed Blood.\nFirst to open your eyes on night 1; you must pick one other player as your role model and cannot skip; you pick once per game.\nThe model does not know it was picked; your camp does not change when the model goes out.\nWhen the model is a wolf you do not know the pack, take no part in the attack and cannot self-destruct.\nYou win when the model's camp wins, whether you and the model are alive or not.\nThe good camp wins when every wolf is out, even if you follow the wolves and are alive; when the wolves clear a side, you must be out too.\nWhen the knight duels you, the knight is out.",
       MEDIUM:
-        'Camp: good (a god role).\nEach night check one living player (not yourself) to learn their exact role.\nAn unlearned Mechanical Wolf shows as Mechanical Wolf; a learned one shows as the role it learned.',
-      SEER: 'Camp: good (a god role).\nEach night check one living player: good or wolf (wolf kings count as wolves).\nYou cannot check yourself.',
+        'Camp: good (a god role).\nEach night check one living player (not yourself) to learn their exact role.\nAn unlearned Mechanical Wolf shows as Mechanical Wolf; a learned one shows as the role it learned.\nYour check is not affected by the First-night check immunity perk.',
+      SEER: 'Camp: good (a god role).\nEach night check one living player: good or wolf (wolf kings count as wolves).\nYou cannot check yourself.\nOn night 1, checking a player who holds the First-night check immunity perk only shows "cannot be checked"; the check is still used up.',
       VILLAGER:
         'Camp: good (villager).\nNo special ability.\nTalk, reason, and vote out the players you suspect.',
       WEREWOLF:
@@ -667,6 +670,7 @@ export default {
     total: '{roles} / {players} seats (incl. host)',
   },
   roleHistory: {
+    blocked: 'Cannot be checked',
     antidote: 'Antidote saved {who}',
     attacked: '{who} was attacked by the wolves',
     attackedNone: 'No one was attacked',
@@ -742,7 +746,7 @@ export default {
     notSeated: 'Not seated',
     ofPlayers: '/ {n} players',
     perkTaken: 'Taken by {name}',
-    perkOnePerPlayer: 'One night-1 perk per player',
+    perkOnePerPlayer: 'One of immunity/knife/poison',
     playersReady: '{ready} / {total} players ready',
     ready: 'Ready',
     startGame: 'Start Game',
@@ -847,6 +851,7 @@ export default {
     tieNoOut: 'Tie — no one eliminated',
     tiedAppoint: 'Tie — host appoints ',
     toGood: ' → Good',
+    toCheckBlocked: ' → blocked by a night-1 perk',
     toWolf: ' → Werewolf',
     tookAlong: ', took ',
     votedOut: ' voted out',
