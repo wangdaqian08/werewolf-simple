@@ -446,7 +446,7 @@ export default {
     empty: '還沒有筆記。點玩家的頭像開始記。',
     exileVote: '第{n}天 放逐',
     hint: '點其他玩家的頭像，記下他的發言重點',
-    insightTitle: '他對你的投票',
+    insightTitle: '他的投票傾向',
     insufficient: '金幣不足',
     lure: '他投過你嗎？',
     mine: '我的筆記',
