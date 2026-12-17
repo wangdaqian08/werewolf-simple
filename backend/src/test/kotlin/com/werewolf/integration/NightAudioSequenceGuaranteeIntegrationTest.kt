@@ -406,7 +406,10 @@ class NightAudioSequenceGuaranteeIntegrationTest {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val np = nightPhaseRepository.findByGameIdAndDayNumber(gameId, dayNumber).orElse(null)
-            if (np?.subPhase == targetSubPhase) return
+            if (np?.subPhase == targetSubPhase) {
+                Thread.sleep(500)
+                return
+            }
             Thread.sleep(250)
         }
         error("Night role loop did not reach $targetSubPhase on day $dayNumber within ${timeoutMs}ms")

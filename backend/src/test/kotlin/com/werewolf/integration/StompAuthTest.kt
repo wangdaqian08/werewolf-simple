@@ -95,7 +95,7 @@ class StompAuthTest {
     /**
      * Waits until this queue's SUBSCRIBE has reached the broker: sends [probe] again and again
      * until a frame arrives. Probes still on their way can arrive later, so the caller
-     * reads with [quiet] or looks for its own frame type.
+     * must not read a late probe as its own frame: see [next].
      */
     private fun LinkedBlockingQueue<String>.awaitSubscribed(probe: () -> Unit) {
         val deadline = System.currentTimeMillis() + 5_000
@@ -108,6 +108,10 @@ class StompAuthTest {
     /** Every frame that arrives until the queue has been silent for one second. */
     private fun LinkedBlockingQueue<String>.quiet(): List<String> =
         generateSequence { poll(1, TimeUnit.SECONDS) }.toList()
+
+    /** The next frame that is not a late probe, or null after 5 seconds of silence. */
+    private fun LinkedBlockingQueue<String>.next(): String? =
+        generateSequence { poll(5, TimeUnit.SECONDS) }.firstOrNull { "PROBE" !in it }
 
     @Test
     fun `CONNECT without a token is refused`() {
@@ -128,10 +132,11 @@ class StompAuthTest {
             StompHeaders().apply { destination = "/topic/room/$roomId"; contentType = MimeTypeUtils.TEXT_PLAIN },
             """{"type":"PLAYER_KICKED"}""",
         )
-        assertThat(received.quiet()).`as`("forged frame must not be relayed").noneMatch { "PLAYER_KICKED" in it }
+        // Only late probes may arrive: any other frame is the forged one, relayed.
+        assertThat(received.quiet()).`as`("forged frame must not be relayed").allMatch { "PROBE" in it }
 
         stompPublisher.broadcastRoom(roomId, mapOf("type" to "ROOM_UPDATED"))
-        assertThat(received.poll(5, TimeUnit.SECONDS)).contains("ROOM_UPDATED")
+        assertThat(received.next()).contains("ROOM_UPDATED")
         listener.disconnect()
     }
 
@@ -158,9 +163,8 @@ class StompAuthTest {
 
         stompPublisher.sendPrivate("guest:alice-pm", mapOf("type" to "RoleAssigned", "role" to "SEER"))
 
-        assertThat(generateSequence { aliceQ.poll(5, TimeUnit.SECONDS) }.firstOrNull { "PROBE" !in it })
-            .contains("RoleAssigned")
-        assertThat(bobQ.quiet()).noneMatch { "RoleAssigned" in it }
+        assertThat(aliceQ.next()).contains("RoleAssigned")
+        assertThat(bobQ.quiet()).`as`("Bob gets his own probes only").allMatch { "PROBE" in it }
         alice.disconnect()
         bob.disconnect()
     }

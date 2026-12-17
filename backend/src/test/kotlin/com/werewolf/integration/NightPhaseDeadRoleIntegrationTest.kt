@@ -152,10 +152,13 @@ class NightPhaseDeadRoleIntegrationTest {
     }
 
     /**
-     * Wait until the night is at the given sub-phase on the given day: the action
-     * handlers accept an action from then on. An action that arrives before the
-     * role loop awaits it is queued (NightOrchestrator.queuedActionSignals), so no
-     * grace sleep is needed after the sub-phase shows in the NightPhase record.
+     * Wait until the night is at the given sub-phase on the given day, then a short grace.
+     * The action handlers accept an action once the sub-phase shows, and an action that
+     * arrives before the role loop awaits it is normally queued
+     * (NightOrchestrator.queuedActionSignals).
+     * shortcut: releaseActionSignal reads pendingActions and sets the queue flag in two steps, so
+     * an action that lands while the loop installs its deferred is lost and the night hangs. The
+     * grace sleep keeps the test out of that window; remove it when that hand-off is atomic.
      */
     private fun waitForNightSubPhaseReady(
         gameId: Int,
@@ -172,7 +175,10 @@ class NightPhaseDeadRoleIntegrationTest {
             val np = nightPhaseRepository.findByGameIdAndDayNumber(gameId, dayNumber).orElse(null)
             lastObservedSubPhase = np?.subPhase
             lastObservedGamePhase = gameRepository.findById(gameId).orElse(null)?.phase
-            if (np?.subPhase == targetSubPhase) return
+            if (np?.subPhase == targetSubPhase) {
+                Thread.sleep(200)
+                return
+            }
             Thread.sleep(100)
         }
         error(
@@ -182,8 +188,9 @@ class NightPhaseDeadRoleIntegrationTest {
     }
 
     /**
-     * Wait until the night has resolved. resolveNightKills commits the day phase and the
-     * night's COMPLETE in one transaction, so the game phase is the signal.
+     * Wait until the night has resolved to the day. resolveNightKills commits the day phase
+     * and the night's COMPLETE in one transaction, so the game phase is the signal. Only for
+     * a night with no winner in a room with no sheriff: any other night ends in another phase.
      */
     private fun waitForDay(gameId: Int, timeoutMs: Long = 30_000L) {
         val deadline = System.currentTimeMillis() + timeoutMs

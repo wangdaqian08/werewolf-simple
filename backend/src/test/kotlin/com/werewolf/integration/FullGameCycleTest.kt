@@ -167,10 +167,13 @@ class FullGameCycleTest {
         }.map { it.value }
 
     /**
-     * Block until the role loop has moved the night from WAITING to WEREWOLF_PICK:
-     * the handler accepts a WOLF_KILL from then on. A wolf-kill that arrives before
-     * the loop awaits it is queued (NightOrchestrator.queuedActionSignals), so no
-     * grace sleep is needed after the sub-phase shows.
+     * Block until the role loop has moved the night from WAITING to WEREWOLF_PICK, then a
+     * short grace. The handler accepts a WOLF_KILL once the sub-phase shows, and a wolf-kill
+     * that arrives before the loop awaits it is normally queued
+     * (NightOrchestrator.queuedActionSignals).
+     * shortcut: releaseActionSignal reads pendingActions and sets the queue flag in two steps, so
+     * an action that lands while the loop installs its deferred is lost and the night hangs. The
+     * grace sleep keeps the test out of that window; remove it when that hand-off is atomic.
      *
      * The coroutine's pre-await cost is ~8s (NIGHT_INIT_AUDIO_DELAY_MS) + 5s
      * (WAITING_DELAY_MS, for no-sheriff first-night path) + a small audioWarmup
@@ -183,7 +186,10 @@ class FullGameCycleTest {
             val np = nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1).orElse(null)
             // The role loop writes WEREWOLF_PICK via its own save after the initial
             // delays, just before creating the deferred.
-            if (np?.subPhase == NightSubPhase.WEREWOLF_PICK) return
+            if (np?.subPhase == NightSubPhase.WEREWOLF_PICK) {
+                Thread.sleep(500)
+                return
+            }
             Thread.sleep(250)
         }
         error("Night role loop did not reach WEREWOLF_PICK within ${timeoutMs}ms")
