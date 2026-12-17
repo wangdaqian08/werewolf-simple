@@ -453,7 +453,7 @@ export default {
     exiledYouTimes: 'Voted to exile you {n} times',
     exileVote: 'Day {n} exile',
     hint: 'Tap another player to note what they said',
-    insightTitle: 'Their votes on you',
+    insightTitle: 'Their voting tendency',
     insufficient: 'Not enough coins',
     lure: 'Do their words match their votes? A threat to me?',
     lureThreats: 'Who is most against you?',

@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import PlayerNotesSheet from '@/components/PlayerNotesSheet.vue'
 import { gameService } from '@/services/gameService'
+import { useUserStore } from '@/stores/userStore'
 import zh from '@/i18n/locales/zh'
 import type { GamePlayer, VoteInsight } from '@/types'
 
@@ -253,6 +254,7 @@ describe('PlayerNotesSheet', () => {
     await w.get('[data-testid="note-input"]').setValue('typed, then the host moved on')
 
     w.unmount()
+    await flushPromises()
 
     expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'typed, then the host moved on')
   })
@@ -290,6 +292,198 @@ describe('PlayerNotesSheet', () => {
 
     await w.get('[data-testid="insight-toggle"]').trigger('click')
     expect(w.find('[data-testid="insight-rows"]').exists()).toBe(true)
+  })
+
+  it('typing saves by itself after a short pause and says so', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = await open('u8')
+      await w.get('[data-testid="note-input"]').setValue('no close tap')
+      expect(gameService.saveNote).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(600)
+
+      expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'no close tap')
+      expect(w.get('[data-testid="note-saved"]').text()).toBe('已保存 ✓')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a slow save keeps the sheet open until the text is stored', async () => {
+    let stored: () => void = () => {}
+    vi.mocked(gameService.saveNote).mockReturnValue(new Promise<void>((r) => (stored = r)))
+    const w = await open('u8')
+    await w.get('[data-testid="note-input"]').setValue('slow')
+
+    w.get('[data-testid="notes-close"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('close')).toBeUndefined()
+
+    stored()
+    await flushPromises()
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('text typed while a save is on its way is saved too before the sheet closes', async () => {
+    let firstDone: () => void = () => {}
+    vi.mocked(gameService.saveNote)
+      .mockReturnValueOnce(new Promise<void>((r) => (firstDone = r)))
+      .mockResolvedValue()
+    const w = await open('u8')
+    const box = w.get('[data-testid="note-input"]')
+    await box.setValue('ab')
+
+    w.get('[data-testid="notes-close"]').trigger('click') // saves 'ab', slow
+    await flushPromises()
+    await box.setValue('abc') // typed during the request
+    firstDone()
+    await flushPromises()
+
+    expect(vi.mocked(gameService.saveNote).mock.calls.map((c) => c[2])).toEqual(['ab', 'abc'])
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('the save at teardown waits for a save already on its way', async () => {
+    let firstDone: () => void = () => {}
+    vi.mocked(gameService.saveNote)
+      .mockReturnValueOnce(new Promise<void>((r) => (firstDone = r)))
+      .mockResolvedValue()
+    const w = await open('u8')
+    const box = w.get('[data-testid="note-input"]')
+    await box.setValue('a')
+    w.get('[data-testid="notes-close"]').trigger('click') // first save in flight
+    await flushPromises()
+    await box.setValue('ab')
+
+    w.unmount()
+    await flushPromises()
+    expect(gameService.saveNote).toHaveBeenCalledTimes(1) // not two at once
+
+    firstDone()
+    await flushPromises()
+    expect(vi.mocked(gameService.saveNote).mock.calls.map((c) => c[2])).toEqual(['a', 'ab'])
+  })
+
+  it('two note lists out of order: the one asked for last wins', async () => {
+    const resolvers: ((v: { targetUserId: string; dayNumber: number; text: string }[]) => void)[] =
+      []
+    vi.mocked(gameService.getNotes).mockImplementation(() => new Promise((r) => resolvers.push(r)))
+    const w = await open('u3') // asks twice: at mount, then at open
+
+    resolvers[1]!([{ targetUserId: 'u3', dayNumber: 1, text: 'newer list' }])
+    await flushPromises()
+    resolvers[0]!([{ targetUserId: 'u3', dayNumber: 1, text: 'older list' }])
+    await flushPromises()
+
+    expect(w.get('[data-testid="note-earlier"]').text()).toContain('newer list')
+  })
+
+  it('the vote view is slow: the notes work, and the block appears when it arrives', async () => {
+    let arrive: (v: VoteInsight) => void = () => {}
+    vi.mocked(gameService.getVoteInsight).mockReturnValue(new Promise((r) => (arrive = r)))
+    const w = await open('u3')
+    expect(w.find('[data-testid="insight"]').exists()).toBe(false)
+    expect(w.get('[data-testid="note-earlier"]').text()).toContain('claims seer')
+
+    arrive(LOCKED)
+    await flushPromises()
+    expect(w.find('[data-testid="insight"]').exists()).toBe(true)
+  })
+
+  it('the locked block header carries the 付費專享 tag and the price', async () => {
+    const w = await open('u3')
+    const head = w.get('[data-testid="insight-toggle"]').text()
+    expect(head).toContain('付費專享')
+    expect(head).toContain('150◈')
+  })
+
+  it('the unlock button cannot be tapped again while the payment is on its way', async () => {
+    let paid: (v: VoteInsight) => void = () => {}
+    vi.mocked(gameService.unlockVoteInsight).mockReturnValue(new Promise((r) => (paid = r)))
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click') // pays
+    await flushPromises()
+
+    expect(w.get('[data-testid="insight-unlock"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    expect(gameService.unlockVoteInsight).toHaveBeenCalledTimes(1)
+
+    w.unmount() // torn down while the payment is on its way: nothing throws
+    paid(UNLOCKED)
+    await flushPromises()
+  })
+
+  it('closing and opening again asks first once more: one tap never pays', async () => {
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click') // asked, not paid
+    await w.setProps({ open: false })
+    await w.setProps({ open: true })
+    await flushPromises()
+
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+
+    expect(gameService.unlockVoteInsight).not.toHaveBeenCalled()
+  })
+
+  it('unlock refreshes the coin balance', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    const refresh = vi.spyOn(useUserStore(), 'refreshWallet').mockResolvedValue()
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('unlock refused for another reason: a message, and still locked', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue({
+      response: { data: { code: 'GAME_OVER' } },
+    })
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+
+    expect(w.get('[data-testid="insight-error"]').text()).toBe('解鎖失敗，請再試一次')
+    expect(w.find('[data-testid="insight-rows"]').exists()).toBe(false)
+  })
+
+  it('an unlock whose answer was lost: opening again shows what the backend has', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue(new Error('network')) // charged, answer lost
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="insight-error"]').exists()).toBe(true)
+
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    await w.setProps({ open: false })
+    await w.setProps({ open: true })
+    await flushPromises()
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+
+    expect(w.find('[data-testid="insight-rows"]').exists()).toBe(true)
+  })
+
+  it('an exile vote on me shows as a threat, in the threat colour', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open('u8', 3)
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+
+    const vote = w.get('[data-testid="insight-vote"]')
+    expect(vote.text()).toContain('投了你')
+    expect(vote.find('.vote-hit').exists()).toBe(true)
+    expect(w.get('[data-testid="insight-sum"]').text()).toBe('放逐票投過你 1 次')
   })
 
   it('unpaid: shows the lure and no real vote rows', async () => {

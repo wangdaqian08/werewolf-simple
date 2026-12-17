@@ -486,6 +486,12 @@
   </div>
 </template>
 
+<script lang="ts">
+// GameView rebuilds this component on every sub-phase change. What the notes sheet last told
+// us is kept per game here, so the marks, the count and the button name do not blink off and on.
+const notesSeen = new Map<number, { noted: string[]; available: boolean }>()
+</script>
+
 <script lang="ts" setup>
 import LanguageToggle from '@/components/LanguageToggle.vue'
 import { computed, ref, watch } from 'vue'
@@ -557,8 +563,11 @@ const showLog = ref(false)
 const canNote = computed(() => props.players.some((p) => p.userId === props.myUserId))
 const showNotes = ref(false)
 const notesTarget = ref<string | null>(null)
-const notedIds = ref<string[]>([])
-const hasInsight = ref(false)
+const notedIds = ref<string[]>(notesSeen.get(props.gameId)?.noted ?? [])
+const hasInsight = ref(notesSeen.get(props.gameId)?.available ?? false)
+watch([notedIds, hasInsight], ([noted, available]) =>
+  notesSeen.set(props.gameId, { noted, available }),
+)
 function openNotes(userId: string | null) {
   notesTarget.value = userId
   showNotes.value = true

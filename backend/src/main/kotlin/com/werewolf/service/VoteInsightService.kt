@@ -7,7 +7,10 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
-/** 投票倾向: for one game, shows the buyer who voted for them in the votes that are already public. */
+/**
+ * 投票倾向: for one game, shows the buyer every public vote of each player, who votes with whom,
+ * and who voted to exile the buyer most. Only votes that are already public.
+ */
 const val PERK_VOTE_INSIGHT = "VOTE_INSIGHT"
 
 /** One public vote of a player: [targetUserId] null = abstained. */
@@ -99,7 +102,8 @@ class VoteInsightService(
             // The payment bought nothing: give it back, whatever stopped the row.
             walletService.credit(userId, perk.priceCredits, CreditTxType.REFUND, gameId, note = PERK_VOTE_INSIGHT)
             // A parallel request of the same player already bought it: that one stands, this is not an error.
-            if (e is DataIntegrityViolationException) return
+            // Any other refused write is reported, so the player is not left locked with no message.
+            if (e is DataIntegrityViolationException && owns(gameId, userId)) return
             throw e
         }
         log.info("[perk] vote-insight game={} user={} price={}", gameId, userId, perk.priceCredits)

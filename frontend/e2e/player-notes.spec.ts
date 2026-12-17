@@ -54,7 +54,7 @@ test('tapping my own avatar opens nothing', async ({ page }) => {
   await expect(page.getByTestId('notes-sheet')).toBeHidden()
 })
 
-test('vote record: locked shows the lure, the second tap unlocks the real rows', async ({
+test('voting tendency: locked shows the lure, the second tap unlocks the real rows', async ({
   page,
 }) => {
   await loadAliveDay(page)

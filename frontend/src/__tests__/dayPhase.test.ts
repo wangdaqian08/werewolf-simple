@@ -824,6 +824,56 @@ describe('DayPhase — private notes', () => {
     expect(wrapper.get('[data-testid="notes-all"]').text()).toContain('1')
   })
 
+  it('the overview button is named 筆記與票型 when the game has the paid part', async () => {
+    const { gameService } = await import('@/services/gameService')
+    vi.mocked(gameService.getVoteInsight).mockResolvedValueOnce({
+      available: true,
+      unlocked: false,
+      price: 150,
+      rounds: 0,
+      votes: null,
+      allies: null,
+      threats: null,
+    })
+    const wrapper = mount(DayPhase, {
+      props: { ...BASE_PROPS, gameId: 41, dayPhase: makeDay('RESULT_REVEALED') },
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="notes-all"]').text()).toContain('筆記與票型')
+  })
+
+  it('rebuilt on a sub-phase change: the marks, the count and the name are there at once', async () => {
+    const { gameService } = await import('@/services/gameService')
+    vi.mocked(gameService.getVoteInsight).mockResolvedValueOnce({
+      available: true,
+      unlocked: false,
+      price: 150,
+      rounds: 0,
+      votes: null,
+      allies: null,
+      threats: null,
+    })
+    const first = mount(DayPhase, {
+      props: { ...BASE_PROPS, gameId: 42, dayPhase: makeDay('RESULT_HIDDEN') },
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+    first.unmount()
+
+    // the host reveals the result: GameView builds a new DayPhase; its loads have not answered yet
+    vi.mocked(gameService.getNotes).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(gameService.getVoteInsight).mockReturnValueOnce(new Promise(() => {}))
+    const second = mount(DayPhase, {
+      props: { ...BASE_PROPS, gameId: 42, dayPhase: makeDay('RESULT_REVEALED') },
+      global: { stubs: { Teleport: true } },
+    })
+
+    expect(second.find('[data-testid="note-mark-2"]').exists()).toBe(true)
+    expect(second.get('[data-testid="notes-all"]').text()).toContain('筆記與票型 1')
+  })
+
   it('a watcher who is not a player gets no notes', () => {
     const wrapper = mount(DayPhase, {
       props: { ...BASE_PROPS, myUserId: 'host-only', dayPhase: makeDay('RESULT_REVEALED') },

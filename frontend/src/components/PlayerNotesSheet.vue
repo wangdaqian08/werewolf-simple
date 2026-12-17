@@ -37,8 +37,8 @@
                 @click="expanded = !expanded"
               >
                 <span>🗳 {{ $t('notes.insightTitle') }}</span>
+                <span class="paid-tag">{{ $t('notes.paidOnly') }}</span>
                 <span v-if="!insight.unlocked" class="insight-lock">🔒 {{ insight.price }}◈</span>
-                <span v-else class="paid-tag">{{ $t('notes.paidOnly') }}</span>
                 <span class="chev">{{ expanded ? '▾' : '▸' }}</span>
               </button>
 
@@ -310,9 +310,13 @@ function fillDraft() {
 }
 
 // Runs at mount (for the avatar marks) and at every open, so a failed or stale load heals itself.
+let notesAsk = 0
 async function loadNotes() {
+  const ask = ++notesAsk
   try {
-    serverNotes.value = await gameService.getNotes(props.gameId)
+    const list = await gameService.getNotes(props.gameId)
+    if (ask !== notesAsk) return // an older answer than the one I already have
+    serverNotes.value = list
   } catch {
     return // keep what I have; the next open asks again
   }
@@ -375,10 +379,14 @@ function scheduleSave() {
 // the next tap gives the text up and leaves.
 async function leave(then: () => void) {
   const failedBefore = saveFailed.value
-  if ((await flushSave()) || failedBefore) {
-    dirty = false
-    then()
+  // A loop, because text typed while a save was on its way is still unsaved when that save ends.
+  while (dirty) {
+    if (await flushSave()) continue
+    if (!failedBefore) return
+    break
   }
+  dirty = false
+  then()
 }
 const close = () => leave(() => emit('close'))
 const back = () => leave(() => emit('select', null))
@@ -427,9 +435,7 @@ onMounted(() => {
 
 // The day view is rebuilt when the host changes the sub-phase: send unsaved text before it goes.
 onBeforeUnmount(() => {
-  clearTimeout(saveTimer)
-  if (dirty && props.targetUserId)
-    gameService.saveNote(props.gameId, props.targetUserId, draft.value).catch(() => {})
+  flushSave() // through the same queue, so it cannot overtake a save already on its way
 })
 
 watch(

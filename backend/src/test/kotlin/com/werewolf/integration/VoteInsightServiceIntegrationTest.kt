@@ -29,6 +29,7 @@ class VoteInsightServiceIntegrationTest {
     @Autowired lateinit var insight: VoteInsightService
     @Autowired lateinit var notes: GameNotesService
     @Autowired lateinit var perkService: PerkService
+    @Autowired lateinit var roomService: com.werewolf.service.RoomService
     @Autowired lateinit var settlement: PerkSettlementService
     @Autowired lateinit var walletService: WalletService
     @Autowired lateinit var perkRepository: PerkRepository
@@ -341,6 +342,66 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
+    fun `unlock on a finished game is refused and charges nothing`() {
+        fund(price)
+        val g = gameRepository.findById(gameId).orElseThrow()
+        g.endedAt = java.time.LocalDateTime.now()
+        gameRepository.save(g)
+
+        assertThatThrownBy { insight.unlock(gameId, me) }.isInstanceOf(com.werewolf.service.RoomNotOpenException::class.java)
+
+        assertThat(walletService.balance(me)).isEqualTo(price)
+        assertThat(insight.view(gameId, me).unlocked).isFalse()
+    }
+
+    @Test
+    fun `a tied sheriff election shows its votes like a finished one`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        election(ElectionSubPhase.TIED) // the tied tally is on every player's screen
+        vote(a, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+
+        assertThat(insight.view(gameId, me).votes?.get(a)).hasSize(1)
+    }
+
+    @Test
+    fun `the room view never lists a vote insight purchase, and the room endpoint cannot withdraw it`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        val roomId = gameRepository.findById(gameId).orElseThrow().roomId
+
+        assertThat(roomService.getRoom(roomId).perkActivations.map { it.perkCode }).doesNotContain(PERK_VOTE_INSIGHT)
+        assertThatThrownBy { perkService.withdraw(me, roomId, PERK_VOTE_INSIGHT) }
+            .isInstanceOf(com.werewolf.service.PerkNotFoundException::class.java)
+        assertThat(insight.view(gameId, me).unlocked).isTrue()
+    }
+
+    @Test
+    fun `a purchase refunded with a cancelled game no longer unlocks`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        settlement.settleForGame(gameId, cancelled = true)
+
+        assertThat(insight.view(gameId, me).unlocked).isFalse()
+        assertThat(insight.view(gameId, me).votes).isNull()
+    }
+
+    @Test
+    fun `threats stop at three and allies at two, ties in seat order`() {
+        val more = listOf("c", "d", "e").mapIndexed { i, p ->
+            user(p).also { gamePlayerRepository.save(GamePlayer(gameId = gameId, userId = it, seatIndex = 3 + i, role = PlayerRole.VILLAGER)) }
+        }
+        fund(price)
+        insight.unlock(gameId, me)
+        // seats: a=1, b=2, c=3, d=4, e=5; everyone votes for me on day 1
+        (listOf(a, b) + more).reversed().forEach { vote(it, me, day = 1) }
+
+        val view = insight.view(gameId, me)
+        assertThat(view.threats?.map { it.userId }).containsExactly(a, b, more[0])
+        assertThat(view.allies?.get(more[2])?.map { it.userId }).containsExactly(a, b)
+    }
+
+    @Test
     fun `a room with perks off has no vote insight`() {
         val off = game(perksAllowed = false)
         fund(price)
@@ -396,9 +457,26 @@ class VoteInsightServiceIntegrationTest {
         assertThatThrownBy { notes.save(gameId, me, me, "x") }.isInstanceOf(NoteRejectedException::class.java)
         assertThatThrownBy { notes.save(gameId, me, user("x"), "x") }.isInstanceOf(NoteRejectedException::class.java)
         assertThatThrownBy { notes.save(gameId, me, a, "x".repeat(201)) }.isInstanceOf(NoteRejectedException::class.java)
+        notes.save(gameId, me, a, "x".repeat(200)) // exactly the limit is taken
+        assertThat(notes.list(gameId, me).single().text).hasSize(200)
 
         notes.save(gameId, me, a, "keep")
         notes.save(gameId, me, a, " ")
         assertThat(notes.list(gameId, me)).isEmpty()
+    }
+
+    @Test
+    fun `two notes saved at the same moment are both kept`() {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val jobs = listOf(a to "about a", b to "about b").map { (target, text) ->
+            pool.submit { start.await(); notes.save(gameId, me, target, text) }
+        }
+        start.countDown()
+        jobs.forEach { it.get(20, java.util.concurrent.TimeUnit.SECONDS) }
+        pool.shutdown()
+
+        assertThat(notes.list(gameId, me).map { it.targetUserId to it.text })
+            .containsExactlyInAnyOrder(a to "about a", b to "about b")
     }
 }

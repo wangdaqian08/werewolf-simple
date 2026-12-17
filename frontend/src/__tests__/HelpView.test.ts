@@ -175,6 +175,8 @@ describe('HelpView', () => {
     expect(text).toContain('「筆記與票型」裡列出最針對你的玩家。')
     expect(text).toContain('只算已公布的投票。')
     expect(text).toContain('解鎖就扣金幣，本局有效。')
+    expect(text).toContain('或在「筆記與票型」的「最針對你」裡解鎖。買一次，兩處都能看。')
+    expect(text).toContain('玩家可以花金幣用點將卡、首夜道具、投票傾向。')
     expect(wrapper.find('img[src$="day-notes.webp"]').exists()).toBe(true)
   })
 
