@@ -71,6 +71,9 @@
                 </div>
                 <div class="lure">
                   <p class="lure-text">{{ $t('notes.lure') }}</p>
+                  <p v-if="insight.rounds > 0" class="lure-rounds" data-testid="insight-rounds">
+                    {{ $t('notes.rounds', { n: insight.rounds }) }}
+                  </p>
                   <button
                     class="btn-gold"
                     data-testid="insight-unlock"
@@ -444,6 +447,10 @@ watch(
   font-size: 17px;
   font-weight: 700;
   color: var(--text, #1a140c);
+}
+.lure-rounds {
+  font-size: 13px;
+  color: var(--muted, #8a7a65);
 }
 .lure-error {
   font-size: 13px;

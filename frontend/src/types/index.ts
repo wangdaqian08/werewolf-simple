@@ -957,6 +957,8 @@ export interface VoteInsight {
   available: boolean
   unlocked: boolean
   price: number | null
+  /** How many public votes there are to look at; sent to everyone. */
+  rounds: number
   votes: Record<string, InsightVote[]> | null
 }
 

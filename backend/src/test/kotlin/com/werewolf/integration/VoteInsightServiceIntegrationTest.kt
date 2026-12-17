@@ -106,6 +106,20 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
+    fun `the locked view counts the public vote rounds and still carries no votes`() {
+        election(ElectionSubPhase.RESULT)
+        vote(b, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+        vote(a, me, day = 1)
+        vote(b, a, day = 1)
+        vote(a, me, day = 2) // today's vote: not public, not counted
+
+        val view = insight.view(gameId, me)
+
+        assertThat(view.rounds).isEqualTo(2) // the sheriff election and the day-1 exile vote
+        assertThat(view.votes).isNull()
+    }
+
+    @Test
     fun `unlock charges once and shows who voted for me on earlier days only`() {
         fund(price + 10)
         vote(a, me, day = 1)

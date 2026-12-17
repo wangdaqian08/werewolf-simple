@@ -12,11 +12,15 @@ const val PERK_VOTE_INSIGHT = "VOTE_INSIGHT"
 
 data class InsightVote(val context: VoteContext, val dayNumber: Int, val votedMe: Boolean)
 
-/** [votes] is voterUserId -> their public votes; it is null (never sent) until the caller has paid. */
+/**
+ * [votes] is voterUserId -> their public votes; it is null (never sent) until the caller has paid.
+ * [rounds] is how many public votes there are to look at: shown to everyone, it names no voter.
+ */
 data class VoteInsightView(
     val available: Boolean,
     val unlocked: Boolean,
     val price: Int?,
+    val rounds: Int,
     val votes: Map<String, List<InsightVote>>?,
 )
 
@@ -35,9 +39,16 @@ class VoteInsightService(
 
     fun view(gameId: Int, userId: String): VoteInsightView {
         val game = playerGame(gameId, userId)
-        val perk = perkFor(game) ?: return VoteInsightView(available = false, unlocked = false, price = null, votes = null)
-        if (!owns(gameId, userId)) return VoteInsightView(true, unlocked = false, price = perk.priceCredits, votes = null)
-        return VoteInsightView(true, unlocked = true, price = perk.priceCredits, votes = publicVotes(game, userId))
+        val perk = perkFor(game)
+            ?: return VoteInsightView(available = false, unlocked = false, price = null, rounds = 0, votes = null)
+        val public = publicVotes(game, userId)
+        val unlocked = owns(gameId, userId)
+        return VoteInsightView(
+            available = true, unlocked = unlocked, price = perk.priceCredits,
+            rounds = public.distinctBy { it.voteContext to it.dayNumber }.size,
+            votes = if (!unlocked) null
+            else public.groupBy({ it.voterUserId }) { InsightVote(it.voteContext, it.dayNumber, it.targetUserId == userId) },
+        )
     }
 
     /**
@@ -92,7 +103,7 @@ class VoteInsightService(
      * election once its result was shown (an election cut short, e.g. by a self-destruct, never
      * shows its votes). The sheriff election is listed only if someone voted for [me].
      */
-    private fun publicVotes(game: Game, me: String): Map<String, List<InsightVote>> {
+    private fun publicVotes(game: Game, me: String): List<Vote> {
         val gameId = game.gameId ?: error("game has no id")
         val shown = sheriffElectionRepository.findByGameId(gameId).orElse(null)?.subPhase
             .let { it == ElectionSubPhase.RESULT || it == ElectionSubPhase.TIED }
@@ -103,6 +114,5 @@ class VoteInsightService(
             .filter { it.dayNumber < game.dayNumber }
         return (sheriff + exile).filter { it.voterUserId != me }
             .sortedWith(compareBy({ it.dayNumber }, { it.voteContext != VoteContext.SHERIFF_ELECTION }))
-            .groupBy({ it.voterUserId }) { InsightVote(it.voteContext, it.dayNumber, it.targetUserId == me) }
     }
 }

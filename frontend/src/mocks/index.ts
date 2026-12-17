@@ -620,6 +620,7 @@ export function setupMocks() {
     available: true,
     unlocked: mockInsightUnlocked,
     price: 150,
+    rounds: 1,
     votes: mockInsightUnlocked
       ? Object.fromEntries(
           mockGameState.players.map((p, i) => [

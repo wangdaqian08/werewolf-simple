@@ -15,9 +15,13 @@ vi.mock('@/services/gameService', () => ({
   gameService: {
     getNotes: vi.fn().mockResolvedValue([{ targetUserId: 'u2', dayNumber: 1, text: 'note' }]),
     saveNote: vi.fn(),
-    getVoteInsight: vi
-      .fn()
-      .mockResolvedValue({ available: false, unlocked: false, price: null, votes: null }),
+    getVoteInsight: vi.fn().mockResolvedValue({
+      available: false,
+      unlocked: false,
+      price: null,
+      rounds: 0,
+      votes: null,
+    }),
     getActionLog: vi.fn().mockResolvedValue([]),
   },
 }))

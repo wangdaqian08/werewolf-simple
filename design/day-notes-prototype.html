@@ -183,7 +183,7 @@ function renderSheet() {
   } else {
     // unpaid: fixed fake rows, never the real ones
     $('insBody').innerHTML = `<div class="blur"><div class="sum">共投過你 <b>8</b> 次</div>${rowHtml([['警長競選', true], ['第8天 放逐', false]])}</div>
-      <div class="lure"><p>他投過你嗎？</p><button class="btn-gold" id="buy">${PRICE}◈ 解鎖本局</button></div>`
+      <div class="lure"><p>他是否言行一致，對我有威脅？</p><small style="color:var(--muted)">已有 ${voteRows(s).length} 輪投票記錄</small><button class="btn-gold" id="buy">${PRICE}◈ 解鎖本局</button></div>`
     $('buy').onclick = buy
   }
   let html = ''

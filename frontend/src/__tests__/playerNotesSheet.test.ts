@@ -26,11 +26,18 @@ const players = [
   { userId: 'u8', nickname: 'Hu', seatIndex: 8, isAlive: true },
 ] as GamePlayer[]
 
-const LOCKED: VoteInsight = { available: true, unlocked: false, price: 150, votes: null }
+const LOCKED: VoteInsight = {
+  available: true,
+  unlocked: false,
+  price: 150,
+  rounds: 2,
+  votes: null,
+}
 const UNLOCKED: VoteInsight = {
   available: true,
   unlocked: true,
   price: 150,
+  rounds: 2,
   votes: {
     u3: [
       { context: 'SHERIFF_ELECTION', dayNumber: 1, votedMe: true },
@@ -131,8 +138,19 @@ describe('PlayerNotesSheet', () => {
     await w.get('[data-testid="insight-toggle"]').trigger('click')
 
     expect(w.find('[data-testid="insight-rows"]').exists()).toBe(false)
-    expect(w.get('[data-testid="insight-locked"]').text()).toContain('他投過你嗎？')
+    expect(w.get('[data-testid="insight-locked"]').text()).toContain('他是否言行一致，對我有威脅？')
     expect(w.get('[data-testid="insight-unlock"]').text()).toContain('150◈')
+  })
+
+  it('unpaid: says how many vote rounds are on record, and hides the line when there are none', async () => {
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    expect(w.get('[data-testid="insight-rounds"]').text()).toBe('已有 2 輪投票記錄')
+
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue({ ...LOCKED, rounds: 0 })
+    const none = await open('u3')
+    await none.get('[data-testid="insight-toggle"]').trigger('click')
+    expect(none.find('[data-testid="insight-rounds"]').exists()).toBe(false)
   })
 
   it('pays only on the second tap, then shows the real votes', async () => {
