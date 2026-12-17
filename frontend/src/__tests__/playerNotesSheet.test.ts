@@ -180,6 +180,82 @@ describe('PlayerNotesSheet', () => {
     expect(gameService.saveNote).toHaveBeenCalledTimes(1)
   })
 
+  it('a notes list that arrives after I saved is merged: earlier notes show, my save stays', async () => {
+    let arrive: (v: { targetUserId: string; dayNumber: number; text: string }[]) => void = () => {}
+    vi.mocked(gameService.getNotes).mockReturnValue(new Promise((r) => (arrive = r)))
+    const w = await open('u3')
+    await w.get('[data-testid="note-input"]').setValue('today, typed first')
+    await w.get('[data-testid="notes-close"]').trigger('click')
+    await flushPromises()
+
+    // the list from before my save: an earlier note on u3, one on u8, and an old text for today
+    arrive([
+      { targetUserId: 'u3', dayNumber: 1, text: 'claims seer' },
+      { targetUserId: 'u8', dayNumber: 1, text: 'quiet' },
+      { targetUserId: 'u3', dayNumber: 2, text: 'older text for today' },
+    ])
+    await flushPromises()
+
+    expect(w.get('[data-testid="note-earlier"]').text()).toContain('claims seer')
+    expect((w.get('[data-testid="note-input"]').element as HTMLTextAreaElement).value).toBe(
+      'today, typed first',
+    )
+    expect(w.emitted('noted')?.slice(-1)[0]).toEqual([['u3', 'u8']])
+  })
+
+  it('a notes load that failed at mount is tried again when the sheet opens', async () => {
+    vi.mocked(gameService.getNotes)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([{ targetUserId: 'u3', dayNumber: 1, text: 'claims seer' }])
+    const w = await open('u3')
+
+    expect(w.get('[data-testid="note-earlier"]').text()).toContain('claims seer')
+  })
+
+  it('the day view going away sends the text I have not saved yet', async () => {
+    const w = await open('u8')
+    await w.get('[data-testid="note-input"]').setValue('typed, then the host moved on')
+
+    w.unmount()
+
+    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'typed, then the host moved on')
+  })
+
+  it('a view asked for before the purchase cannot lock the block again', async () => {
+    let lateLocked: (v: VoteInsight) => void = () => {}
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    // a second question is still on its way when I pay
+    vi.mocked(gameService.getVoteInsight).mockReturnValue(new Promise((r) => (lateLocked = r)))
+    await w.setProps({ open: false })
+    await w.setProps({ open: true })
+    await flushPromises()
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="insight-rows"]').exists()).toBe(true)
+
+    lateLocked(LOCKED)
+    await flushPromises()
+
+    expect(w.find('[data-testid="insight-rows"]').exists()).toBe(true)
+    expect(w.find('[data-testid="insight-locked"]').exists()).toBe(false)
+  })
+
+  it('a failed vote-view load keeps the view I already have', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open('u3')
+    vi.mocked(gameService.getVoteInsight).mockRejectedValue(new Error('offline'))
+    await w.setProps({ open: false })
+    await w.setProps({ open: true })
+    await flushPromises()
+
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    expect(w.find('[data-testid="insight-rows"]').exists()).toBe(true)
+  })
+
   it('unpaid: shows the lure and no real vote rows', async () => {
     const w = await open('u3')
     await w.get('[data-testid="insight-toggle"]').trigger('click')

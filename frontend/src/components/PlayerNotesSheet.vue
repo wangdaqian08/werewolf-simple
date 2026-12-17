@@ -180,7 +180,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useScrollLock } from '@/composables/useScrollLock'
 import InsightLock from '@/components/InsightLock.vue'
@@ -212,7 +212,16 @@ useScrollLock(() => props.open)
 const { t } = useI18n()
 const userStore = useUserStore()
 
-const notes = ref<PlayerNote[]>([])
+// My notes = the list the backend last sent, with my own saves of this mount laid over it.
+// The saves win, so a list that arrives late, out of order or not at all can never hide or undo one.
+const serverNotes = ref<PlayerNote[]>([])
+const mySaves = ref(new Map<string, PlayerNote>())
+const slot = (targetUserId: string, dayNumber: number) => `${targetUserId}|${dayNumber}`
+const notes = computed(() => {
+  const merged = new Map(serverNotes.value.map((n) => [slot(n.targetUserId, n.dayNumber), n]))
+  for (const [key, note] of mySaves.value) merged.set(key, note)
+  return [...merged.values()].filter((n) => n.text.trim())
+})
 const insight = ref<VoteInsight | null>(null)
 const expanded = ref(false)
 // True while a player page was opened from the overview: it then has a way back.
@@ -229,8 +238,6 @@ const saved = ref(false)
 const saveFailed = ref(false)
 // dirty: the box holds text the backend does not have yet.
 let dirty = false
-// Counts save attempts, so a notes list requested before one of them can be told apart.
-let saves = 0
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 const target = computed(() => props.players.find((p) => p.userId === props.targetUserId) ?? null)
@@ -292,10 +299,7 @@ function voteLabel(v: InsightVote) {
     : t('notes.exileVote', { n: v.dayNumber })
 }
 
-function setNotes(list: PlayerNote[]) {
-  notes.value = list
-  emit('noted', [...new Set(list.map((n) => n.targetUserId))])
-}
+watch(notes, (list) => emit('noted', [...new Set(list.map((n) => n.targetUserId))]))
 
 function fillDraft() {
   draft.value =
@@ -304,18 +308,15 @@ function fillDraft() {
     )?.text ?? ''
 }
 
+// Runs at mount (for the avatar marks) and at every open, so a failed or stale load heals itself.
 async function loadNotes() {
   try {
-    const savesBefore = saves
-    const list = await gameService.getNotes(props.gameId)
-    // Slow network: I saved while this list was on its way, so it is older than what I hold.
-    if (saves !== savesBefore) return
-    setNotes(list)
-    // The sheet may be open already (slow network): show today's note, unless I typed meanwhile.
-    if (!dirty) fillDraft()
+    serverNotes.value = await gameService.getNotes(props.gameId)
   } catch {
-    // a watcher who is not a player has no notes
+    return // keep what I have; the next open asks again
   }
+  // The sheet may be open already (slow network): show today's note, unless I typed meanwhile.
+  if (!dirty) fillDraft()
 }
 
 function resetDraft() {
@@ -332,7 +333,6 @@ async function flushSave(targetUserId = props.targetUserId): Promise<boolean> {
   clearTimeout(saveTimer)
   if (!dirty || !targetUserId) return true
   const text = draft.value
-  saves++
   try {
     await gameService.saveNote(props.gameId, targetUserId, text)
   } catch {
@@ -341,10 +341,12 @@ async function flushSave(targetUserId = props.targetUserId): Promise<boolean> {
   }
   if (text === draft.value) dirty = false
   saveFailed.value = false
-  const rest = notes.value.filter(
-    (n) => !(n.targetUserId === targetUserId && n.dayNumber === props.dayNumber),
-  )
-  setNotes(text.trim() ? [...rest, { targetUserId, dayNumber: props.dayNumber, text }] : rest)
+  const dayNumber = props.dayNumber
+  mySaves.value = new Map(mySaves.value).set(slot(targetUserId, dayNumber), {
+    targetUserId,
+    dayNumber,
+    text,
+  })
   saved.value = true
   return true
 }
@@ -377,7 +379,9 @@ async function onUnlock() {
   buying.value = true
   buyError.value = ''
   try {
-    insight.value = await gameService.unlockVoteInsight(props.gameId)
+    const unlocked = await gameService.unlockVoteInsight(props.gameId)
+    insightAsk++ // a view asked for before the purchase is out of date now
+    insight.value = unlocked
     userStore.refreshWallet()
   } catch (err: unknown) {
     const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code
@@ -389,11 +393,16 @@ async function onUnlock() {
   }
 }
 
+// Only the answer to the newest question counts; a failed one keeps the view I already have.
+let insightAsk = 0
 async function loadInsight() {
+  const ask = ++insightAsk
   try {
-    insight.value = await gameService.getVoteInsight(props.gameId)
+    const view = await gameService.getVoteInsight(props.gameId)
+    if (ask !== insightAsk) return
+    insight.value = view
   } catch {
-    insight.value = null
+    if (ask !== insightAsk) return
   }
   emit('available', !!insight.value?.available)
 }
@@ -401,6 +410,13 @@ async function loadInsight() {
 onMounted(() => {
   loadNotes()
   loadInsight()
+})
+
+// The day view is rebuilt when the host changes the sub-phase: send unsaved text before it goes.
+onBeforeUnmount(() => {
+  clearTimeout(saveTimer)
+  if (dirty && props.targetUserId)
+    gameService.saveNote(props.gameId, props.targetUserId, draft.value).catch(() => {})
 })
 
 watch(
@@ -417,6 +433,7 @@ watch(
     }
     if (!props.targetUserId) fromOverview.value = false
     resetDraft()
+    loadNotes()
     await loadInsight()
   },
 )
