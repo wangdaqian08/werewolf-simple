@@ -25,6 +25,7 @@ import {
   waitForPhase,
   waitForVotingSubPhase,
 } from './helpers/state-polling'
+import { finishDaySpeeches } from './helpers/speeches'
 
 /**
  * Resolve the player who currently holds the IDIOT role to a vote target.
@@ -165,6 +166,7 @@ async function voteIdiotOut(
   const revealBtn = hostPage.getByTestId('day-reveal-result')
   await revealBtn.waitFor({ state: 'visible', timeout: 10_000 })
   await revealBtn.click()
+  await finishDaySpeeches(hostPage)
   const startVoteBtn = hostPage.getByTestId('day-start-vote')
   await startVoteBtn.waitFor({ state: 'visible', timeout: 10_000 })
   await startVoteBtn.click()

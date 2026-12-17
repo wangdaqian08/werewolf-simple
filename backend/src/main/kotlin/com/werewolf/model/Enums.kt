@@ -77,7 +77,8 @@ enum class WinnerSide { WEREWOLF, VILLAGER }
 
 enum class DaySubPhase { RESULT_HIDDEN, RESULT_REVEALED, BADGE_HANDOVER }
 
-enum class VotingSubPhase { VOTING, RE_VOTING, VOTE_RESULT, BADGE_HANDOVER }
+// PK_SPEECH: the tied players speak in seat order; then RE_VOTING starts by itself.
+enum class VotingSubPhase { VOTING, PK_SPEECH, RE_VOTING, VOTE_RESULT, BADGE_HANDOVER }
 
 enum class WinConditionMode { CLASSIC, HARD_MODE }
 
@@ -140,7 +141,7 @@ enum class ActionType {
     IDIOT_REVEAL,
 
     // Sheriff election
-    SHERIFF_CAMPAIGN, SHERIFF_QUIT, SHERIFF_START_SPEECH, SHERIFF_ADVANCE_SPEECH, SHERIFF_REVEAL_RESULT,
+    SHERIFF_CAMPAIGN, SHERIFF_QUIT, SHERIFF_START_SPEECH, SHERIFF_REVEAL_RESULT,
     SHERIFF_PASS, SHERIFF_QUIT_CAMPAIGN, SHERIFF_VOTE, SHERIFF_CONFIRM_VOTE, SHERIFF_ABSTAIN,
     SHERIFF_APPOINT,
     // Host picks the first speaker (targetUserId) and payload.direction = CLOCKWISE|COUNTER_CLOCKWISE
@@ -156,6 +157,14 @@ enum class ActionType {
 
     // The knight's one-shot duel (day action)
     KNIGHT_DUEL,
+
+    // Speech countdown (sheriff campaign, day discussion, PK speeches). START takes
+    // payload.durationSeconds. START / PAUSE / RESUME: the current speaker or the host.
+    // END (force-end, moves to the next speaker): the host only.
+    SPEECH_START, SPEECH_PAUSE, SPEECH_RESUME, SPEECH_END,
+    // The badge holder (or the host) picks the first day speaker (targetUserId) and
+    // payload.direction = ASC|DESC by seat number; the sheriff always speaks last.
+    DAY_SET_SPEECH_ORDER,
 
     // Host declares a player out (they had to leave the game)
     HOST_DECLARE_OUT,

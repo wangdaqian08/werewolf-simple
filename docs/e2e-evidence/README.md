@@ -112,7 +112,7 @@ In `frontend/e2e/real/flow-12p-sheriff.spec.ts`:
 3. **Sheriff election** — first two candidates campaign via `sheriff.sh`;
    host clicks "Start Speech" through the script (host's UI button for this
    exists but the scripted equivalent is stable under shrunk timings),
-   `SHERIFF_ADVANCE_SPEECH` loops until VOTING; bots vote via `sheriff.sh`;
+   `SPEECH_START` + `SPEECH_END` loop until VOTING; bots vote via `sheriff.sh`;
    host `SHERIFF_REVEAL_RESULT`.
 
 4. **Night loop** — `completeNight` waits on `/state` polling

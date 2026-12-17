@@ -7,6 +7,7 @@ import com.werewolf.game.GameContext
 import com.werewolf.game.night.NightTurnLedger
 import com.werewolf.game.phase.GamePhasePipeline
 import com.werewolf.game.role.RoleHandler
+import com.werewolf.game.speech.SpeechService
 import com.werewolf.game.role.RoleRules
 import com.werewolf.game.voting.VotingPipeline
 import com.werewolf.model.ActionType
@@ -36,6 +37,7 @@ class GameActionDispatcher(
     private val knightDuelService: KnightDuelService,
     private val hostDeclareOutService: HostDeclareOutService,
     private val activityTracker: GameActivityTracker,
+    private val speechService: SpeechService,
 ) {
     /** Routes [request]; an accepted action marks the game as active (see AbandonedGameSweep). */
     @Transactional
@@ -49,6 +51,12 @@ class GameActionDispatcher(
             return GameActionResult.Rejected(e.message!!)
         }
 
+        // Any accepted action can change who is alive or which phase it is: bring the
+        // speeches back in step afterwards (see SpeechService.settle).
+        return handle(request, context).also { if (it is GameActionResult.Success) speechService.settle(context.game) }
+    }
+
+    private fun handle(request: GameActionRequest, context: GameContext): GameActionResult {
         return when (request.actionType) {
             // ── Role confirmation ──────────────────────────────────────────────
             ActionType.CONFIRM_ROLE -> gamePhasePipeline.confirmRole(request, context)
@@ -147,13 +155,17 @@ class GameActionDispatcher(
 
             // ── Sheriff election ──────────────────────────────────────────────
             ActionType.SHERIFF_CAMPAIGN, ActionType.SHERIFF_QUIT,
-            ActionType.SHERIFF_START_SPEECH, ActionType.SHERIFF_ADVANCE_SPEECH,
+            ActionType.SHERIFF_START_SPEECH,
             ActionType.SHERIFF_REVEAL_RESULT, ActionType.SHERIFF_APPOINT,
             ActionType.SHERIFF_PASS, ActionType.SHERIFF_QUIT_CAMPAIGN,
             ActionType.SHERIFF_VOTE, ActionType.SHERIFF_CONFIRM_VOTE,
             ActionType.SHERIFF_ABSTAIN, ActionType.SHERIFF_END_RESULT,
             ActionType.SHERIFF_SET_SPEECH_ORDER
                 -> gamePhasePipeline.handleSheriffElection(request, context)
+
+            // ── Speeches: countdown and day order ──────────────────────────────
+            ActionType.SPEECH_START, ActionType.SPEECH_PAUSE, ActionType.SPEECH_RESUME, ActionType.SPEECH_END,
+            ActionType.DAY_SET_SPEECH_ORDER -> speechService.handle(request, context)
 
             // ── Wolf self-destruction (day action) ─────────────────────────────
             ActionType.WOLF_SELF_DESTRUCT -> selfDestructService.selfDestruct(request, context)

@@ -59,8 +59,21 @@
               <span class="ami-label">{{ $t('actionMenu.declareOut') }}</span>
             </button>
 
+            <!-- Host: set the day speech order when the sheriff does not -->
+            <button
+              v-if="canSetSpeechOrder"
+              class="action-menu-item"
+              data-testid="action-menu-speech-order"
+              @click="onSpeechOrderClick"
+            >
+              <span class="ami-icon"><SpeechIcon name="sort" /></span>
+              <span class="ami-label">{{ $t('speech.proxy') }}</span>
+            </button>
+
             <!-- No action available → empty state -->
-            <template v-if="!canSelfDestruct && !canKnightDuel && !canDeclareOut">
+            <template
+              v-if="!canSelfDestruct && !canKnightDuel && !canDeclareOut && !canSetSpeechOrder"
+            >
               <div class="action-menu-empty" data-testid="action-menu-empty">
                 <span class="ami-icon">🌙</span>
                 <span class="ami-label">{{ $t('actionMenu.none') }}</span>
@@ -248,6 +261,7 @@
 </template>
 
 <script lang="ts" setup>
+import SpeechIcon from '@/components/SpeechIcon.vue'
 import { computed, ref } from 'vue'
 import { useScrollLock } from '@/composables/useScrollLock'
 import type { GamePhase, GamePlayer, PlayerRole } from '@/types'
@@ -263,15 +277,23 @@ const props = defineProps<{
   daySkipVoting?: boolean
   isHost?: boolean
   knightDuelUsed?: boolean
+  /** Host only: the day order is awaited from the sheriff; the host may set it instead. */
+  canSetSpeechOrder?: boolean
 }>()
 
 const emit = defineEmits<{
   'self-destruct': [targetUserId?: string]
   'declare-out': [targetUserId: string]
   'knight-duel': [targetUserId: string]
+  'set-speech-order': []
 }>()
 
 const menuOpen = ref(false)
+
+function onSpeechOrderClick() {
+  menuOpen.value = false
+  emit('set-speech-order')
+}
 const confirmOpen = ref(false)
 
 const ALLOWED_PHASES: GamePhase[] = ['SHERIFF_ELECTION', 'DAY_DISCUSSION', 'DAY_VOTING']

@@ -21,6 +21,7 @@ import {
   waitForPhase,
   waitForVotingSubPhase,
 } from './helpers/state-polling'
+import { finishDaySpeeches } from './helpers/speeches'
 
 test.describe('Day 1 outcome scenarios — explicit end-state coverage', () => {
   test.setTimeout(180_000)
@@ -115,6 +116,7 @@ test.describe('Day 1 outcome scenarios — explicit end-state coverage', () => {
 
       // ── D1 ──
       await hostPage.getByTestId('day-reveal-result').click()
+      await finishDaySpeeches(hostPage)
       await hostPage.getByTestId('day-start-vote').click()
       await waitForVotingSubPhase(hostPage, localCtx.gameId, 'VOTING', 10_000)
 
@@ -218,6 +220,7 @@ test.describe('Day 1 outcome scenarios — explicit end-state coverage', () => {
 
       // ── D1 ── vote villagers[1] (NOT a wolf). After D1 both villagers are dead → 屠邊.
       await hostPage.getByTestId('day-reveal-result').click()
+      await finishDaySpeeches(hostPage)
       await hostPage.getByTestId('day-start-vote').click()
       await waitForVotingSubPhase(hostPage, localCtx.gameId, 'VOTING', 10_000)
 
@@ -317,6 +320,7 @@ test.describe('Day 1 outcome scenarios — explicit end-state coverage', () => {
 
       // ── D1 ── vote the hunter.
       await hostPage.getByTestId('day-reveal-result').click()
+      await finishDaySpeeches(hostPage)
       await hostPage.getByTestId('day-start-vote').click()
       await waitForVotingSubPhase(hostPage, localCtx.gameId, 'VOTING', 10_000)
 

@@ -670,6 +670,33 @@ export interface TimerState {
   remainingMs: number
   durationMs: number
   running: boolean
+  /** True while the countdown is frozen; remainingMs is then what is left. */
+  paused?: boolean
+}
+
+// ── Speeches (sheriff campaign, day discussion, PK) ───────────────────────────
+// Mirrors SpeechService.buildState. The backend decides whose turn it is and who
+// may press what; the client only draws this.
+export type SpeechStage = 'SHERIFF' | 'DAY' | 'PK'
+export type SpeechStatus = 'CHOOSING' | 'WAITING' | 'RUNNING' | 'PAUSED' | 'DONE'
+
+export interface SpeechSeat {
+  userId: string
+  seatIndex: number
+  nickname: string
+  /** Quit the campaign or went out: shown with a red ✕ and skipped. */
+  out: boolean
+}
+
+export interface SpeechState {
+  stage: SpeechStage
+  /** RUNNING / PAUSED follow the timer; read them through speechStatus(). */
+  status: SpeechStatus
+  order: SpeechSeat[]
+  currentIdx: number
+  currentSpeakerId?: string | null
+  /** CHOOSING: who sets the day order (the host may always do it instead). */
+  chooserUserId?: string | null
 }
 
 // ── Game ──────────────────────────────────────────────────────────────────────
@@ -786,6 +813,8 @@ export interface GameState {
   events: GameEvent[]
   timer?: TimerState
   timerPresetsSeconds?: number[] // host countdown presets from backend config
+  /** The speech card; null/absent outside a speech stage. */
+  speech?: SpeechState | null
   roleReveal?: RoleRevealState
   sheriffElection?: SheriffElectionState
   dayPhase?: DayPhaseState
@@ -995,6 +1024,7 @@ export interface CharmDeath {
 
 export type VotingSubPhase =
   | 'VOTING'
+  | 'PK_SPEECH' // the tied players speak; RE_VOTING then starts by itself
   | 'RE_VOTING'
   | 'VOTE_RESULT'
   | 'BADGE_HANDOVER'
@@ -1019,8 +1049,8 @@ export interface VoteTally {
 export interface VotingState {
   subPhase: VotingSubPhase
   dayNumber: number
-  phaseDeadline: number // epoch ms — for timer + SunArc
-  phaseStarted: number // epoch ms — for SunArc
+  phaseDeadline: number // always 0: phases are host-paced
+  phaseStarted: number
   canVote?: boolean // false if dead/spectator/already voted
   myVote?: string // userId I voted for
   myVoteSkipped?: boolean
@@ -1223,6 +1253,7 @@ export interface ActionLogEntry {
     | 'KNIGHT_DUEL'
     | 'BADGE_HANDOVER'
     | 'DECLARED_OUT'
+    | 'SPEECH_ORDER' // the day's speech order: { dayNumber, seats }
     | 'CHARM_DEATH' // only a day 殉情 reaches the client; the server drops night ones (W11)
   message: string // raw JSON — parse per eventType
   targetUserId: string | null

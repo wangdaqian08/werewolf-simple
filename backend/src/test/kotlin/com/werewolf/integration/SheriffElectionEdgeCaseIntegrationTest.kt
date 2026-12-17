@@ -149,13 +149,19 @@ class SheriffElectionEdgeCaseIntegrationTest {
         ).isEqualTo(HttpStatus.OK)
     }
 
+    /** The host starts the current speaker's countdown and force-ends it. Returns the force-end response. */
+    private fun endSpeech(hostToken: String, gameId: Int): org.springframework.http.ResponseEntity<Map<*, *>> {
+        action(hostToken, gameId, "SPEECH_START", payload = mapOf("durationSeconds" to 75))
+        return action(hostToken, gameId, "SPEECH_END")
+    }
+
     /** Advance speech until VOTING sub-phase. */
     private fun advanceSpeechUntilVoting(hostToken: String, gameId: Int) {
         setSpeechOrderIfUnset(hostToken, gameId)
         for (i in 0..9) { // safety limit
             val election = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
             if (election.subPhase == ElectionSubPhase.VOTING) return
-            action(hostToken, gameId, "SHERIFF_ADVANCE_SPEECH")
+            endSpeech(hostToken, gameId)
         }
         val election = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
         assertThat(election.subPhase).isEqualTo(ElectionSubPhase.VOTING)

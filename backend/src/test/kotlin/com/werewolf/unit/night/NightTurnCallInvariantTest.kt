@@ -133,6 +133,7 @@ class NightTurnCallInvariantTest {
         knightDuelService = mock(stubOnly = true),
         hostDeclareOutService = mock(stubOnly = true),
         activityTracker = GameActivityTracker(),
+        speechService = mock(),
     )
 
     // ── One night of one board ────────────────────────────────────────────────────────────────

@@ -59,6 +59,7 @@ import {
   waitForVotingSubPhase,
 } from './helpers/state-polling'
 import { readBackendLogLineCount, readBackendLogSince, waitForBackendLog } from './helpers/backend-log'
+import { finishDaySpeeches } from './helpers/speeches'
 
 test.describe('Dead-role night audio — eliminated specials still play role-call', () => {
   test.setTimeout(180_000)
@@ -145,6 +146,7 @@ test.describe('Dead-role night audio — eliminated specials still play role-cal
 
       // ── D1: vote out a wolf to keep witch + guard alive for N2. ─────────
       await hostPage.getByTestId('day-reveal-result').click()
+      await finishDaySpeeches(hostPage)
       await hostPage.getByTestId('day-start-vote').click()
       expect(
         await waitForVotingSubPhase(hostPage, ctx.gameId, 'VOTING', 10_000),
@@ -341,6 +343,7 @@ test.describe('Dead-role night audio — eliminated specials still play role-cal
       // After D1 vote-out of a wolf: 1W + Wi + V + host = 1W vs 3H. Game
       // continues to N2.
       await hostPage.getByTestId('day-reveal-result').click()
+      await finishDaySpeeches(hostPage)
       await hostPage.getByTestId('day-start-vote').click()
       expect(
         await waitForVotingSubPhase(hostPage, ctx.gameId, 'VOTING', 10_000),

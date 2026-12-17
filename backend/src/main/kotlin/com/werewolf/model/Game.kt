@@ -85,6 +85,20 @@ class Game(
     @Column(name = "timer_running", nullable = false)
     var timerRunning: Boolean = false,
 
+    // What is left of a paused speech countdown; null when it is not paused.
+    @Column(name = "timer_paused_remaining_ms")
+    var timerPausedRemainingMs: Long? = null,
+
+    // Day-discussion and PK speeches: the speakers in order (comma-separated userIds) and
+    // the index of the current one. speechIdx == size means every speech is done.
+    // Null until the order is set. Reset at night-init. (The sheriff campaign keeps its
+    // own order in SheriffElection.)
+    @Column(name = "speech_order", length = 2048)
+    var speechOrder: String? = null,
+
+    @Column(name = "speech_idx")
+    var speechIdx: Int? = null,
+
     // The day 殉情 victim, for the banner; cleared at night-init.
     @Column(name = "charm_death_user_id", length = 128)
     var charmDeathUserId: String? = null,

@@ -272,11 +272,14 @@ curl -s -X POST http://localhost:8080/api/game/action \
 # Current speaker may quit their campaign during their speech:
 ./scripts/act.sh SHERIFF_QUIT_CAMPAIGN <current-speaker-nick>
 
-# Host: advance to next speaker (repeat until all have spoken):
-curl -s -X POST http://localhost:8080/api/game/action \
-  -H "Authorization: Bearer $HOST_TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d "{\"gameId\":$GAME_ID,\"actionType\":\"SHERIFF_ADVANCE_SPEECH\"}"
+# Host: start the current speaker's countdown, then force-end it (repeat until all have spoken).
+# There is no "skip": a speech must be started before it can be ended.
+for ACTION in '"actionType":"SPEECH_START","payload":{"durationSeconds":75}' '"actionType":"SPEECH_END"'; do
+  curl -s -X POST http://localhost:8080/api/game/action \
+    -H "Authorization: Bearer $HOST_TOKEN" \
+    -H 'Content-Type: application/json' \
+    -d "{\"gameId\":$GAME_ID,$ACTION}"
+done
 
 # ── VOTING sub-phase ──
 # Players vote for a candidate (all bots vote for same candidate):

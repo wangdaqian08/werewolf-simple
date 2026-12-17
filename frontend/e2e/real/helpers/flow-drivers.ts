@@ -20,6 +20,7 @@ import {
   waitForNightSubPhase,
   waitForVotingSubPhase,
 } from './state-polling'
+import { finishDaySpeeches, finishPkSpeeches, endSpeechViaDom } from './speeches'
 
 // ── Action plans ─────────────────────────────────────────────────────────────
 
@@ -188,20 +189,6 @@ export async function waitForSheriffSubPhase(
 }
 
 /**
- * Host drives all sheriff speeches via a single UI button click per speaker.
- * The `sheriff-advance-speech` button is rendered ONLY when
- * `election.subPhase === 'SPEECH'` (SheriffElection.vue:115,128,182); it is
- * not in the DOM once SheriffService.kt auto-transitions SPEECH→VOTING after
- * the last speaker. Loop exit condition therefore reads both the backend
- * sub-phase (/state) AND the button's DOM presence — either signals done.
- *
- * Replaces the prior `for (12) { act('SHERIFF_ADVANCE_SPEECH') }` loop, which
- * (a) iterated more times than needed and (b) through `act.sh`'s default
- * PLAYER_SEL="all" fanned each call out to 11 non-host bots, producing 1,500+
- * "Only host can advance speeches" rejections per CI run (see
- * docs/ci-tests-issues.md for the pre-fix rejection breakdown).
- */
-/**
  * SPEECH opens with nobody speaking until the host draws a first speaker and
  * picks a direction (SheriffElection.vue order picker → SHERIFF_SET_SPEECH_ORDER).
  * Drives that through the host's DOM. No-op once speeches have started.
@@ -230,6 +217,11 @@ export async function setSheriffSpeechOrderViaDom(
   return seat
 }
 
+/**
+ * The host ends every sheriff speech through the speech card (there is no "next speaker"
+ * button: a speech ends when its countdown runs out or the host force-ends it). The loop
+ * exits when the backend leaves SPEECH — it moves to VOTING by itself after the last speaker.
+ */
 export async function advanceAllSheriffSpeeches(hostPage: Page, gameId: string): Promise<void> {
   await setSheriffSpeechOrderViaDom(hostPage, gameId)
   // Safety cap — 12p games have at most 12 speakers. Real exit condition is
@@ -248,30 +240,10 @@ export async function advanceAllSheriffSpeeches(hostPage: Page, gameId: string):
     }, gameId)
     if (sub !== 'SPEECH') return
 
-    const advanceBtn = hostPage.getByTestId('sheriff-advance-speech')
-    // Wait (don't just probe) for the button to be visible. During speaker
-    // transitions Vue re-renders the SheriffElection component and the
-    // button is briefly detached; `isVisible()` returns false for that tick
-    // and would incorrectly bail. `waitFor({state: 'visible'})` waits up to
-    // the timeout for it to settle.
-    const appeared = await advanceBtn
-      .waitFor({ state: 'visible', timeout: 5_000 })
-      .then(() => true)
-      .catch(() => false)
-    if (!appeared) {
-      // eslint-disable-next-line no-console
-      console.warn(
-        `[sheriff] advance button did not reappear after 5s (iter ${i}, subPhase=${sub}) — will re-poll`,
-      )
-      // Don't early-return; if sub is still SPEECH on the next iteration,
-      // try once more. Only exit the whole helper if iterations run out.
-      continue
-    }
-
     const speakerBefore = await readSheriffSpeaker(hostPage, gameId)
-    await advanceBtn.click()
-    // The click took effect once the backend moved to the next speaker or
-    // left SPEECH altogether.
+    // The host ends the speech on the speech card (start, then force-end). It took
+    // effect once the backend moved to the next speaker or left SPEECH altogether.
+    await endSpeechViaDom(hostPage)
     await waitForCondition(
       async () =>
         (await readSheriffSubPhase(hostPage, gameId)) !== 'SPEECH' ||
@@ -771,6 +743,7 @@ export async function completeDay(
   // Host starts vote. isVisible() never waits (its timeout option is
   // ignored): wait for the button, tolerating its absence (pending shot,
   // host-less page) the way the sub-phase gate below does.
+  await finishDaySpeeches(hostPage)
   const startVoteBtn = hostPage.getByTestId('day-start-vote')
   await startVoteBtn.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => {})
   if (await startVoteBtn.isVisible()) {
@@ -902,6 +875,7 @@ export async function completeDay(
       `vote tally revealed (left ${subBeforeReveal})`,
       15_000,
     )
+    await finishPkSpeeches(hostPage) // a tie: the tied players speak before the re-vote
     await captureSnapshot(
       ctx.pages,
       testInfo,

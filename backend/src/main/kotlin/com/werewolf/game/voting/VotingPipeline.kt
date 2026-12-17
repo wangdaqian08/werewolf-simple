@@ -428,12 +428,23 @@ class VotingPipeline(
      * stay but no longer count (see [revealTally]).
      */
     fun onPlayerDeclaredOut(context: GameContext, userId: String) {
-        if (context.game.subPhase !in setOf(VotingSubPhase.VOTING.name, VotingSubPhase.RE_VOTING.name)) return
+        if (context.game.subPhase !in setOf(VotingSubPhase.VOTING.name, VotingSubPhase.PK_SPEECH.name, VotingSubPhase.RE_VOTING.name)) return
         voteRepository.findByGameIdAndVoteContextAndDayNumber(context.gameId, VoteContext.ELIMINATION, context.game.dayNumber)
             .filter { it.voterUserId == userId }
             .forEach { voteRepository.delete(it) }
         val pk = context.game.pkCandidates()
-        if (userId in pk) context.game.pkCandidateUserIds = (pk - userId).joinToString(",")
+        if (userId !in pk) return
+        val left = pk - userId
+        context.game.pkCandidateUserIds = left.joinToString(",")
+        // A PK needs two players. With one or none left there is nothing to vote on:
+        // nobody is voted out and the night starts, as after a second tie.
+        if (context.game.subPhase != VotingSubPhase.VOTING.name && left.size < 2) {
+            // Re-votes already cast are for a vote that will not be counted.
+            voteRepository.deleteAll(
+                voteRepository.findByGameIdAndVoteContextAndDayNumber(context.gameId, VoteContext.ELIMINATION, context.game.dayNumber)
+            )
+            goToNight(context)
+        }
     }
 
     /** Check win condition; if no winner, stay in VOTE_RESULT for host to proceed to night. */
@@ -670,9 +681,18 @@ class VotingPipeline(
         )
         voteRepository.deleteAll(existingVotes)
 
-        context.game.subPhase = VotingSubPhase.RE_VOTING.name
+        // The tied players speak first, in seat order (PK_SPEECH); the re-vote then opens by
+        // itself (SpeechService). An all-abstain round has no tied players: straight to the re-vote.
+        val pkSpeakers = context.players.filter { it.userId in context.game.pkCandidates() && it.alive }
+            .sortedBy { it.seatIndex }.map { it.userId }
+        val next = if (pkSpeakers.isEmpty()) VotingSubPhase.RE_VOTING else VotingSubPhase.PK_SPEECH
+        if (next == VotingSubPhase.PK_SPEECH) {
+            context.game.speechOrder = pkSpeakers.joinToString(",")
+            context.game.speechIdx = 0
+        }
+        context.game.subPhase = next.name
         gameRepository.save(context.game)
-        events.add(DomainEvent.PhaseChanged(context.gameId, GamePhase.DAY_VOTING, VotingSubPhase.RE_VOTING.name))
+        events.add(DomainEvent.PhaseChanged(context.gameId, GamePhase.DAY_VOTING, next.name))
     }
 
     private fun processGoToNightWithEventCollection(context: GameContext, events: MutableList<DomainEvent>) {

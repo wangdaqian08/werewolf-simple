@@ -45,6 +45,8 @@ class GameServicePlayerProjectionTest {
     @Mock lateinit var eliminationHistoryRepository: EliminationHistoryRepository
     @Mock lateinit var audioReplayCache: AudioReplayCache
     @Mock lateinit var hostTimerService: HostTimerService
+    @Mock lateinit var speechService: com.werewolf.game.speech.SpeechService
+    @Mock lateinit var sheriffElectionRepository: com.werewolf.repository.SheriffElectionRepository
     @Mock lateinit var creditTransactionRepository: CreditTransactionRepository
     @Mock lateinit var walletService: com.werewolf.service.WalletService
     @Mock lateinit var perkService: com.werewolf.service.PerkService

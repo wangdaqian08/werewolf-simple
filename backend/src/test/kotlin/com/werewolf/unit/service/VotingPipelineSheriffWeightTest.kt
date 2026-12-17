@@ -239,7 +239,7 @@ class VotingPipelineSheriffWeightTest {
         // Verify phase changed to RE_VOTING
         val gameCaptor = argumentCaptor<Game>()
         verify(gameRepository, atLeastOnce()).save(gameCaptor.capture())
-        assertThat(gameCaptor.allValues).anyMatch { it.subPhase == VotingSubPhase.RE_VOTING.name }
+        assertThat(gameCaptor.allValues).anyMatch { it.subPhase == VotingSubPhase.PK_SPEECH.name } // tied players speak, then re-vote
 
         // Verify existing votes were deleted
         verify(voteRepository).deleteAll(any<Collection<Vote>>())
@@ -345,7 +345,7 @@ class VotingPipelineSheriffWeightTest {
 
         val gameCaptor = argumentCaptor<Game>()
         verify(gameRepository, atLeastOnce()).save(gameCaptor.capture())
-        assertThat(gameCaptor.allValues).anyMatch { it.subPhase == VotingSubPhase.RE_VOTING.name }
+        assertThat(gameCaptor.allValues).anyMatch { it.subPhase == VotingSubPhase.PK_SPEECH.name } // tied players speak, then re-vote
     }
 
     // ── Test Case 8: Sheriff vote creates tie in revote ───────────────────────

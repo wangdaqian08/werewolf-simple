@@ -57,6 +57,7 @@ import {
   waitForVotingSubPhase,
 } from './helpers/state-polling'
 import { attachCompositeOnFailure } from './helpers/composite-screenshot'
+import { finishDaySpeeches } from './helpers/speeches'
 
 // ── Audio manifest ──────────────────────────────────────────────────────────
 
@@ -360,6 +361,7 @@ test.describe('Full 7p game audio — every transition fires every cue', () => {
       // Reveal first (host-only DOM action).
       await hostPage.getByTestId('day-reveal-result').click()
       // Then start vote.
+      await finishDaySpeeches(hostPage)
       await hostPage.getByTestId('day-start-vote').click()
       await waitForVotingSubPhase(hostPage, gameId, 'VOTING', 15_000)
 

@@ -9,7 +9,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import DayPhase from '@/components/DayPhase.vue'
 import ActionMenu from '@/components/ActionMenu.vue'
-import type { DayPhaseState, GamePlayer, GameSettings } from '@/types'
+import type { DayPhaseState, GamePlayer, GameSettings, SpeechState } from '@/types'
 
 vi.mock('@/services/gameService', () => ({
   gameService: {
@@ -203,11 +203,22 @@ describe('DayPhase — daySkipVoting host footer', () => {
   })
   it('host timer presets come from the backend (1:15 and 3:00)', () => {
     const wrapper = mount(DayPhase, {
-      props: { ...hostProps, dayPhase: makeDay('RESULT_REVEALED'), timerPresets: [75, 180] },
+      props: {
+        ...hostProps,
+        dayPhase: makeDay('RESULT_REVEALED'),
+        timerPresets: [75, 180],
+        speech: {
+          stage: 'DAY',
+          status: 'WAITING',
+          currentIdx: 0,
+          currentSpeakerId: 'u1',
+          order: [{ userId: 'u1', seatIndex: 1, nickname: 'Alice', out: false }],
+        },
+      },
     })
-    expect(wrapper.find('[data-testid="phase-countdown-start-75"]').text()).toBe('1:15')
-    expect(wrapper.find('[data-testid="phase-countdown-start-180"]').text()).toBe('3:00')
-    expect(wrapper.find('[data-testid="phase-countdown-start-120"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="speech-start-75"]').text()).toContain('1:15')
+    expect(wrapper.find('[data-testid="speech-start-180"]').text()).toContain('3:00')
+    expect(wrapper.find('[data-testid="speech-start-120"]').exists()).toBe(false)
   })
 
   it('RESULT_REVEALED + daySkipVoting=true → clicking "進入夜晚" emits continueToNight', async () => {
@@ -789,6 +800,160 @@ describe('DayPhase — Chinese UI shows Chinese only', () => {
       props: { ...BASE_PROPS, myUserId, dayPhase: makeDay('RESULT_REVEALED') },
     })
     expect(wrapper.text()).not.toContain(english)
+  })
+})
+
+describe('DayPhase — speech order and the vote gate', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  // Seats 1..6; seat 4 is out; u3 holds the badge; u1 is the host.
+  const SIX: GamePlayer[] = [1, 2, 3, 4, 5, 6].map((n) => ({
+    userId: `u${n}`,
+    nickname: `P${n}`,
+    seatIndex: n,
+    isAlive: n !== 4,
+    isSheriff: n === 3,
+  }))
+  const choosingState = (chooserUserId: string): SpeechState => ({
+    stage: 'DAY',
+    status: 'CHOOSING',
+    order: [],
+    currentIdx: 0,
+    chooserUserId,
+  })
+  const orderState = (status: SpeechState['status']): SpeechState => ({
+    stage: 'DAY',
+    status,
+    currentIdx: status === 'DONE' ? 2 : 0,
+    currentSpeakerId: status === 'DONE' ? null : 'u5',
+    order: [
+      { userId: 'u5', seatIndex: 5, nickname: 'P5', out: false },
+      { userId: 'u3', seatIndex: 3, nickname: 'P3', out: false },
+    ],
+  })
+  const day = (props: Record<string, unknown>) =>
+    mount(DayPhase, {
+      props: {
+        gameId: 1,
+        players: SIX,
+        myUserId: 'u3',
+        isHost: false,
+        actionPending: false,
+        sheriffUserId: 'u3',
+        dayPhase: makeDay('RESULT_REVEALED'),
+        ...props,
+      },
+    })
+  const tid = (id: string) => `[data-testid="${id}"]`
+
+  it('host: "開始投票" is disabled until every speech is done', () => {
+    for (const speech of [choosingState('u3'), orderState('WAITING'), orderState('RUNNING')]) {
+      const w = day({ myUserId: 'u1', isHost: true, speech })
+      expect(w.find(tid('day-start-vote')).attributes('disabled')).toBeDefined()
+    }
+    const done = day({ myUserId: 'u1', isHost: true, speech: orderState('DONE') })
+    expect(done.find(tid('day-start-vote')).attributes('disabled')).toBeUndefined()
+  })
+
+  it('sheriff: pick a seat, pick a direction, confirm — the pick goes up, the order is not built here', async () => {
+    const w = day({ speech: choosingState('u3') })
+    expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
+    expect(w.find(tid('day-order-asc')).attributes('disabled')).toBeDefined()
+    expect(w.find(tid('speech-order-skeleton')).exists()).toBe(true)
+
+    await w.find(tid('day-slot-5')).trigger('click')
+    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('56123') // sheriff 3 last, dead 4 left out
+    expect(w.find(tid('day-order-asc')).text()).toContain('5→6⋯')
+    expect(w.find(tid('day-order-desc')).text()).toContain('5→2⋯')
+
+    await w.find(tid('day-order-desc')).trigger('click')
+    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('52163')
+    await w.find(tid('day-order-confirm')).trigger('click')
+    expect(w.emitted('set-speech-order')).toEqual([['u5', 'DESC']])
+  })
+
+  it('the picked seat goes out before the confirm: the pick is dropped', async () => {
+    const w = day({ speech: choosingState('u3') })
+    await w.find(tid('day-slot-5')).trigger('click')
+    expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeUndefined()
+    await w.setProps({
+      players: SIX.map((p) => (p.userId === 'u5' ? { ...p, isAlive: false } : p)),
+    })
+    expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
+    expect(w.find(tid('speech-order-skeleton')).exists()).toBe(true)
+  })
+
+  it('the sheriff and the dead cannot be picked as the first speaker', async () => {
+    const w = day({ speech: choosingState('u3') })
+    expect(w.find(tid('day-slot-3')).classes()).not.toContain('seat-pickable')
+    expect(w.find(tid('day-slot-4')).classes()).not.toContain('seat-pickable')
+    expect(w.find(tid('day-slot-5')).classes()).toContain('seat-pickable')
+    await w.find(tid('day-slot-3')).trigger('click')
+    await w.find(tid('day-slot-4')).trigger('click')
+    expect(w.find(tid('speech-order-preview')).exists()).toBe(false)
+  })
+
+  it("a pending private shot comes first: the chooser's taps aim the shot, not the order", async () => {
+    // The dead host must set the order (no sheriff) and also holds a night-death shot.
+    const w = day({
+      myUserId: 'u4',
+      isHost: true,
+      sheriffUserId: null,
+      speech: choosingState('u4'),
+      dayPhase: { ...makeDay('RESULT_REVEALED'), canShoot: true },
+    })
+    expect(w.findAll('.seat-pickable')).toHaveLength(0)
+    await w.find(tid('day-slot-5')).trigger('click')
+    expect(w.find(tid('day-hunter-night-shoot')).attributes('disabled')).toBeUndefined()
+  })
+
+  it('everyone else waits: no pickable seats, no direction buttons', () => {
+    const w = day({ myUserId: 'u5', speech: choosingState('u3') })
+    expect(w.findAll('.seat-pickable')).toHaveLength(0)
+    expect(w.find(tid('day-order-confirm')).exists()).toBe(false)
+    expect(w.find(tid('speech-wait-chooser')).exists()).toBe(true)
+  })
+
+  it('host: the action menu offers to set the order while the sheriff has not', async () => {
+    const w = day({
+      myUserId: 'u1',
+      isHost: true,
+      myRole: 'VILLAGER',
+      isAlive: true,
+      speech: choosingState('u3'),
+    })
+    expect(w.findAll('.seat-pickable')).toHaveLength(0)
+    expect(w.findComponent(ActionMenu).props('canSetSpeechOrder')).toBe(true)
+
+    w.findComponent(ActionMenu).vm.$emit('set-speech-order')
+    await w.vm.$nextTick()
+    expect(w.findAll('.seat-pickable')).toHaveLength(4) // living seats 1, 2, 5, 6 — not the sheriff, not the dead
+    expect(w.findComponent(ActionMenu).props('canSetSpeechOrder')).toBe(false)
+    expect(w.find(tid('day-start-vote')).exists()).toBe(false) // the footer holds the picker now
+  })
+
+  it('with no sheriff the host is the chooser and nobody is moved last', async () => {
+    const noSheriff = SIX.map((p) => ({ ...p, isSheriff: false }))
+    const w = day({
+      myUserId: 'u1',
+      isHost: true,
+      players: noSheriff,
+      sheriffUserId: null,
+      speech: choosingState('u1'),
+    })
+    await w.find(tid('day-slot-2')).trigger('click')
+    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('23561')
+  })
+
+  it('no sun arc and no corner timer are left on the day screen', () => {
+    const w = day({
+      speech: orderState('RUNNING'),
+      timer: { remainingMs: 30_000, durationMs: 75_000, running: true },
+    })
+    expect(w.find('.sun-arc-wrap').exists()).toBe(false)
+    expect(w.findAll(tid('phase-countdown'))).toHaveLength(1) // the one inside the speech card
   })
 })
 

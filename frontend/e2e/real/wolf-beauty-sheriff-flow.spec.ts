@@ -54,6 +54,7 @@ import { assertNoBrowserErrors } from './helpers/error-sentinel'
 import { attachCompositeOnFailure, captureSnapshot } from './helpers/composite-screenshot'
 import { cleanupRoomData, swapRoles } from './helpers/test-support'
 import { findRoleLeaks, type PayloadLog, recordPayloads } from './helpers/role-leak'
+import { finishDaySpeeches } from './helpers/speeches'
 
 // WITCH must stay in the list (setupGame role-toggle trap, see memory).
 const ROLES: RoleName[] = [
@@ -320,6 +321,7 @@ async function revealDay(t: Table): Promise<void> {
 /** After the reveal: open the vote, every living player votes `target`, reveal the tally. */
 async function voteOut(t: Table, target: BotInfo): Promise<void> {
   const host = t.game.hostPage
+  await finishDaySpeeches(host)
   await host.getByTestId('day-start-vote').click()
   expect(await waitForVotingSubPhase(host, t.game.gameId, 'VOTING', 15_000)).toBe(true)
   const unvoted = await readUnvotedAlivePlayerIds(host, t.game.gameId)

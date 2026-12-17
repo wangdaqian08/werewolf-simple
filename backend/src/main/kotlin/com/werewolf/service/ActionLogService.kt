@@ -230,6 +230,14 @@ class ActionLogService(
         )
     }
 
+    /** The day speech order, as seat numbers in speaking order. */
+    fun recordSpeechOrder(gameId: Int, dayNumber: Int, seats: List<Int>) {
+        val payload = mapOf("dayNumber" to dayNumber, "seats" to seats)
+        gameEventRepository.save(
+            GameEvent(gameId = gameId, eventType = "SPEECH_ORDER", message = mapper.writeValueAsString(payload))
+        )
+    }
+
     fun recordDeclaredOut(gameId: Int, dayNumber: Int, userId: String, nickname: String, seatIndex: Int) {
         val payload = mapOf("dayNumber" to dayNumber, "userId" to userId, "nickname" to nickname, "seatIndex" to seatIndex)
         gameEventRepository.save(

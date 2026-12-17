@@ -40,7 +40,6 @@ class SheriffService(
         ActionType.SHERIFF_CAMPAIGN -> signUp(request, context)
         ActionType.SHERIFF_QUIT -> quit(request, context)
         ActionType.SHERIFF_START_SPEECH -> startSpeech(request, context)
-        ActionType.SHERIFF_ADVANCE_SPEECH -> advanceSpeech(request, context)
         ActionType.SHERIFF_REVEAL_RESULT -> revealResult(request, context)
         ActionType.SHERIFF_APPOINT -> appoint(request, context)
         ActionType.SHERIFF_PASS -> pass(request, context)
@@ -305,17 +304,13 @@ class SheriffService(
         return GameActionResult.Success()
     }
 
-    private fun advanceSpeech(request: GameActionRequest, context: GameContext): GameActionResult {
-        if (request.actorUserId != context.game.hostUserId)
-            return GameActionResult.Rejected("Only host can advance speeches")
-        val election = context.election ?: return GameActionResult.Rejected("No election in progress")
-        if (election.subPhase != ElectionSubPhase.SPEECH)
-            return GameActionResult.Rejected("Not in SPEECH sub-phase")
-
-        if (election.currentSpeakerIdx == NO_SPEAKER)
-            return GameActionResult.Rejected("Speech order not set yet")
-
-        // Cancel any running timer for the departing candidate before advancing
+    /**
+     * Ends the current speech: stops its countdown and moves to the next running
+     * candidate, or to VOTING when none is left. Used by a
+     * countdown that ran out or was force-ended ([com.werewolf.game.speech.SpeechService]),
+     * and when the current speaker quits or is declared out.
+     */
+    fun advanceToNextSpeaker(context: GameContext, election: SheriffElection) {
         hostTimerService.cancel(context.gameId)
 
         val order = election.speakingOrder?.split(",") ?: emptyList()
@@ -348,7 +343,12 @@ class SheriffService(
                 DomainEvent.PhaseChanged(context.gameId, GamePhase.SHERIFF_ELECTION, ElectionSubPhase.SPEECH.name)
             )
         }
-        return GameActionResult.Success()
+    }
+
+    /** The candidate whose turn it is to speak, or null (not in SPEECH, order not drawn yet). */
+    fun currentSpeakerId(election: SheriffElection): String? {
+        if (election.subPhase != ElectionSubPhase.SPEECH || election.currentSpeakerIdx == NO_SPEAKER) return null
+        return election.speakingOrder?.split(",")?.filter { it.isNotBlank() }?.getOrNull(election.currentSpeakerIdx)
     }
 
     private fun revealResult(request: GameActionRequest, context: GameContext): GameActionResult {
@@ -491,7 +491,7 @@ class SheriffService(
     /**
      * The host drew the first speaker and picked a direction. Clockwise = rising seat
      * numbers, wrapping round; counter-clockwise = falling. Candidates who quit while
-     * the host was drawing stay in the order, so advanceSpeech skips them as before.
+     * the host was drawing stay in the order, so the advance skips them as before.
      */
     private fun setSpeechOrder(request: GameActionRequest, context: GameContext): GameActionResult {
         if (context.room.speechOrder() == SheriffSpeechOrder.RANDOM)
@@ -572,10 +572,13 @@ class SheriffService(
             .firstOrNull { it.userId == request.actorUserId }
             ?: return GameActionResult.Rejected("Not a candidate")
 
+        val wasSpeaking = currentSpeakerId(election) == request.actorUserId
         candidate.status = CandidateStatus.QUIT
         sheriffCandidateRepository.save(candidate)
         if (endCampaignIfNoneRunning(context, election)) return GameActionResult.Success()
         soleRunner(election)?.let { return electSole(election, it, context) }
+        // The speaker quit mid-speech: the next candidate is up, no host action needed.
+        if (wasSpeaking) { advanceToNextSpeaker(context, election); return GameActionResult.Success() }
 
         broadcastAfterCommit(
             context.gameId,
@@ -593,6 +596,7 @@ class SheriffService(
         val election = context.election ?: return
         val electionId = election.id ?: error("Election has no ID")
         val candidates = sheriffCandidateRepository.findByElectionId(electionId)
+        val wasSpeaking = currentSpeakerId(election) == userId
         candidates.firstOrNull { it.userId == userId && it.status == CandidateStatus.RUNNING }?.let {
             it.status = CandidateStatus.QUIT
             sheriffCandidateRepository.save(it)
@@ -608,8 +612,11 @@ class SheriffService(
             ElectionSubPhase.RESULT ->
                 if (userId == election.electedSheriffUserId) endCampaignIfNoneRunning(context, election)
             else ->
-                if (!endCampaignIfNoneRunning(context, election) && election.subPhase == ElectionSubPhase.SPEECH)
-                    soleRunner(election)?.let { electSole(election, it, context) }
+                if (!endCampaignIfNoneRunning(context, election) && election.subPhase == ElectionSubPhase.SPEECH) {
+                    val sole = soleRunner(election)
+                    if (sole != null) electSole(election, sole, context)
+                    else if (wasSpeaking) advanceToNextSpeaker(context, election)
+                }
         }
     }
 

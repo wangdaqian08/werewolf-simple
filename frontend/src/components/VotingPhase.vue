@@ -9,20 +9,13 @@
           {{ $t('vote.phase') }}
         </div>
         <LanguageToggle inline />
-        <div class="day-timer">{{ formattedTime }}</div>
       </header>
 
-      <SunArc
-        :phase-deadline="votingPhase.phaseDeadline"
-        :phase-started="votingPhase.phaseStarted"
-      />
-
-      <!-- RE_VOTING banner -->
-      <div v-if="votingPhase.subPhase === 'RE_VOTING'" class="revote-banner">
+      <!-- Round-2 banner: the PK speeches, then the re-vote -->
+      <div v-if="isRoundTwo" class="revote-banner">
         {{ $t('vote.round2') }}
         <template v-if="pkStage.length">
           <span data-testid="pk-banner">
-            ·
             {{
               $t('vote.pk', { seats: pkSeats.map((s) => $t('common.seat', { n: s })).join(' · ') })
             }}
@@ -32,6 +25,20 @@
       <div v-if="pkStage.includes(myUserId)" class="revote-banner" data-testid="pk-stage-note">
         {{ $t('vote.youAreOnThe') }}
       </div>
+
+      <!-- PK speeches: the tied players speak in seat order; the re-vote opens after the last one -->
+      <SpeechCard
+        v-if="isPkSpeech && speech"
+        :speech="speech"
+        :timer="timer ?? null"
+        :presets="timerPresets"
+        :my-user-id="myUserId"
+        :is-host="isHost"
+        @start="(s) => emit('speech-start', s)"
+        @pause="emit('speech-pause')"
+        @resume="emit('speech-resume')"
+        @end="emit('speech-end')"
+      />
 
       <!-- Below-arch row: my-role-chip on left, right-stack (history / log-fab / Action) on right -->
       <div v-if="myRole || voteHistory?.length" class="role-history-row">
@@ -111,7 +118,9 @@
       </div>
 
       <!-- Before reveal: simple vote count -->
-      <div v-if="!isRevealed" class="vote-count-bar">
+      <!-- PK speeches: no vote is open, so no count and no tally. -->
+      <template v-if="isPkSpeech" />
+      <div v-else-if="!isRevealed" class="vote-count-bar">
         <div class="tally-chip tally-chip-count">
           <span class="tally-votes">{{ votingPhase.votesSubmitted ?? 0 }}</span>
           <span class="tally-sep">/</span>
@@ -230,10 +239,14 @@
 
       <!-- Footer -->
       <footer class="voting-footer">
+        <!-- PK speeches: no vote, no tally — nothing here can clash with the speech card. -->
+        <p v-if="isPkSpeech" class="footer-hint" data-testid="pk-speech-hint">
+          {{ $t('speech.pkInProgress') }}
+        </p>
         <!-- After reveal: host must click Continue; others wait. No auto-advance
              on the frontend — the server is authoritative. A pending private
              shot does not hold the host back: continuing ends it. -->
-        <template v-if="isRevealed">
+        <template v-else-if="isRevealed">
           <template v-if="isHost">
             <div class="vote-actions">
               <button
@@ -466,10 +479,7 @@
       <header class="day-header">
         <div class="day-pill">{{ $t('day.pill', { n: votingPhase.dayNumber }) }}</div>
         <LanguageToggle inline />
-        <div class="day-timer">{{ formattedTime }}</div>
       </header>
-
-      <div class="sun-arc-placeholder" />
 
       <div class="banner-area">
         <div class="banner banner-kill" data-testid="voting-shoot-banner">
@@ -538,10 +548,7 @@
           {{ $t('vote.badge') }}
         </div>
         <LanguageToggle inline />
-        <div class="day-timer">{{ formattedTime }}</div>
       </header>
-
-      <div class="sun-arc-placeholder" />
 
       <!-- Destroyed message replaces banner when badge is burned -->
       <div class="banner-area">
@@ -678,12 +685,14 @@
 <script lang="ts" setup>
 import LanguageToggle from '@/components/LanguageToggle.vue'
 import { roleName } from '@/utils/roleDefinitions'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useScrollLock } from '@/composables/useScrollLock'
 import type {
   GamePlayer,
   GameSettings,
   PlayerRole,
+  SpeechState,
+  TimerState,
   VoteRoundHistory,
   VotingState,
   RoleHistory as RoleHistoryData,
@@ -691,7 +700,7 @@ import type {
 } from '@/types'
 import PlayerSlot from '@/components/PlayerSlot.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
-import SunArc from '@/components/SunArc.vue'
+import SpeechCard from '@/components/SpeechCard.vue'
 import ActionLogDrawer from '@/components/ActionLogDrawer.vue'
 import GameSettingsModal from '@/components/GameSettingsModal.vue'
 import Avatar from '@/components/Avatar.vue'
@@ -716,6 +725,10 @@ const props = defineProps<{
   // sheriff, or a revealed-idiot sheriff. `eliminatedPlayerId` only
   // identifies the voted-out player and gets the hunter-shot case wrong.
   currentSheriffUserId?: string | null
+  /** PK speeches: the speech card state and its countdown. */
+  speech?: SpeechState | null
+  timer?: TimerState | null
+  timerPresets?: number[]
   voteHistory?: VoteRoundHistory[]
   actionPending?: boolean
   gameSettings?: GameSettings | null
@@ -734,6 +747,10 @@ const emit = defineEmits<{
   destroyBadge: []
   'self-destruct': [targetUserId?: string]
   'declare-out': [targetUserId: string]
+  'speech-start': [seconds: number]
+  'speech-pause': []
+  'speech-resume': []
+  'speech-end': []
 }>()
 
 // ── Screen grouping ───────────────────────────────────────────────────────────
@@ -746,6 +763,7 @@ const isVotingScreen = computed(
   () =>
     !isShooter.value &&
     (props.votingPhase.subPhase === 'VOTING' ||
+      props.votingPhase.subPhase === 'PK_SPEECH' ||
       props.votingPhase.subPhase === 'RE_VOTING' ||
       props.votingPhase.subPhase === 'VOTE_RESULT'),
 )
@@ -820,9 +838,9 @@ const hostIsAlive = computed(() => {
 })
 
 // PK re-vote: the tied players (backend-decided); only they can be voted for.
-const pkStage = computed(() =>
-  props.votingPhase.subPhase === 'RE_VOTING' ? (props.votingPhase.pkCandidates ?? []) : [],
-)
+const isPkSpeech = computed(() => props.votingPhase.subPhase === 'PK_SPEECH')
+const isRoundTwo = computed(() => isPkSpeech.value || props.votingPhase.subPhase === 'RE_VOTING')
+const pkStage = computed(() => (isRoundTwo.value ? (props.votingPhase.pkCandidates ?? []) : []))
 const pkSeats = computed(() =>
   props.players
     .filter((p) => pkStage.value.includes(p.userId))
@@ -871,35 +889,6 @@ function selectPlayer(userId: string) {
   localSelected.value = userId
   emit('selectPlayer', userId)
 }
-
-// ── Timer ─────────────────────────────────────────────────────────────────────
-// `now` drives the still-live phase-deadline display (formattedTime) when the
-// server publishes a phaseDeadline. There is deliberately no client-side
-// auto-continue timer anymore: an invisible setTimeout that emitted
-// 'continueVoting' previously fired against HUNTER_SHOOT sub-phases (when a
-// voted-out hunter triggered the shoot flow but tallyRevealed stayed true)
-// and produced 400s on the backend. The host is now the only trigger for
-// VOTING_CONTINUE — matching the same "no invisible frontend timers" rule
-// that removed the seer countdown.
-const now = ref(Date.now())
-let intervalId = 0
-
-onMounted(() => {
-  intervalId = window.setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
-})
-
-onUnmounted(() => {
-  clearInterval(intervalId)
-})
-
-const formattedTime = computed(() => {
-  const remaining = Math.max(0, props.votingPhase.phaseDeadline - now.value) / 1000
-  const m = Math.floor(remaining / 60)
-  const s = Math.floor(remaining % 60)
-  return `${m}:${String(s).padStart(2, '0')}`
-})
 
 // ── Sorted tally ──────────────────────────────────────────────────────────────
 const sortedTally = computed(() =>
@@ -958,6 +947,7 @@ function badgeSlotVariant(player: GamePlayer) {
 
 // ── Tap handlers ──────────────────────────────────────────────────────────────
 function onVotingTap(player: GamePlayer) {
+  if (isPkSpeech.value) return // nobody votes while the tied players speak
   if (!player.isAlive) return
   if (!props.votingPhase.canVote) return
   // Prevent selection after player has already voted or skipped
@@ -989,13 +979,6 @@ function onBadgeTap(player: GamePlayer) {
   flex-direction: column;
   min-height: 100dvh;
   background: var(--bg);
-}
-
-/* SunArc placeholder — keeps layout stable on screens without SunArc */
-.sun-arc-placeholder {
-  width: 100%;
-  height: 3.5rem;
-  flex-shrink: 0;
 }
 
 /* Before-reveal: simple vote count bar */

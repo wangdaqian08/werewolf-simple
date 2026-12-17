@@ -1,24 +1,29 @@
 <template>
   <div class="day-wrap" data-testid="day-wrap">
-    <!-- Header: pill badge left | countdown arc right -->
     <header class="day-header">
       <div class="day-pill">{{ $t('day.pill', { n: dayPhase.dayNumber }) }}</div>
       <LanguageToggle inline />
-      <CountdownArc
-        :remaining-ms="timer?.remainingMs ?? 0"
-        :duration-ms="timer?.durationMs ?? 0"
-        :running="timer?.running ?? false"
-        :is-host="isHost"
-        :presets="timerPresets"
-        @start-timer="(s) => emit('start-timer', s)"
-        @stop-timer="emit('stop-timer')"
-      />
     </header>
 
-    <!-- Sun arc -->
-    <SunArc :phase-deadline="dayPhase.phaseDeadline" :phase-started="dayPhase.phaseStarted" />
+    <!-- Speeches: who speaks, the countdown, the order (or choosing the order) -->
+    <SpeechCard
+      v-if="speech"
+      :speech="speech"
+      :timer="timer ?? null"
+      :presets="timerPresets"
+      :my-user-id="myUserId"
+      :is-host="isHost"
+      :can-choose="choosing"
+      :preview="pickedId ? previewSeats(pickedDir) : null"
+      :slots="aliveBySeat.length"
+      :last-seat="sheriffSeat"
+      @start="(s) => emit('speech-start', s)"
+      @pause="emit('speech-pause')"
+      @resume="emit('speech-resume')"
+      @end="emit('speech-end')"
+    />
 
-    <!-- Below-arch row: my-role-chip on left, log-fab + Action stacked on right -->
+    <!-- Toolbar row: my-role-chip on left, log-fab + Action on right -->
     <div class="below-arch-row">
       <button
         v-if="myRole"
@@ -61,6 +66,8 @@
           :my-user-id="myUserId"
           :is-host="isHost"
           :knight-duel-used="knightDuelUsed"
+          :can-set-speech-order="canProxyOrder"
+          @set-speech-order="hostPicks = true"
           @self-destruct="(target) => emit('self-destruct', target)"
           @knight-duel="(target) => emit('knight-duel', target)"
           @declare-out="(target) => emit('declare-out', target)"
@@ -297,7 +304,8 @@
 
     <!-- Private notes: tap another player to write, or open the overview -->
     <div v-if="canNote" class="notes-bar">
-      <span class="notes-hint">{{ $t('notes.hint') }}</span>
+      <!-- While the order is chosen a seat tap picks the first speaker, so the tap hint would lie. -->
+      <span class="notes-hint">{{ choosing ? '' : $t('notes.hint') }}</span>
       <button class="notes-all" data-testid="notes-all" @click="openNotes(null)">
         📒 {{ $t(hasInsight ? 'notes.overviewTitle' : 'notes.mine')
         }}{{ notedIds.length ? ` ${notedIds.length}` : '' }}
@@ -314,6 +322,11 @@
         :nickname="player.nickname"
         :avatar="player.avatar"
         :variant="slotVariant(player)"
+        :class="{
+          'seat-pickable': pickable(player),
+          'seat-pulse': pickable(player) && !pickedId,
+          'seat-picked': choosing && player.userId === pickedId,
+        }"
         :data-testid="`day-slot-${player.seatIndex}`"
         mode="room"
         @click="onTap(player)"
@@ -358,7 +371,7 @@
     />
 
     <!-- Footer -->
-    <footer class="day-footer">
+    <footer class="day-footer" :class="{ 'day-footer-order': choosing }">
       <!-- Private shot: only the shooter sees shoot/pass. It comes before the
            badge handover and the host controls, since the shooter may be the
            dying sheriff or the host. -->
@@ -417,6 +430,36 @@
         </template>
       </template>
 
+      <!-- Choosing the day order: one row beside the sound button, so the seats stay in view.
+           Each direction button shows how its sequence starts; the card shows all of it. -->
+      <template v-else-if="choosing">
+        <div class="vote-actions">
+          <button
+            v-for="dir in ['ASC', 'DESC'] as const"
+            :key="dir"
+            class="btn btn-secondary order-dir"
+            :class="{ 'order-dir-on': !!pickedId && pickedDir === dir }"
+            :data-testid="`day-order-${dir.toLowerCase()}`"
+            :aria-label="$t(dir === 'ASC' ? 'speech.asc' : 'speech.desc')"
+            :aria-pressed="!!pickedId && pickedDir === dir"
+            :disabled="!pickedId"
+            @click="pickedDir = dir"
+          >
+            <SpeechIcon :name="dir === 'ASC' ? 'up' : 'down'" />
+            {{ pickedId ? `${previewSeats(dir).slice(0, 2).join('→')}⋯` : '?→⋯' }}
+          </button>
+          <button
+            class="btn btn-gold order-confirm"
+            :class="{ 'is-loading': actionPending, 'seat-pulse': !!pickedId && !actionPending }"
+            data-testid="day-order-confirm"
+            :disabled="!pickedId || actionPending"
+            @click="pickedId && emit('set-speech-order', pickedId, pickedDir)"
+          >
+            <SpeechIcon name="check" /> {{ $t('speech.confirm') }}
+          </button>
+        </div>
+      </template>
+
       <template v-else-if="viewRole === 'HOST'">
         <div v-if="dayPhase.subPhase === 'RESULT_HIDDEN'" class="vote-actions">
           <button
@@ -446,10 +489,11 @@
             class="btn btn-gold vote-btn"
             data-testid="day-start-vote"
             :class="{ 'is-loading': actionPending }"
-            :disabled="actionPending"
+            :disabled="actionPending || !speechDone"
             @click="emit('startVote')"
           >
             {{ $t('day.startVote') }}
+            <small v-if="!speechDone" class="start-vote-after">{{ $t('speech.voteAfter') }}</small>
           </button>
         </div>
       </template>
@@ -463,7 +507,9 @@
           <p class="footer-hint">{{ $t('day.waitingForHostTo') }}</p>
         </template>
         <template v-else>
-          <p class="footer-hint">{{ $t('day.waitingForHostTo2') }}</p>
+          <p class="footer-hint">
+            {{ speech && !speechDone ? $t('speech.inProgress') : $t('day.waitingForHostTo2') }}
+          </p>
         </template>
       </template>
 
@@ -500,18 +546,19 @@ import type {
   GamePlayer,
   GameSettings,
   PlayerRole,
+  SpeechState,
   TimerState,
   RoleHistory as RoleHistoryData,
   MyTask,
 } from '@/types'
 import PlayerSlot from '@/components/PlayerSlot.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
-import SunArc from '@/components/SunArc.vue'
 import ActionLogDrawer from '@/components/ActionLogDrawer.vue'
 import PlayerNotesSheet from '@/components/PlayerNotesSheet.vue'
 import GameSettingsModal from '@/components/GameSettingsModal.vue'
 import ActionMenu from '@/components/ActionMenu.vue'
-import CountdownArc from '@/components/CountdownArc.vue'
+import SpeechCard from '@/components/SpeechCard.vue'
+import SpeechIcon from '@/components/SpeechIcon.vue'
 
 const props = defineProps<{
   gameId: number
@@ -520,6 +567,8 @@ const props = defineProps<{
   myUserId: string
   isHost: boolean
   timer?: TimerState | null
+  /** The speech card state; null before the reveal and on a day with no vote. */
+  speech?: SpeechState | null
   roleHistory?: RoleHistoryData | null
   myTask?: MyTask | null
   /** 混血兒 only: my 榜樣, for the role card. */
@@ -592,9 +641,72 @@ const emit = defineEmits<{
   destroyBadge: []
   hunterShoot: [targetId: string]
   hunterPass: []
-  'start-timer': [seconds: number]
-  'stop-timer': []
+  'set-speech-order': [startUserId: string, direction: 'ASC' | 'DESC']
+  'speech-start': [seconds: number]
+  'speech-pause': []
+  'speech-resume': []
+  'speech-end': []
 }>()
+
+// ── Choosing the day speech order ────────────────────────────────────────────
+// The backend builds and checks the order; this only lets the chooser pick a seat and a
+// direction, and previews the result. The sheriff chooses; the host may do it instead
+// (行動 → 代選發言順序) when the sheriff does not.
+const hostPicks = ref(false)
+const pickedId = ref<string | null>(null)
+const pickedDir = ref<'ASC' | 'DESC'>('ASC')
+const orderAwaited = computed(() => props.speech?.status === 'CHOOSING')
+// A private shot or the badge handover owns the seats and the footer first.
+const choosing = computed(
+  () =>
+    orderAwaited.value &&
+    !isHunterNightShoot.value &&
+    !isBadgeHandover.value &&
+    (props.speech?.chooserUserId === props.myUserId || (props.isHost && hostPicks.value)),
+)
+const canProxyOrder = computed(
+  () =>
+    orderAwaited.value &&
+    props.isHost &&
+    !choosing.value &&
+    !isHunterNightShoot.value &&
+    !isBadgeHandover.value,
+)
+const speechDone = computed(() => props.speech?.status === 'DONE')
+const aliveBySeat = computed(() =>
+  props.players.filter((p) => p.isAlive).sort((a, b) => a.seatIndex - b.seatIndex),
+)
+const aliveSheriff = computed(() => aliveBySeat.value.find((p) => p.userId === props.sheriffUserId))
+const sheriffSeat = computed(() => aliveSheriff.value?.seatIndex ?? null)
+
+function pickable(player: GamePlayer) {
+  return choosing.value && player.isAlive && player.userId !== aliveSheriff.value?.userId
+}
+
+/** Preview only: the seats in the order the pick would give (the sheriff last). */
+function previewSeats(dir: 'ASC' | 'DESC'): number[] {
+  const ring = dir === 'ASC' ? aliveBySeat.value : [...aliveBySeat.value].reverse()
+  const i = ring.findIndex((p) => p.userId === pickedId.value)
+  if (i < 0) return []
+  const run = [...ring.slice(i), ...ring.slice(0, i)]
+  const sheriff = aliveSheriff.value
+  const order = sheriff ? [...run.filter((p) => p !== sheriff), sheriff] : run
+  return order.map((p) => p.seatIndex)
+}
+
+// The picked seat went out (declared out, shot, duel) before the confirm: pick again.
+watch(
+  () => props.players.find((p) => p.userId === pickedId.value),
+  (picked) => {
+    if (pickedId.value && !(picked && pickable(picked))) pickedId.value = null
+  },
+)
+watch(orderAwaited, (open) => {
+  if (!open) {
+    pickedId.value = null
+    hostPicks.value = false
+  }
+})
 
 type ViewRole = 'HOST' | 'DEAD' | 'ALIVE' | 'GUEST'
 
@@ -661,6 +773,10 @@ function slotVariant(player: GamePlayer) {
 }
 
 function onTap(player: GamePlayer) {
+  if (pickable(player)) {
+    pickedId.value = player.userId
+    return
+  }
   if (isHunterNightShoot.value) {
     onHunterTap(player)
     return
@@ -674,6 +790,36 @@ function onTap(player: GamePlayer) {
 </script>
 
 <style scoped>
+/* The row sits to the left of the floating sound button instead of above its clearance. */
+.day-footer-order {
+  padding: 0.625rem 5.25rem calc(0.875rem + env(safe-area-inset-bottom)) 1rem;
+}
+.order-dir,
+.order-confirm {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 3rem;
+  padding: 0 0.375rem;
+  white-space: nowrap;
+}
+.order-confirm {
+  flex-grow: 1.1;
+}
+.order-dir {
+  font-size: 0.9375rem;
+  font-family: 'Noto Serif SC', serif;
+  font-variant-numeric: tabular-nums;
+}
+.order-dir-on {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.start-vote-after {
+  font-weight: 500;
+  font-size: 0.75rem;
+  margin-left: 0.375rem;
+}
 .notes-bar {
   display: flex;
   align-items: center;

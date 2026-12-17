@@ -47,6 +47,7 @@ import {
   MOCK_WALLET,
 } from './data'
 import { mockStompClient } from './mockStompClient'
+import { createMockSpeech } from './speech'
 import type {
   AudioSequence,
   DayPhaseState,
@@ -151,10 +152,19 @@ const SHERIFF_PRESETS: Record<string, SheriffElectionState> = {
   TIED: MOCK_SHERIFF_TIED,
 }
 
+// The speech card and its countdown are added to every state that leaves the mock.
+const mockSpeech = createMockSpeech(
+  () => mockGameState,
+  (s) => {
+    mockGameState = s
+  },
+  () => pushGameStateUpdate(),
+)
+
 function pushGameStateUpdate() {
   mockStompClient.fireNow(`/topic/game/${mockGameState.gameId}`, {
     type: 'GAME_STATE_UPDATE',
-    payload: mockGameState,
+    payload: mockSpeech.decorate(mockGameState),
   })
 }
 
@@ -451,6 +461,24 @@ export function setupMocks() {
     if (!DAY_SCENARIOS[scenario]) return [400, { error: 'Unknown scenario' }]
     // Use factory for fresh deadlines on each debug call
     mockGameState = makeDayScenario(scenario as Parameters<typeof makeDayScenario>[0])
+    mockSpeech.reset()
+    pushGameStateUpdate()
+    return [200]
+  })
+
+  // POST /debug/day/speech { preset: 'CHOOSING' | 'WAITING' | 'RUNNING' | 'DONE' }
+  // Puts the day speeches in that state without tapping through every speaker.
+  mock.onPost('/debug/day/speech').reply((config) => {
+    const { preset } = JSON.parse(config.data ?? '{}')
+    mockSpeech.preset(preset)
+    pushGameStateUpdate()
+    return [200]
+  })
+
+  // POST /debug/voting/pk { pkCandidates: string[] } — a tied vote: PK speeches before the re-vote.
+  mock.onPost('/debug/voting/pk').reply((config) => {
+    const { pkCandidates } = JSON.parse(config.data ?? '{}')
+    mockSpeech.openPk(pkCandidates)
     pushGameStateUpdate()
     return [200]
   })
@@ -603,7 +631,7 @@ export function setupMocks() {
   })
 
   // ── Game ──────────────────────────────────────────────────────────────────────
-  mock.onGet(/\/game\/[^/]+\/state/).reply(() => [200, mockGameState])
+  mock.onGet(/\/game\/[^/]+\/state/).reply(() => [200, mockSpeech.decorate(mockGameState)])
   mock.onGet(/\/game\/result/).reply((_config) => [200, MOCK_GAME_RESULT])
   mock.onGet(/\/game\/[^/]+\/events/).reply(() => [200, MOCK_ACTION_LOG])
   mock.onGet(/\/game\/[^/]+\/notes$/).reply(() => [200, mockNotes])
@@ -663,6 +691,7 @@ export function setupMocks() {
     .reply(() => [200, asMixedBlood() ? MOCK_GAME_REVIEW_MIXED_BLOOD : MOCK_GAME_REVIEW])
   mock.onPost('/game/action').reply((config) => {
     const { actionType, targetId, payload } = JSON.parse(config.data ?? '{}')
+    if (mockSpeech.handle(actionType, targetId, payload)) return [200, { success: true }]
     if (actionType === 'MIXED_BLOOD_PICK') {
       // The real server keeps the pick private and shows it on the next state fetch.
       const t = mockGameState.players.find((p) => p.userId === targetId)
@@ -838,22 +867,6 @@ export function setupMocks() {
         mockGameState = {
           ...mockGameState,
           sheriffElection: { ...e, speakingOrder: order, currentSpeakerId: order[0] },
-        }
-        pushGameStateUpdate()
-      } else if (actionType === 'SHERIFF_ADVANCE_SPEECH') {
-        const order = e.speakingOrder ?? []
-        const currentIdx = order.indexOf(e.currentSpeakerId ?? '')
-        const nextIdx = currentIdx + 1
-        if (nextIdx >= order.length) {
-          mockGameState = {
-            ...mockGameState,
-            sheriffElection: { ...e, subPhase: 'VOTING', currentSpeakerId: undefined },
-          }
-        } else {
-          mockGameState = {
-            ...mockGameState,
-            sheriffElection: { ...e, currentSpeakerId: order[nextIdx] },
-          }
         }
         pushGameStateUpdate()
       } else if (actionType === 'SHERIFF_VOTE') {
@@ -1278,6 +1291,8 @@ export function setupMocks() {
 
     // Day Phase
     dayScenario: (scenario: string) => http.post('/debug/day/scenario', { scenario }),
+    daySpeech: (preset: string) => http.post('/debug/day/speech', { preset }),
+    votingPk: (pkCandidates: string[]) => http.post('/debug/voting/pk', { pkCandidates }),
     dayPhase: (preset: string) => http.post('/debug/day/phase', { preset }),
     dayReveal: () => http.post('/debug/day/reveal'),
 

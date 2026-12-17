@@ -81,7 +81,7 @@ const NIGHT_SUBS = new Set([
 // shot is private and has no sub-phase.
 const DAY_SUBS = new Set(['RESULT_HIDDEN', 'RESULT_REVEALED', 'BADGE_HANDOVER'])
 
-const VOTING_SUBS = new Set(['VOTING', 'RE_VOTING', 'VOTE_RESULT', 'BADGE_HANDOVER'])
+const VOTING_SUBS = new Set(['VOTING', 'PK_SPEECH', 'RE_VOTING', 'VOTE_RESULT', 'BADGE_HANDOVER'])
 
 const SHERIFF_SUBS = new Set(['SIGNUP', 'SPEECH', 'VOTING', 'RESULT', 'TIED'])
 

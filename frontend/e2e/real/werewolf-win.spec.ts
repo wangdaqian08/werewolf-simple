@@ -27,6 +27,7 @@ import {
   waitForVoteRegistered,
   waitForVotingSubPhase,
 } from './helpers/state-polling'
+import { finishDaySpeeches, finishPkSpeeches } from './helpers/speeches'
 
 let ctx: GameContext
 
@@ -282,6 +283,7 @@ test.describe('Werewolf win — result screen shows all roles', () => {
     }
 
     // Host starts vote
+    await finishDaySpeeches(hostPage)
     const startVoteBtn = hostPage.getByTestId('day-start-vote')
     await startVoteBtn.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {})
     if (await startVoteBtn.isVisible()) {
@@ -349,7 +351,9 @@ test.describe('Werewolf win — result screen shows all roles', () => {
         await waitForPhaseIn(ctx.hostPage, ctx.gameId, ['NIGHT', 'GAME_OVER'], 15_000)
         break
       }
-      // A tie auto-opened the next round: the host's browser renders RE_VOTING.
+      // A tie: the tied players speak (PK_SPEECH), then the re-vote opens and the
+      // host's browser renders RE_VOTING.
+      await finishPkSpeeches(hostPage)
       await waitForUiSubPhase(hostPage, 'RE_VOTING')
     }
   }

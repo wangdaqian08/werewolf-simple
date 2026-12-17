@@ -40,6 +40,7 @@ import org.springframework.test.context.ActiveProfiles
 @ActiveProfiles("test")
 class BlackWolfKingShootIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -198,6 +199,7 @@ class BlackWolfKingShootIntegrationTest {
     private fun voteOut(room: Room6, gameId: Int, target: TestPlayer) {
         saveNight(gameId, wolfTarget = null)
         reveal(room, gameId)
+        daySpeeches.finish(gameId)
         ok(room.host.token, gameId, "DAY_ADVANCE")
         room.all.filter { it != target && alive(gameId, it.userId) }
             .forEach { ok(it.token, gameId, "SUBMIT_VOTE", target.userId) }

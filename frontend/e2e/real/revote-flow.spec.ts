@@ -25,6 +25,7 @@ import {
   waitForUiSubPhase,
   waitForVoteRegistered,
 } from './helpers/state-polling'
+import { finishDaySpeeches, finishPkSpeeches } from './helpers/speeches'
 
 let ctx: GameContext
 
@@ -56,21 +57,28 @@ async function readAlivePlayersNonHost(
 }
 
 /**
- * After VOTING_REVEAL_TALLY: the backend lands on VOTE_RESULT (decisive) or
- * RE_VOTING (tie). Returns the sub-phase it reached, or whatever it shows
- * after 6 s — a second consecutive tie leaves DAY_VOTING altogether.
+ * After VOTING_REVEAL_TALLY: the backend lands on VOTE_RESULT (decisive) or, on a tie,
+ * on PK_SPEECH — the tied players speak, then RE_VOTING opens by itself. This ends those
+ * speeches and returns the sub-phase reached (VOTE_RESULT or RE_VOTING), or whatever it
+ * shows after 6 s — a second consecutive tie leaves DAY_VOTING altogether.
  */
 async function waitForTallyOutcome(hostPage: Page, gameId: string): Promise<string | null> {
   let sub: string | null = null
-  await waitForCondition(
-    async () => {
-      sub = await readVotingSubPhase(hostPage, gameId)
-      return sub === 'VOTE_RESULT' || sub === 'RE_VOTING'
-    },
-    'tally outcome (VOTE_RESULT or RE_VOTING)',
-    6_000,
-    300,
-  ).catch(() => {})
+  const settle = (targets: string[], label: string) =>
+    waitForCondition(
+      async () => {
+        sub = await readVotingSubPhase(hostPage, gameId)
+        return sub !== null && targets.includes(sub)
+      },
+      label,
+      6_000,
+      300,
+    ).catch(() => {})
+  await settle(['VOTE_RESULT', 'PK_SPEECH', 'RE_VOTING'], 'tally outcome')
+  if (sub === 'PK_SPEECH') {
+    await finishPkSpeeches(hostPage)
+    await settle(['RE_VOTING'], 're-vote open after the PK speeches')
+  }
   return sub
 }
 
@@ -362,6 +370,7 @@ test.describe('Voting tie → revote → game proceeds', () => {
     await waitForUiSubPhase(hostPage, 'RESULT_REVEALED')
 
     // Host starts vote
+    await finishDaySpeeches(hostPage)
     const startVoteBtn = hostPage.getByTestId('day-start-vote')
     await startVoteBtn.waitFor({ state: 'visible', timeout: 10_000 })
     await startVoteBtn.click()
@@ -636,6 +645,7 @@ test.describe('Voting tie → revote → game proceeds', () => {
           await revealBtn.click()
           if ((await waitForDayRevealed(ctx.hostPage, ctx.gameId)) === 'GAME_OVER') continue
         }
+        await finishDaySpeeches(ctx.hostPage)
         const startVoteBtn = ctx.hostPage.getByTestId('day-start-vote')
         if (await startVoteBtn.isVisible().catch(() => false)) {
           await startVoteBtn.click()

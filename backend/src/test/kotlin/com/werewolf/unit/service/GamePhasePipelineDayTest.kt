@@ -206,8 +206,18 @@ class GamePhasePipelineDayTest {
     }
 
     @Test
+    fun `dayAdvance - rejected while a speech is still to come`() {
+        for ((order, idx) in listOf(null to null, "u1,u2" to 0, "u1,u2" to 1)) {
+            val game = game(subPhase = DaySubPhase.RESULT_REVEALED.name).also { it.speechOrder = order; it.speechIdx = idx }
+            val result = pipeline.dayAdvance(req(hostId, ActionType.DAY_ADVANCE), ctx(game))
+            assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
+            assertThat(game.phase).isEqualTo(GamePhase.DAY_DISCUSSION)
+        }
+    }
+
+    @Test
     fun `dayAdvance - success, transitions to VOTING phase and broadcasts`() {
-        val game = game(subPhase = DaySubPhase.RESULT_REVEALED.name)
+        val game = game(subPhase = DaySubPhase.RESULT_REVEALED.name).also { it.speechOrder = "u1,u2"; it.speechIdx = 2 }
         whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
 
         val result = pipeline.dayAdvance(req(hostId, ActionType.DAY_ADVANCE), ctx(game))

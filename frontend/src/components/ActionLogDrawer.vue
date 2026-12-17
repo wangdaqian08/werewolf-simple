@@ -238,6 +238,14 @@
                 </div>
               </div>
 
+              <!-- The day's speech order, set by the sheriff or the host -->
+              <div v-if="round.speechOrder" class="log-section" data-testid="log-speech-order">
+                <div class="section-title">{{ $t('speech.order') }}</div>
+                <div class="log-row">
+                  <span class="log-name">{{ round.speechOrder.join(' → ') }}</span>
+                </div>
+              </div>
+
               <!-- Declared out by the host (the player left the game) -->
               <div v-if="round.declaredOuts.length > 0" class="log-section">
                 <div class="section-title">{{ $t('log.declaredOut') }}</div>
@@ -286,6 +294,7 @@ interface Round {
   selfDestructs: SelfDestructPayload[]
   knightDuels: KnightDuelPayload[]
   declaredOuts: NightDeathPayload[] // same payload shape: day, userId, nickname, seat
+  speechOrder: number[] | null // seat numbers in speaking order
 }
 
 const loading = ref(false)
@@ -307,6 +316,7 @@ function buildRounds(entries: ActionLogEntry[]): Round[] {
         selfDestructs: [],
         knightDuels: [],
         declaredOuts: [],
+        speechOrder: null,
       })
     }
     return map.get(day)!
@@ -343,6 +353,9 @@ function buildRounds(entries: ActionLogEntry[]): Round[] {
         break
       case 'DECLARED_OUT':
         getOrCreate(day).declaredOuts.push(payload as NightDeathPayload)
+        break
+      case 'SPEECH_ORDER':
+        getOrCreate(day).speechOrder = (payload as { seats: number[] }).seats
         break
     }
   }

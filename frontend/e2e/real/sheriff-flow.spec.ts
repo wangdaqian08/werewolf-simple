@@ -10,7 +10,7 @@ import {actName, type RoleName, sheriff} from './helpers/shell-runner'
 import {verifyAllBrowsersPhase,} from './helpers/assertions'
 import {attachCompositeOnFailure, captureSnapshot} from './helpers/composite-screenshot'
 import {waitForCondition} from './helpers/state-polling'
-import {setSheriffSpeechOrderViaDom} from './helpers/flow-drivers'
+import {advanceAllSheriffSpeeches, setSheriffSpeechOrderViaDom} from './helpers/flow-drivers'
 import {driveMinimalNight1ViaDom} from './helpers/night-driver'
 
 let ctx: GameContext
@@ -326,23 +326,17 @@ test.describe('Sheriff election — multi-browser STOMP verification', () => {
       await expect(page.locator('.sheriff-wrap')).toBeVisible({ timeout: 10_000 })
     }
 
-    // Advance every speech via the DOM `sheriff-advance-speech` button. Loop
-    // until the sub-phase auto-transitions out of SPEECH (backend advances
-    // to VOTING after the last speaker) — NOT a fixed iteration count.
-    // SheriffElection.vue:115,128,182 only renders the button while in
-    // SPEECH, so its disappearance is the same signal as the sub-phase
-    // change. 20 is just a safety cap.
-    const advanceBtn = ctx.hostPage.getByTestId('sheriff-advance-speech')
-    for (let i = 0; i < 20; i++) {
-      const sub = await readSheriffSubPhase(ctx.hostPage, ctx.gameId)
-      if (sub !== 'SPEECH') break
-      const reappeared = await advanceBtn
-          .waitFor({ state: 'visible', timeout: 5_000 })
-          .then(() => true)
-          .catch(() => false)
-      if (!reappeared) continue
-      await advanceBtn.click()
+    // Everyone sees the same speech card: the current speaker and the order strip.
+    const firstSpeakerCard = ctx.hostPage.getByTestId('speech-current-speaker')
+    await expect(firstSpeakerCard).toHaveAttribute('data-seat', String(orderSeats[0]))
+    for (const [, page] of Array.from(ctx.pages.entries())) {
+      await expect(page.getByTestId('speech-card')).toHaveAttribute('data-stage', 'SHERIFF')
+      await expect(page.getByTestId('sheriff-advance-speech')).toHaveCount(0)
     }
+
+    // The host ends every speech on the card (start, then force-end). The backend moves
+    // to VOTING by itself after the last speaker — NOT a fixed iteration count.
+    await advanceAllSheriffSpeeches(ctx.hostPage, ctx.gameId)
 
     // After all speeches, backend should be in VOTING. Assert it — if not,
     // the test fails loudly instead of silently leaving the phase wrong.

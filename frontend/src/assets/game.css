@@ -71,14 +71,6 @@
   color: var(--border);
 }
 
-.day-timer {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 2rem;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1;
-}
-
 /* ── Banner area ───────────────────────────────────────────────────────────── */
 
 .banner-area {
@@ -156,8 +148,13 @@
 
 /* ── Game footer ───────────────────────────────────────────────────────────── */
 
+/* Pinned to the bottom: the main action stays in view while the seats scroll above it. */
 .day-footer,
 .voting-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
   padding: 0.75rem 1rem var(--fab-clearance);
   border-top: 1px solid var(--border-l);
   background: var(--paper);
@@ -297,4 +294,33 @@
 
 .tally-muted {
   color: var(--muted);
+}
+
+/* ── Choosing the speech order: seats that can be picked ───────────────────── */
+
+.player-slot.seat-pickable {
+  border: 1px dashed var(--gold);
+  cursor: pointer;
+}
+.player-slot.seat-picked {
+  border: 1px solid var(--gold);
+  background: rgba(160, 120, 48, 0.16);
+  box-shadow: 0 0 0 2px rgba(160, 120, 48, 0.35);
+}
+.seat-pulse {
+  animation: seat-pulse 1.4s ease-in-out infinite;
+}
+@keyframes seat-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(160, 120, 48, 0.5);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px rgba(160, 120, 48, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-pulse {
+    animation: none;
+  }
 }

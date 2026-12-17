@@ -250,7 +250,7 @@ class SheriffServiceTest {
         assertThat((result as GameActionResult.Rejected).reason).contains("Sign-up period is over")
     }
 
-    // ── Group 2c: advanceSpeech() action ──────────────────────────────────────
+    // ── Group 2c: advanceToNextSpeaker() ──────────────────────────────────────
 
     @Test
     fun `startSpeech - candidates wait in seat order with nobody speaking`() {
@@ -397,7 +397,7 @@ class SheriffServiceTest {
     }
 
     @Test
-    fun `setSpeechOrder - a candidate who quit meanwhile keeps a slot so advanceSpeech skips them`() {
+    fun `setSpeechOrder - a candidate who quit meanwhile keeps a slot so the advance skips them`() {
         val election = undecided(running = listOf("c:2", "c:7", "c:10"), quit = listOf("c:5"))
 
         setOrder(election, "c:2", "CLOCKWISE")
@@ -424,19 +424,6 @@ class SheriffServiceTest {
         val started = undecided().also { it.currentSpeakerIdx = 0 }
         assertThat((setOrder(started, "c:7", "CLOCKWISE") as GameActionResult.Rejected).reason).contains("before the first speech")
         assertThat(started.speakingOrder).isEqualTo("c:2,c:5,c:7,c:10")
-    }
-
-    @Test
-    fun `advanceSpeech - rejected until the host has set the order`() {
-        val election = undecided()
-
-        val result = sheriffService.handle(
-            GameActionRequest(gameId, hostId, ActionType.SHERIFF_ADVANCE_SPEECH),
-            context(election = election, players = orderPlayers),
-        )
-
-        assertThat((result as GameActionResult.Rejected).reason).contains("Speech order not set")
-        assertThat(election.subPhase).isEqualTo(ElectionSubPhase.SPEECH)
     }
 
     @Test
@@ -537,7 +524,7 @@ class SheriffServiceTest {
     }
 
     @Test
-    fun `advanceSpeech - advances to next RUNNING candidate, skipping QUIT`() {
+    fun `advanceToNextSpeaker - advances to next RUNNING candidate, skipping QUIT`() {
         // Speaking order: guest (idx 0), quit:001 (idx 1, QUIT), other:001 (idx 2, RUNNING)
         val quitId = "quit:001"
         val nextId = "other:001"
@@ -557,16 +544,14 @@ class SheriffServiceTest {
         whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(candidates)
         whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
 
-        val req = GameActionRequest(gameId, hostId, ActionType.SHERIFF_ADVANCE_SPEECH)
-        val result = sheriffService.handle(req, ctx)
+        sheriffService.advanceToNextSpeaker(ctx, election)
 
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
         assertThat(election.currentSpeakerIdx).isEqualTo(2) // skipped idx 1 (QUIT)
         assertThat(election.subPhase).isEqualTo(ElectionSubPhase.SPEECH)
     }
 
     @Test
-    fun `advanceSpeech - transitions to VOTING when all candidates have spoken`() {
+    fun `advanceToNextSpeaker - transitions to VOTING when all candidates have spoken`() {
         val speakingOrder = guestId
         val election = election(
             subPhase = ElectionSubPhase.SPEECH,
@@ -581,15 +566,13 @@ class SheriffServiceTest {
         whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(candidates)
         whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
 
-        val req = GameActionRequest(gameId, hostId, ActionType.SHERIFF_ADVANCE_SPEECH)
-        val result = sheriffService.handle(req, ctx)
+        sheriffService.advanceToNextSpeaker(ctx, election)
 
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
         assertThat(election.subPhase).isEqualTo(ElectionSubPhase.VOTING)
     }
 
     @Test
-    fun `advanceSpeech - transitions to VOTING when remaining candidates are all QUIT`() {
+    fun `advanceToNextSpeaker - transitions to VOTING when remaining candidates are all QUIT`() {
         val quitId = "quit:001"
         val speakingOrder = "$guestId,$quitId"
         val election = election(
@@ -606,26 +589,43 @@ class SheriffServiceTest {
         whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(candidates)
         whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
 
-        val req = GameActionRequest(gameId, hostId, ActionType.SHERIFF_ADVANCE_SPEECH)
-        val result = sheriffService.handle(req, ctx)
+        sheriffService.advanceToNextSpeaker(ctx, election)
 
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
         assertThat(election.subPhase).isEqualTo(ElectionSubPhase.VOTING)
     }
 
-    @Test
-    fun `advanceSpeech - rejected when actor is not host`() {
-        val election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = guestId)
-        val ctx = context(election = election)
+    // ── Group 3: quitCampaign() auto-night ────────────────────────────────────
 
-        val req = GameActionRequest(gameId, guestId, ActionType.SHERIFF_ADVANCE_SPEECH)
-        val result = sheriffService.handle(req, ctx)
-
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
-        assertThat((result as GameActionResult.Rejected).reason).contains("host")
+    /** Three candidates in SPEECH, [speakerIdx] speaking; [quitter] sends SHERIFF_QUIT_CAMPAIGN. */
+    private fun quitMidSpeech(speakerIdx: Int, quitter: String): SheriffElection {
+        val ids = listOf(guestId, "other:001", "other:002")
+        val election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = ids.joinToString(","))
+        election.currentSpeakerIdx = speakerIdx
+        val candidates = ids.map { SheriffCandidate(electionId = electionId, userId = it, status = CandidateStatus.RUNNING) }
+        whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(candidates)
+        whenever(sheriffCandidateRepository.save(any<SheriffCandidate>())).thenAnswer { it.arguments[0] }
+        val result = sheriffService.handle(
+            GameActionRequest(gameId, quitter, ActionType.SHERIFF_QUIT_CAMPAIGN),
+            context(election = election, players = ids.mapIndexed { i, id -> player(id, i + 1) } + player(hostId, 9)),
+        )
+        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+        return election
     }
 
-    // ── Group 3: quitCampaign() auto-night ────────────────────────────────────
+    @Test
+    fun `quitCampaign - the current speaker quitting passes the turn on and stops the countdown`() {
+        val election = quitMidSpeech(speakerIdx = 0, quitter = guestId)
+        assertThat(election.currentSpeakerIdx).isEqualTo(1)
+        assertThat(election.subPhase).isEqualTo(ElectionSubPhase.SPEECH)
+        verify(hostTimerService).cancel(gameId)
+    }
+
+    @Test
+    fun `quitCampaign - a candidate who is not speaking quits, the speaker keeps the turn and the countdown`() {
+        val election = quitMidSpeech(speakerIdx = 0, quitter = "other:002")
+        assertThat(election.currentSpeakerIdx).isEqualTo(0)
+        verify(hostTimerService, never()).cancel(any())
+    }
 
     @Test
     fun `quitCampaign - broadcasts SPEECH update when two or more running candidates remain`() {
@@ -1572,7 +1572,7 @@ class SheriffServiceTest {
     // ── Timer cancel hooks ─────────────────────────────────────────────────────
 
     @Test
-    fun `advanceSpeech - cancels timer before advancing to next candidate`() {
+    fun `advanceToNextSpeaker - cancels timer before advancing to next candidate`() {
         val order = "$hostId,$guestId"
         val ctx = context(
             election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = order, currentSpeakerIdx = 0),
@@ -1583,15 +1583,14 @@ class SheriffServiceTest {
         whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(listOf(candidateHost, candidateGuest))
         whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
 
-        val req = GameActionRequest(gameId, hostId, ActionType.SHERIFF_ADVANCE_SPEECH)
-        sheriffService.handle(req, ctx)
+        sheriffService.advanceToNextSpeaker(ctx, ctx.election ?: error("no election"))
 
         // hostTimerService.cancel must have been called
         verify(hostTimerService).cancel(gameId)
     }
 
     @Test
-    fun `advanceSpeech - cancels timer when transitioning to VOTING (all spoke)`() {
+    fun `advanceToNextSpeaker - cancels timer when transitioning to VOTING (all spoke)`() {
         val order = "$guestId"
         val ctx = context(
             election = election(subPhase = ElectionSubPhase.SPEECH, speakingOrder = order, currentSpeakerIdx = 0),
@@ -1601,8 +1600,7 @@ class SheriffServiceTest {
         whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(listOf(candidate))
         whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
 
-        val req = GameActionRequest(gameId, hostId, ActionType.SHERIFF_ADVANCE_SPEECH)
-        sheriffService.handle(req, ctx)
+        sheriffService.advanceToNextSpeaker(ctx, ctx.election ?: error("no election"))
 
         verify(hostTimerService).cancel(gameId)
 

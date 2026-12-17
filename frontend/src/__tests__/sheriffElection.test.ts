@@ -6,7 +6,7 @@
  * (e.g. ElectionSubPhase.VOTING → "VOTING") diverges from a frontend
  * string literal (e.g. 'DAY_VOTING'), causing a blank screen.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import SheriffElection from '@/components/SheriffElection.vue'
@@ -435,18 +435,70 @@ describe('SheriffElection — speech timer presets', () => {
     setActivePinia(createPinia())
   })
 
-  it('host gets the same backend presets as day discussion (1:15 and 3:00) during SPEECH', () => {
-    const wrapper = mount(SheriffElection, {
+  const speech = (out = false) => ({
+    stage: 'SHERIFF' as const,
+    status: 'WAITING' as const,
+    currentIdx: 0,
+    currentSpeakerId: 'u2',
+    order: [
+      { userId: 'u2', seatIndex: 2, nickname: 'Alice', out: false },
+      { userId: 'u6', seatIndex: 6, nickname: 'Tom', out },
+    ],
+  })
+  const mountSpeech = (props: Record<string, unknown> = {}) =>
+    mount(SheriffElection, {
       props: {
         ...DEFAULT_PROPS,
-        isHost: true,
         timerPresets: [75, 180],
         election: makeElection({ subPhase: 'SPEECH', currentSpeakerId: 'u2' }),
+        speech: speech(),
+        ...props,
       },
     })
-    expect(wrapper.find('[data-testid="phase-countdown-start-75"]').text()).toBe('1:15')
-    expect(wrapper.find('[data-testid="phase-countdown-start-180"]').text()).toBe('3:00')
-    expect(wrapper.find('[data-testid="phase-countdown-start-60"]').exists()).toBe(false)
+
+  it('host gets the same backend presets as day discussion (1:15 and 3:00) during SPEECH', () => {
+    const wrapper = mountSpeech({ isHost: true })
+    expect(wrapper.find('[data-testid="speech-start-75"]').text()).toContain('1:15')
+    expect(wrapper.find('[data-testid="speech-start-180"]').text()).toContain('3:00')
+    expect(wrapper.find('[data-testid="speech-start-60"]').exists()).toBe(false)
+  })
+
+  it('SPEECH shows the speech card instead of the big speaker and the vertical list', () => {
+    const wrapper = mountSpeech({ speech: speech(true) })
+    expect(wrapper.find('[data-testid="speech-card"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="speech-order-seat-6"]').attributes('data-state')).toBe('out')
+    expect(wrapper.find('[data-testid="sheriff-speaking-row"]').exists()).toBe(false)
+    expect(wrapper.find('.speaker-hero').exists()).toBe(false)
+  })
+
+  it('the host has no "next speaker" button: the turn passes on time-up or force-end', async () => {
+    const wrapper = mountSpeech({
+      isHost: true,
+      timer: { remainingMs: 40_000, durationMs: 75_000, running: true },
+    })
+    expect(wrapper.find('[data-testid="sheriff-advance-speech"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="speech-end"]').trigger('click')
+    // The confirm button ignores a double tap; wait until it is live.
+    await vi.waitFor(() =>
+      expect(
+        wrapper.find('[data-testid="speech-end-confirm"]').attributes('disabled'),
+      ).toBeUndefined(),
+    )
+    await wrapper.find('[data-testid="speech-end-confirm"]').trigger('click')
+    expect(wrapper.emitted('speech-end')).toHaveLength(1)
+  })
+
+  it('the card passes start, pause and resume up unchanged', async () => {
+    const waiting = mountSpeech({ isHost: true })
+    await waiting.find('[data-testid="speech-start-180"]').trigger('click')
+    expect(waiting.emitted('speech-start')).toEqual([[180]])
+
+    const running = mountSpeech({
+      isHost: true,
+      timer: { remainingMs: 40_000, durationMs: 75_000, running: true },
+    })
+    await running.find('[data-testid="speech-pause"]').trigger('click')
+    expect(running.emitted('speech-pause')).toHaveLength(1)
   })
 })
 

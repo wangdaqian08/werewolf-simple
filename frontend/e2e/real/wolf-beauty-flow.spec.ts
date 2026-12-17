@@ -43,6 +43,7 @@ import { assertNoBrowserErrors } from './helpers/error-sentinel'
 import { attachCompositeOnFailure, captureSnapshot } from './helpers/composite-screenshot'
 import { cleanupRoomData, swapRoles } from './helpers/test-support'
 import { findRoleLeaks, type PayloadLog, recordPayloads } from './helpers/role-leak'
+import { finishDaySpeeches } from './helpers/speeches'
 
 // WITCH must stay in the list (setupGame role-toggle trap, see memory).
 const ROLES: RoleName[] = [
@@ -252,6 +253,7 @@ test.describe('Wolf Beauty (real backend)', () => {
     await expect(revealBtn).toBeVisible({ timeout: scale(15_000) })
     await revealBtn.click()
     expect(await waitForDayRevealed(game.hostPage, game.gameId)).toBe('DAY_DISCUSSION')
+    await finishDaySpeeches(game.hostPage)
     await game.hostPage.getByTestId('day-start-vote').click()
     expect(await waitForVotingSubPhase(game.hostPage, game.gameId, 'VOTING', 15_000)).toBe(true)
     const unvoted = await readUnvotedAlivePlayerIds(game.hostPage, game.gameId)

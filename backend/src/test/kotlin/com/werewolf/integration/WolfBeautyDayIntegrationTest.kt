@@ -51,6 +51,7 @@ import org.springframework.test.context.ActiveProfiles
 @Timeout(180)
 class WolfBeautyDayIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -231,6 +232,7 @@ class WolfBeautyDayIntegrationTest {
         ok(g.hostToken, g.gameId, "START_NIGHT")
         driveNight(g, 1, knifeTarget = knifeTarget, charm = null, witch = witch)
         ok(g.hostToken, g.gameId, "REVEAL_NIGHT_RESULT")
+        daySpeeches.finish(g.gameId)
         ok(g.hostToken, g.gameId, "DAY_ADVANCE")
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
@@ -238,6 +240,7 @@ class WolfBeautyDayIntegrationTest {
 
     /** Day 2 vote: every living player but [target] votes [target] out. */
     private fun voteOut(g: Game, target: GamePlayer) {
+        daySpeeches.finish(g.gameId)
         ok(g.hostToken, g.gameId, "DAY_ADVANCE")
         g.players.filter { it.userId != target.userId && alive(g, it) }.forEach { ok(g.token(it), g.gameId, "SUBMIT_VOTE", target.userId) }
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
@@ -260,6 +263,7 @@ class WolfBeautyDayIntegrationTest {
         driveNight(g, 1, knifeTarget = v0, charm = null)
         ok(g.hostToken, g.gameId, "REVEAL_NIGHT_RESULT")
         // Day 1: no vote-out (two empty rounds) → night 2.
+        daySpeeches.finish(g.gameId)
         ok(g.hostToken, g.gameId, "DAY_ADVANCE")
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
@@ -269,6 +273,7 @@ class WolfBeautyDayIntegrationTest {
         ok(g.hostToken, g.gameId, "REVEAL_NIGHT_RESULT")
         assertThat(gameRepository.findById(g.gameId).orElseThrow().phase).isEqualTo(GamePhase.DAY_DISCUSSION)
 
+        daySpeeches.finish(g.gameId)
         ok(g.hostToken, g.gameId, "DAY_ADVANCE")
         listOf(seer, v2, v3).forEach { ok(g.token(it), g.gameId, "SUBMIT_VOTE", g.beauty.userId) }
         ok(g.token(g.beauty), g.gameId, "SUBMIT_VOTE", v2.userId)
@@ -293,6 +298,7 @@ class WolfBeautyDayIntegrationTest {
         val charmed = g.villagers.first { it.userId != g.hostId }
         parkDay2WithCharm(g, charmed)
 
+        daySpeeches.finish(g.gameId)
         ok(g.hostToken, g.gameId, "DAY_ADVANCE")
         g.players.filter { it.userId != g.beauty.userId }.forEach { ok(g.token(it), g.gameId, "SUBMIT_VOTE", g.beauty.userId) }
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
@@ -357,6 +363,7 @@ class WolfBeautyDayIntegrationTest {
         ok(g.hostToken, g.gameId, "START_NIGHT")
         driveNight(g, 1, knifeTarget = v0, charm = null, witch = noPotion)
         ok(g.hostToken, g.gameId, "REVEAL_NIGHT_RESULT")
+        daySpeeches.finish(g.gameId)
         ok(g.hostToken, g.gameId, "DAY_ADVANCE")
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
         ok(g.hostToken, g.gameId, "VOTING_REVEAL_TALLY")
