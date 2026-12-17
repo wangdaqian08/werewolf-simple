@@ -21,11 +21,14 @@ import org.springframework.transaction.annotation.Transactional
 class PerkSettlementService(
     private val perkActivationRepository: PerkActivationRepository,
     private val walletService: WalletService,
+    private val voteInsightService: VoteInsightService,
 ) {
     private val log = LoggerFactory.getLogger(PerkSettlementService::class.java)
 
     @Transactional
     fun settleForGame(gameId: Int, cancelled: Boolean) {
+        // A 投票倾向 payment whose purchase row was lost gets its row first, so it is settled like the others.
+        voteInsightService.recordPaidPurchases(gameId)
         perkActivationRepository.findByGameId(gameId)
             .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.VOID }
             .forEach { settleOne(it, cancelled) }
@@ -54,6 +57,7 @@ class PerkSettlementService(
 
     /** Generic verdict per perk type; unknown perks fail safe to refund. */
     private fun tookEffect(a: PerkActivation): Boolean =
-        (a.perkCode in NIGHT1_PERK_CODES || a.perkCode == PERK_NIGHT1_CHECK_IMMUNITY || isRolePickCode(a.perkCode)) &&
+        (a.perkCode in NIGHT1_PERK_CODES || a.perkCode == PERK_NIGHT1_CHECK_IMMUNITY || isRolePickCode(a.perkCode) ||
+            a.perkCode == PERK_VOTE_INSIGHT) &&
             a.status == PerkActivationStatus.ACTIVE && a.triggeredAt != null
 }

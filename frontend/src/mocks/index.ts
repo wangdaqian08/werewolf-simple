@@ -52,6 +52,7 @@ import type {
   DayPhaseState,
   GamePhase,
   GameState,
+  PlayerNote,
   RoomPlayer,
   SheriffElectionState,
 } from '@/types'
@@ -134,6 +135,8 @@ const EXTRA_PLAYERS: { userId: string; nickname: string; avatar: string }[] = [
 
 // Mutable game state for debug endpoints
 let mockGameState: GameState = { ...MOCK_GAME_STATE }
+let mockNotes: PlayerNote[] = []
+let mockInsightUnlocked = false
 let confirmedUserIds = new Set<string>()
 
 const SHERIFF_PRESETS: Record<string, SheriffElectionState> = {
@@ -603,6 +606,52 @@ export function setupMocks() {
   mock.onGet(/\/game\/[^/]+\/state/).reply(() => [200, mockGameState])
   mock.onGet(/\/game\/result/).reply((_config) => [200, MOCK_GAME_RESULT])
   mock.onGet(/\/game\/[^/]+\/events/).reply(() => [200, MOCK_ACTION_LOG])
+  mock.onGet(/\/game\/[^/]+\/notes$/).reply(() => [200, mockNotes])
+  mock.onPut(/\/game\/[^/]+\/notes$/).reply((config) => {
+    const { targetUserId, text, dayNumber } = JSON.parse(config.data)
+    mockNotes = mockNotes.filter(
+      (n) => !(n.targetUserId === targetUserId && n.dayNumber === dayNumber),
+    )
+    if (text.trim()) mockNotes.push({ targetUserId, dayNumber, text })
+    return [200, { targetUserId, dayNumber, text }]
+  })
+  const mockInsight = () => ({
+    available: true,
+    unlocked: mockInsightUnlocked,
+    price: 150,
+    rounds: 1,
+    votes: mockInsightUnlocked
+      ? Object.fromEntries(
+          mockGameState.players.map((p, i) => [
+            p.userId,
+            [
+              {
+                context: 'ELIMINATION',
+                dayNumber: 1,
+                targetUserId: mockGameState.players[i % 3 === 0 ? 0 : 1]?.userId ?? null,
+                votedMe: i % 3 === 0,
+              },
+            ],
+          ]),
+        )
+      : null,
+    allies: mockInsightUnlocked
+      ? Object.fromEntries(
+          mockGameState.players.map((p, i, all) => [
+            p.userId,
+            [{ userId: all[(i + 1) % all.length]?.userId ?? p.userId, rounds: 1 }],
+          ]),
+        )
+      : null,
+    threats: mockInsightUnlocked
+      ? mockGameState.players.slice(2, 4).map((p, i) => ({ userId: p.userId, count: 2 - i }))
+      : null,
+  })
+  mock.onGet(/\/game\/[^/]+\/vote-insight$/).reply(() => [200, mockInsight()])
+  mock.onPost(/\/game\/[^/]+\/vote-insight\/unlock$/).reply(() => {
+    mockInsightUnlocked = true
+    return [200, mockInsight()]
+  })
   mock.onGet('/rewards/rules').reply(() => [200, MOCK_REWARD_RULES])
   mock.onGet('/help/facts').reply(200, MOCK_HELP_FACTS)
   const asMixedBlood = () => mockGameState.myRole === 'MIXED_BLOOD'

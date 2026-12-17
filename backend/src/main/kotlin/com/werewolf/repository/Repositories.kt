@@ -245,6 +245,10 @@ interface CreditTransactionRepository : JpaRepository<CreditTransaction, Int> {
     )
     fun unreturnedSpendTimesSince(userId: String, after: LocalDateTime): List<LocalDateTime>
     fun findTop20ByUserIdOrderByCreatedAtDesc(userId: String): List<CreditTransaction>
+
+    /** The payment of an in-game purchase: its ledger row carries the game and, as note, the perk code. */
+    fun findFirstByUserIdAndGameIdAndTypeAndNote(userId: String, gameId: Int, type: CreditTxType, note: String): CreditTransaction?
+    fun findByGameIdAndTypeAndNote(gameId: Int, type: CreditTxType, note: String): List<CreditTransaction>
     fun findByGameIdAndType(gameId: Int, type: CreditTxType): List<CreditTransaction>
 
     fun deleteByGameIdIn(gameIds: Collection<Int>): Long

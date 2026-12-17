@@ -8,6 +8,12 @@ import com.werewolf.game.action.GameActionResult
 import com.werewolf.game.timer.HostTimerService
 import com.werewolf.service.ActionLogService
 import com.werewolf.service.GameNotFoundException
+import com.werewolf.service.GameNotesService
+import com.werewolf.service.InsufficientCreditsException
+import com.werewolf.service.NoteRejectedException
+import com.werewolf.service.PerksDisabledException
+import com.werewolf.service.RoomNotOpenException
+import com.werewolf.service.VoteInsightService
 import com.werewolf.service.GameReviewService
 import com.werewolf.service.GameService
 import com.werewolf.service.ReviewForbiddenException
@@ -18,6 +24,8 @@ import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 
 data class TimerStartRequest(val durationSeconds: Long)
+/** [dayNumber]: the day the text was written on. */
+data class NoteRequest(val targetUserId: String, val text: String, val dayNumber: Int)
 
 @RestController
 @RequestMapping("/api/game")
@@ -27,6 +35,8 @@ class GameController(
     private val actionLogService: ActionLogService,
     private val hostTimerService: HostTimerService,
     private val gameReviewService: GameReviewService,
+    private val gameNotesService: GameNotesService,
+    private val voteInsightService: VoteInsightService,
 ) {
     val log: Logger = LoggerFactory.getLogger(GameController::class.java)
     @PostMapping("/start")
@@ -125,6 +135,51 @@ class GameController(
         } catch (e: ReviewForbiddenException) {
             ResponseEntity.status(403).body(mapOf("error" to e.message))
         }
+    }
+
+    @GetMapping("/{gameId}/notes")
+    fun getNotes(@PathVariable gameId: Int, authentication: Authentication): ResponseEntity<Any> =
+        playerOnly { gameNotesService.list(gameId, authentication.principal as String) }
+
+    @PutMapping("/{gameId}/notes")
+    fun saveNote(
+        @PathVariable gameId: Int,
+        @RequestBody body: NoteRequest,
+        authentication: Authentication,
+    ): ResponseEntity<Any> =
+        playerOnly {
+            gameNotesService.save(gameId, authentication.principal as String, body.targetUserId, body.text, body.dayNumber)
+        }
+
+    @GetMapping("/{gameId}/vote-insight")
+    fun getVoteInsight(@PathVariable gameId: Int, authentication: Authentication): ResponseEntity<Any> =
+        playerOnly { voteInsightService.view(gameId, authentication.principal as String) }
+
+    /** Buys 投票倾向 for this game, then returns the unlocked view. */
+    @PostMapping("/{gameId}/vote-insight/unlock")
+    fun unlockVoteInsight(@PathVariable gameId: Int, authentication: Authentication): ResponseEntity<Any> =
+        playerOnly {
+            val userId = authentication.principal as String
+            voteInsightService.unlock(gameId, userId)
+            voteInsightService.view(gameId, userId)
+        }
+
+    // 400 bodies carry a code the client translates; the message is English, for logs.
+    private fun playerOnly(block: () -> Any): ResponseEntity<Any> = try {
+        ResponseEntity.ok(block())
+    } catch (e: GameNotFoundException) {
+        ResponseEntity.status(404).body(mapOf("error" to e.message))
+    } catch (e: ReviewForbiddenException) {
+        ResponseEntity.status(403).body(mapOf("error" to e.message))
+    } catch (e: RuntimeException) {
+        val code = when (e) {
+            is InsufficientCreditsException -> "INSUFFICIENT_CREDITS"
+            is PerksDisabledException -> "PERKS_DISABLED"
+            is RoomNotOpenException -> "GAME_OVER"
+            is NoteRejectedException -> "NOTE_REJECTED"
+            else -> throw e
+        }
+        ResponseEntity.badRequest().body(mapOf("error" to e.message, "code" to code))
     }
 
     @PostMapping("/{gameId}/timer/start")

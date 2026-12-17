@@ -35,6 +35,9 @@ fun night1ImmunityOf(rows: List<PerkActivation>): Night1Immunity {
 /** Role-pick cards are private: never listed in catalog, DTOs or broadcasts. */
 fun isRolePickCode(code: String): Boolean = code.startsWith("ROLE_PICK_")
 
+/** Not sold or shown in the room: role-pick cards (RolePickService) and 投票倾向 (VoteInsightService). */
+fun isRoomHiddenPerk(code: String): Boolean = isRolePickCode(code) || code == PERK_VOTE_INSIGHT
+
 /**
  * Perk purchase/lifecycle. Activation is charge-at-click and strictly
  * first-come-first-served: the pessimistic room lock serializes concurrent
@@ -60,7 +63,8 @@ class PerkService(
     private val log = LoggerFactory.getLogger(PerkService::class.java)
 
     @Transactional(readOnly = true)
-    fun catalog() = perkRepository.findByActiveTrue().filterNot { isRolePickCode(it.perkCode) }
+    fun catalog() = perkRepository.findByActiveTrue()
+        .filterNot { isRoomHiddenPerk(it.perkCode) }
         // Fixed card order 免死, 免刀, 免毒, 免查 (the DB returns rows in no set order); other codes go last.
         .sortedBy { (NIGHT1_PERK_CODES + PERK_NIGHT1_CHECK_IMMUNITY).indexOf(it.perkCode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
         .map {
@@ -98,7 +102,7 @@ class PerkService(
     fun activate(userId: String, roomId: Int, perkCode: String) {
         // Pessimistic lock serializes all perk activations for this room —
         // the FCFS check below is race-free even on H2 (no partial index).
-        if (isRolePickCode(perkCode)) throw PerkNotFoundException("Unknown perk: $perkCode")
+        if (isRoomHiddenPerk(perkCode)) throw PerkNotFoundException("Unknown perk: $perkCode")
         val room = roomRepository.findByIdForUpdate(roomId).orElse(null)
             ?: throw RoomNotFoundException("Room not found")
         if (room.status != RoomStatus.WAITING)
@@ -134,7 +138,7 @@ class PerkService(
 
     @Transactional
     fun withdraw(userId: String, roomId: Int, perkCode: String) {
-        if (isRolePickCode(perkCode)) throw PerkNotFoundException("Unknown perk: $perkCode")
+        if (isRoomHiddenPerk(perkCode)) throw PerkNotFoundException("Unknown perk: $perkCode")
         val room = roomRepository.findByIdForUpdate(roomId).orElse(null)
             ?: throw RoomNotFoundException("Room not found")
         if (room.status != RoomStatus.WAITING)
@@ -295,7 +299,7 @@ class PerkService(
         val perkNames = perkRepository.findAll().associate { it.perkCode to it.name }
         val activations = perkActivationRepository
             .findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
-            .filterNot { isRolePickCode(it.perkCode) }
+            .filterNot { isRoomHiddenPerk(it.perkCode) }
             .map {
                 mapOf(
                     "userId" to it.userId,

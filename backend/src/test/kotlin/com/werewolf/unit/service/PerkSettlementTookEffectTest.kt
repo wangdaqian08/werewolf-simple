@@ -24,7 +24,7 @@ class PerkSettlementTookEffectTest {
     private val gameId = 7
     private val repo: PerkActivationRepository = mock()
     private val wallet: WalletService = mock()
-    private val service = PerkSettlementService(repo, wallet)
+    private val service = PerkSettlementService(repo, wallet, mock())
 
     private fun settledStatus(code: String, triggered: Boolean = true): PerkActivationStatus {
         val a = PerkActivation(
@@ -47,6 +47,11 @@ class PerkSettlementTookEffectTest {
         (codes + NIGHT1_PERK_CODES + PERK_NIGHT1_CHECK_IMMUNITY).forEach { code ->
             assertThat(settledStatus(code)).describedAs(code).isEqualTo(PerkActivationStatus.CONSUMED)
         }
+    }
+
+    @Test
+    fun `vote insight is consumed - it is marked used when bought`() {
+        assertThat(settledStatus(com.werewolf.service.PERK_VOTE_INSIGHT)).isEqualTo(PerkActivationStatus.CONSUMED)
     }
 
     @Test

@@ -1,5 +1,5 @@
 <template>
-  <div class="day-wrap">
+  <div class="day-wrap" data-testid="day-wrap">
     <!-- Header: pill badge left | countdown arc right -->
     <header class="day-header">
       <div class="day-pill">{{ $t('day.pill', { n: dayPhase.dayNumber }) }}</div>
@@ -295,6 +295,15 @@
       </template>
     </div>
 
+    <!-- Private notes: tap another player to write, or open the overview -->
+    <div v-if="canNote" class="notes-bar">
+      <span class="notes-hint">{{ $t('notes.hint') }}</span>
+      <button class="notes-all" data-testid="notes-all" @click="openNotes(null)">
+        📒 {{ $t(hasInsight ? 'notes.overviewTitle' : 'notes.mine')
+        }}{{ notedIds.length ? ` ${notedIds.length}` : '' }}
+      </button>
+    </div>
+
     <!-- Player grid: 4 columns, room-mode compact cards -->
     <section class="player-grid">
       <PlayerSlot
@@ -305,11 +314,19 @@
         :nickname="player.nickname"
         :avatar="player.avatar"
         :variant="slotVariant(player)"
+        :data-testid="`day-slot-${player.seatIndex}`"
         mode="room"
         @click="onTap(player)"
       >
-        <template v-if="player.isSheriff" #badge>
-          <div class="sheriff-badge">⭐</div>
+        <template #badge>
+          <div v-if="player.isSheriff" class="sheriff-badge">⭐</div>
+          <div
+            v-if="notedIds.includes(player.userId)"
+            class="note-mark"
+            :data-testid="`note-mark-${player.seatIndex}`"
+          >
+            ✎
+          </div>
         </template>
         <template
           v-if="!player.isAlive && (dayPhase.subPhase === 'RESULT_REVEALED' || isBadgeHandover)"
@@ -322,6 +339,18 @@
 
     <!-- Action log drawer -->
     <ActionLogDrawer :game-id="gameId" :open="showLog" @close="showLog = false" />
+    <PlayerNotesSheet
+      v-if="canNote"
+      :game-id="gameId"
+      :open="showNotes"
+      :target-user-id="notesTarget"
+      :players="players"
+      :day-number="dayPhase.dayNumber"
+      @close="showNotes = false"
+      @select="openNotes"
+      @noted="(ids) => (notedIds = ids)"
+      @available="(v) => (hasInsight = v)"
+    />
     <GameSettingsModal
       :settings="gameSettings"
       :open="showSettings"
@@ -457,6 +486,12 @@
   </div>
 </template>
 
+<script lang="ts">
+// GameView rebuilds this component on every sub-phase change. What the notes sheet last told
+// us is kept per game here, so the marks, the count and the button name do not blink off and on.
+const notesSeen = new Map<number, { noted: string[]; available: boolean }>()
+</script>
+
 <script lang="ts" setup>
 import LanguageToggle from '@/components/LanguageToggle.vue'
 import { computed, ref, watch } from 'vue'
@@ -473,6 +508,7 @@ import PlayerSlot from '@/components/PlayerSlot.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
 import SunArc from '@/components/SunArc.vue'
 import ActionLogDrawer from '@/components/ActionLogDrawer.vue'
+import PlayerNotesSheet from '@/components/PlayerNotesSheet.vue'
 import GameSettingsModal from '@/components/GameSettingsModal.vue'
 import ActionMenu from '@/components/ActionMenu.vue'
 import CountdownArc from '@/components/CountdownArc.vue'
@@ -522,6 +558,20 @@ function onHunterTap(player: GamePlayer) {
 }
 
 const showLog = ref(false)
+
+// Private notes: only a player of this game has them.
+const canNote = computed(() => props.players.some((p) => p.userId === props.myUserId))
+const showNotes = ref(false)
+const notesTarget = ref<string | null>(null)
+const notedIds = ref<string[]>(notesSeen.get(props.gameId)?.noted ?? [])
+const hasInsight = ref(notesSeen.get(props.gameId)?.available ?? false)
+watch([notedIds, hasInsight], ([noted, available]) =>
+  notesSeen.set(props.gameId, { noted, available }),
+)
+function openNotes(userId: string | null) {
+  notesTarget.value = userId
+  showNotes.value = true
+}
 const showSettings = ref(false)
 const showRoleCard = ref(false)
 const myPlayer = computed(() => props.players.find((p) => p.userId === props.myUserId))
@@ -619,18 +669,47 @@ function onTap(player: GamePlayer) {
     onBadgeTap(player)
     return
   }
-  if (viewRole.value !== 'ALIVE') return
-  if (!props.dayPhase.canVote) return
-  if (!player.isAlive) return
-  // Prevent selection in both RESULT_HIDDEN and RESULT_REVEALED phases
-  // Players can only select after host starts the voting phase
-  if (props.dayPhase.subPhase === 'RESULT_HIDDEN' || props.dayPhase.subPhase === 'RESULT_REVEALED')
-    return
-  localSelected.value = player.userId
+  if (canNote.value && player.userId !== props.myUserId) openNotes(player.userId)
 }
 </script>
 
 <style scoped>
+.notes-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+}
+.notes-hint {
+  flex: 1;
+  font-size: 13px;
+  color: var(--muted);
+}
+.notes-all {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.note-mark {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+}
+
 .day-wrap {
   display: flex;
   flex-direction: column;

@@ -413,6 +413,43 @@ Tunable values — limits, timeouts, intervals, thresholds, amounts — go in `b
 
 When a key's meaning or unit is not obvious from its name, add one short comment above it in the yml (e.g. `# How often to check (10 min)`). Profile files (`application-e2e.yml`, test `application-test.yml`) override only what differs.
 
+## Failure table
+
+Mandatory for every change to code that has **async calls and local state** (a component that loads and saves, a timer, a debounce, an optimistic update), for a parent that keeps state from its children's events, and for every path that takes money or can be called by two callers at once.
+
+1. **Before you write code**, open `docs/failure-table.md` and find the unit. If it is not there, add it. Read the caller first: how and when is the unit created, keyed and torn down (for example, `GameView` rebuilds `DayPhase` on every sub-phase change).
+2. State the unit's rule in one sentence above its table. Give the unit at least one row for each of the six kinds: `fails` (the call fails); `slow`; `order` (answers or writes out of order); `teardown` (the owner goes away in the middle); `two-at-once`; `wrong-caller` (wrong caller or wrong moment). A kind that cannot happen gets a row `N/A — reason`.
+3. Each row names the test that proves it, as `` `file › test name` ``. Only the owner accepts a failure case: a row the owner decided to leave is `ACCEPTED (owner YYYY-MM-DD) — reason`. A gap nobody has decided is `OPEN — needs the owner: reason`; list the open rows in your report and ask.
+4. **After the change**, update the table in the same commit: new cases get rows, removed behaviour loses its rows, renamed tests are renamed there too. A table that is behind the code is a defect.
+5. When a review or a bug finds a case the table does not have, add the row first, then the test, then the fix. Fix the unit's rule, and check its sibling paths, not only the reported line.
+
+`frontend/src/__tests__/failureTable.test.ts` fails when a row has no valid proof, when a named test is not declared, or when a unit misses one of the six kinds. It cannot tell whether a row is true; that is what rule 3 of "Test-driven development" is for. A new value in an existing family (a perk code, a role, a phase, an action type) also needs a search of every switch, filter and endpoint on that family before the first line of code.
+
+## Linked changes
+
+A button, a label or a behaviour is never alone. Before you change one, find what it is linked to, and change the linked places in the same commit. A change made in one place only is not done.
+
+Trace these links first, and say in your report which ones you found and what you did with each:
+
+1. **What opens it and what it opens**: the control, the page or sheet it leads to, the way back, and the state it leaves behind (a count, a mark, a title).
+2. **The same control in other places**: other phases, pages and components that show it (the day, voting and sheriff headers; the room and the game). Either change them too, or show with a measurement or a screenshot why one is left as it is.
+3. **The same thing under another name**: the name in the UI, in both locales, on the `/help` page, in the account history, in the database seed (`V*.sql`, `E2ePerkSeeder`), in the mock data, in the prototype. One thing has one name.
+4. **State that must agree**: what one screen changes that another screen shows (unlock in one place unlocks everywhere; a balance; a list and its count).
+5. **What describes it**: tests, help text, help screenshots, the failure table, the pull request text.
+
+Find links by reading and searching (the old text, the test id, the class, the key), not from memory. Each unit in `docs/failure-table.md` lists its links under "Links"; keep that list current like the table. The report of the links you traced goes in your answer to the owner and, for a pull request, in a "Links" section of its text.
+
+## Test-driven development
+
+All feature work and bug fixes are done test first:
+
+1. Write the test from the failure table row or the requirement. Run it and **see it fail for the right reason**.
+2. Write the least code that makes it pass.
+3. A test that was green the first time it ran has proved nothing yet (it may describe behaviour that already existed). **Break the code on purpose once, watch that test go red, and restore the code.** Do the same for every proof you add to the failure table.
+4. Run the whole suite, then tidy.
+
+A fix with no test that failed before it is not done. In your report, say for each new test whether you saw it red before the code or by breaking the code afterwards. TDD only proves the cases you thought of; the failure table is what tells you which cases to think of, so the two rules are used together.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

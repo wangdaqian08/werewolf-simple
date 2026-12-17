@@ -5,7 +5,9 @@ import type {
   GameActionResponse,
   GameReview,
   GameState,
+  PlayerNote,
   PlayerReview,
+  VoteInsight,
 } from '@/types'
 
 // Each STOMP event triggers its own state fetch and responses can land out of order.
@@ -43,6 +45,35 @@ export const gameService = {
 
   async getActionLog(gameId: number): Promise<ActionLogEntry[]> {
     const { data } = await http.get<ActionLogEntry[]>(`/game/${gameId}/events`)
+    return data
+  },
+
+  async getNotes(gameId: number): Promise<PlayerNote[]> {
+    const { data } = await http.get<PlayerNote[]>(`/game/${gameId}/notes`)
+    return data
+  },
+
+  /**
+   * Writes the note of `dayNumber` on a player; blank text removes it. `dayNumber` is the day the
+   * text was written on: a save sent as the day view closes can arrive after the night began.
+   */
+  async saveNote(
+    gameId: number,
+    targetUserId: string,
+    text: string,
+    dayNumber: number,
+  ): Promise<void> {
+    await http.put(`/game/${gameId}/notes`, { targetUserId, text, dayNumber })
+  },
+
+  async getVoteInsight(gameId: number): Promise<VoteInsight> {
+    const { data } = await http.get<VoteInsight>(`/game/${gameId}/vote-insight`)
+    return data
+  },
+
+  /** Buys 投票傾向 for this game. Rejects with a 400 `code` (e.g. INSUFFICIENT_CREDITS). */
+  async unlockVoteInsight(gameId: number): Promise<VoteInsight> {
+    const { data } = await http.post<VoteInsight>(`/game/${gameId}/vote-insight/unlock`)
     return data
   },
 

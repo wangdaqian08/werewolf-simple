@@ -4,12 +4,27 @@
  * Key regression: the game log (📋) button must be hidden during RESULT_HIDDEN
  * to prevent players from reading elimination history before the host reveals it.
  */
-import { describe, it, expect, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import DayPhase from '@/components/DayPhase.vue'
 import ActionMenu from '@/components/ActionMenu.vue'
 import type { DayPhaseState, GamePlayer, GameSettings } from '@/types'
+
+vi.mock('@/services/gameService', () => ({
+  gameService: {
+    getNotes: vi.fn().mockResolvedValue([{ targetUserId: 'u2', dayNumber: 1, text: 'note' }]),
+    saveNote: vi.fn(),
+    getVoteInsight: vi.fn().mockResolvedValue({
+      available: false,
+      unlocked: false,
+      price: null,
+      rounds: 0,
+      votes: null,
+    }),
+    getActionLog: vi.fn().mockResolvedValue([]),
+  },
+}))
 
 const PLAYERS: GamePlayer[] = [
   { userId: 'u1', nickname: 'Alice', seatIndex: 1, isAlive: true, isSheriff: false },
@@ -774,5 +789,95 @@ describe('DayPhase — Chinese UI shows Chinese only', () => {
       props: { ...BASE_PROPS, myUserId, dayPhase: makeDay('RESULT_REVEALED') },
     })
     expect(wrapper.text()).not.toContain(english)
+  })
+})
+
+describe('DayPhase — private notes', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const mountDay = () =>
+    mount(DayPhase, {
+      props: { ...BASE_PROPS, dayPhase: makeDay('RESULT_REVEALED') },
+      global: { stubs: { Teleport: true } },
+    })
+
+  it('tapping another player opens my notes on them; tapping myself does nothing', async () => {
+    const wrapper = mountDay()
+    await flushPromises()
+
+    await wrapper.get('[data-seat="1"]').trigger('click')
+    expect(wrapper.find('[data-testid="notes-sheet"]').exists()).toBe(false)
+
+    await wrapper.get('[data-seat="2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="notes-title"]').text()).toContain('Bob')
+  })
+
+  it('marks the players I have notes on and counts them on the overview button', async () => {
+    const wrapper = mountDay()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="note-mark-2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="note-mark-1"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="notes-all"]').text()).toContain('1')
+  })
+
+  it('the overview button is named 筆記與票型 when the game has the paid part', async () => {
+    const { gameService } = await import('@/services/gameService')
+    vi.mocked(gameService.getVoteInsight).mockResolvedValueOnce({
+      available: true,
+      unlocked: false,
+      price: 150,
+      rounds: 0,
+      votes: null,
+      allies: null,
+      threats: null,
+    })
+    const wrapper = mount(DayPhase, {
+      props: { ...BASE_PROPS, gameId: 41, dayPhase: makeDay('RESULT_REVEALED') },
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="notes-all"]').text()).toContain('筆記與票型')
+  })
+
+  it('rebuilt on a sub-phase change: the marks, the count and the name are there at once', async () => {
+    const { gameService } = await import('@/services/gameService')
+    vi.mocked(gameService.getVoteInsight).mockResolvedValueOnce({
+      available: true,
+      unlocked: false,
+      price: 150,
+      rounds: 0,
+      votes: null,
+      allies: null,
+      threats: null,
+    })
+    const first = mount(DayPhase, {
+      props: { ...BASE_PROPS, gameId: 42, dayPhase: makeDay('RESULT_HIDDEN') },
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+    first.unmount()
+
+    // the host reveals the result: GameView builds a new DayPhase; its loads have not answered yet
+    vi.mocked(gameService.getNotes).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(gameService.getVoteInsight).mockReturnValueOnce(new Promise(() => {}))
+    const second = mount(DayPhase, {
+      props: { ...BASE_PROPS, gameId: 42, dayPhase: makeDay('RESULT_REVEALED') },
+      global: { stubs: { Teleport: true } },
+    })
+
+    expect(second.find('[data-testid="note-mark-2"]').exists()).toBe(true)
+    expect(second.get('[data-testid="notes-all"]').text()).toContain('筆記與票型 1')
+  })
+
+  it('a watcher who is not a player gets no notes', () => {
+    const wrapper = mount(DayPhase, {
+      props: { ...BASE_PROPS, myUserId: 'host-only', dayPhase: makeDay('RESULT_REVEALED') },
+    })
+    expect(wrapper.find('[data-testid="notes-all"]').exists()).toBe(false)
   })
 })
