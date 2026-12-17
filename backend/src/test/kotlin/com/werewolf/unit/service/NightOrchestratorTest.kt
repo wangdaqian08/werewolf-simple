@@ -309,10 +309,10 @@ class NightOrchestratorTest {
         mockAudioServiceForNightTransition(r, NightSubPhase.WAITING)
 
         nightOrchestrator.startNightPhase(gameId, newDayNumber = 1, withWaiting = true)
-        Thread.sleep(500) // Allow coroutine to complete initNightInternal
 
+        // initNightInternal runs inside the coroutine: wait for its save.
         val captor = argumentCaptor<NightPhase>()
-        verify(nightPhaseRepository).save(captor.capture())
+        verify(nightPhaseRepository, timeout(5_000)).save(captor.capture())
         assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.WAITING)
     }
 
