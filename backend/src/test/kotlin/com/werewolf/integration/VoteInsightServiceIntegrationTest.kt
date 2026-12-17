@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 
-/** 投票记录 (bought in-game, public votes only) and the private notes, on the Hibernate-made test schema (no V50 index). */
+/** 投票记录 (bought in-game, public votes only) and the private notes, on the Hibernate-made test schema; the V50 index is added only by the Postgres tests. */
 @SpringBootTest
 @ActiveProfiles("test")
 class VoteInsightServiceIntegrationTest {
@@ -40,6 +40,7 @@ class VoteInsightServiceIntegrationTest {
     @Autowired lateinit var voteRepository: VoteRepository
     @Autowired lateinit var sheriffElectionRepository: SheriffElectionRepository
     @Autowired lateinit var roomPlayerRepository: RoomPlayerRepository
+    @Autowired lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
 
     private var original: Perk? = null
     private var price = 0
@@ -187,6 +188,49 @@ class VoteInsightServiceIntegrationTest {
         runCatching { insight.unlock(gameId, me) }
 
         assertThat(perkActivationRepository.findByGameId(gameId)).isEmpty()
+    }
+
+    /**
+     * The double-charge guard is a Postgres partial index that only V50 creates, and the test schema
+     * is made by Hibernate. On Postgres (CI) this runs V50's own index statement; on H2 the tests skip.
+     */
+    private fun withProductionIndex() {
+        val postgres = jdbc.execute(org.springframework.jdbc.core.ConnectionCallback { it.metaData.databaseProductName }) == "PostgreSQL"
+        org.junit.jupiter.api.Assumptions.assumeTrue(postgres, "needs Postgres: partial unique index")
+        val v50 = javaClass.getResource("/db/migration/V50__vote_insight_perk.sql")?.readText() ?: error("V50 not on the classpath")
+        jdbc.execute(v50.split(";").single { "ux_one_vote_insight_per_player" in it })
+    }
+
+    @Test
+    fun `Postgres - a second live purchase row for the same player and game is refused as a data integrity violation`() {
+        withProductionIndex()
+        fun row() = PerkActivation(roomId = gameRepository.findById(gameId).orElseThrow().roomId, gameId = gameId,
+            userId = me, perkCode = PERK_VOTE_INSIGHT, pricePaid = price)
+        perkActivationRepository.save(row())
+
+        // The exact exception type VoteInsightService.unlock catches to refund the twin.
+        assertThatThrownBy { perkActivationRepository.save(row()) }
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException::class.java)
+        // Another player in the same game is not affected.
+        perkActivationRepository.save(PerkActivation(roomId = gameRepository.findById(gameId).orElseThrow().roomId,
+            gameId = gameId, userId = a, perkCode = PERK_VOTE_INSIGHT, pricePaid = price))
+        perkActivationRepository.deleteAll(perkActivationRepository.findByGameId(gameId))
+    }
+
+    @Test
+    fun `Postgres - two unlocks at the same moment charge once`() {
+        withProductionIndex()
+        fund(price * 2)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val results = (1..2).map { pool.submit<Result<Unit>> { start.await(); runCatching { insight.unlock(gameId, me) } } }
+        start.countDown()
+        results.forEach { assertThat(it.get(20, java.util.concurrent.TimeUnit.SECONDS).isSuccess).isTrue() }
+        pool.shutdown()
+
+        assertThat(walletService.balance(me)).isEqualTo(price)
+        assertThat(perkActivationRepository.findByGameId(gameId).filter { it.userId == me }).hasSize(1)
+        assertThat(insight.view(gameId, me).unlocked).isTrue()
     }
 
     @Test
