@@ -239,6 +239,7 @@ const saveFailed = ref(false)
 // dirty: the box holds text the backend does not have yet.
 let dirty = false
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let lastSave: Promise<void> = Promise.resolve()
 
 const target = computed(() => props.players.find((p) => p.userId === props.targetUserId) ?? null)
 const targetVotes = computed(() => insight.value?.votes?.[props.targetUserId ?? ''] ?? [])
@@ -332,12 +333,24 @@ function resetDraft() {
 async function flushSave(targetUserId = props.targetUserId): Promise<boolean> {
   clearTimeout(saveTimer)
   if (!dirty || !targetUserId) return true
+  // One save at a time: this one starts when the one before has ended, so the backend gets
+  // them in the order I typed them.
+  const before = lastSave
+  let done: () => void = () => {}
+  lastSave = new Promise<void>((resolve) => (done = resolve))
+  await before
+  if (!dirty) {
+    done()
+    return true // the save before this one already sent this text
+  }
   const text = draft.value
   try {
     await gameService.saveNote(props.gameId, targetUserId, text)
   } catch {
     saveFailed.value = true
     return false
+  } finally {
+    done()
   }
   if (text === draft.value) dirty = false
   saveFailed.value = false

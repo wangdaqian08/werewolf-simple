@@ -413,6 +413,28 @@ Tunable values — limits, timeouts, intervals, thresholds, amounts — go in `b
 
 When a key's meaning or unit is not obvious from its name, add one short comment above it in the yml (e.g. `# How often to check (10 min)`). Profile files (`application-e2e.yml`, test `application-test.yml`) override only what differs.
 
+## Failure table
+
+Mandatory for every change to code that has **async calls and local state** (a component that loads and saves, a timer, a debounce, an optimistic update), and for every path that takes money or can be called by two callers at once.
+
+1. **Before you write code**, open `docs/failure-table.md` and find the unit. If it is not there, add it. Read the caller first: how and when is the unit created, keyed and torn down (for example, `GameView` rebuilds `DayPhase` on every sub-phase change).
+2. Give the unit one row for each of these, in one sentence each: the call **fails**; it is **slow**; answers arrive **out of order**; the owner is **torn down** in the middle; **two at once**; **wrong caller or wrong moment**. State the unit's rule in one sentence above its table.
+3. Each row names the test that proves it, as `` `file › test name` ``. A case the owner agreed to leave is written `ACCEPTED — reason`. Only the owner accepts a case.
+4. **After the change**, update the table in the same commit: new cases get rows, removed behaviour loses its rows, renamed tests are renamed there too. A table that is behind the code is a defect.
+5. When a review or a bug finds a case the table does not have, add the row first, then the test, then the fix. Fix the unit's rule, and check its sibling paths, not only the reported line.
+
+`frontend/src/__tests__/failureTable.test.ts` fails when a row has no proof or names a test that does not exist. A new value in an existing family (a perk code, a role, a phase, an action type) also needs a search of every switch, filter and endpoint on that family before the first line of code.
+
+## Test-driven development
+
+All feature work and bug fixes are done test first:
+
+1. Write the test from the failure table row or the requirement. Run it and **see it fail for the right reason**.
+2. Write the least code that makes it pass.
+3. Run the whole suite, then tidy.
+
+A fix with no test that failed before it is not done. A test written after the code, that has never been seen to fail, proves nothing: break the code on purpose once and watch the test go red. TDD only proves the cases you thought of; the failure table is what tells you which cases to think of, so the two rules are used together.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

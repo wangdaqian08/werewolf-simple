@@ -203,6 +203,42 @@ describe('PlayerNotesSheet', () => {
     expect(w.emitted('noted')?.slice(-1)[0]).toEqual([['u3', 'u8']])
   })
 
+  it('a notes list that arrives while I am typing does not replace what I type', async () => {
+    let arrive: (v: { targetUserId: string; dayNumber: number; text: string }[]) => void = () => {}
+    vi.mocked(gameService.getNotes).mockReturnValue(new Promise((r) => (arrive = r)))
+    const w = await open('u3')
+    await w.get('[data-testid="note-input"]').setValue('half a sentence') // not saved yet
+
+    arrive([{ targetUserId: 'u3', dayNumber: 2, text: 'what the server had' }])
+    await flushPromises()
+
+    expect((w.get('[data-testid="note-input"]').element as HTMLTextAreaElement).value).toBe(
+      'half a sentence',
+    )
+  })
+
+  it('two saves never overlap: the second waits for the first, so they cannot arrive out of order', async () => {
+    let firstDone: () => void = () => {}
+    vi.mocked(gameService.saveNote)
+      .mockReturnValueOnce(new Promise<void>((r) => (firstDone = r)))
+      .mockResolvedValue()
+    const w = await open('u8')
+    const box = w.get('[data-testid="note-input"]')
+
+    await box.setValue('x')
+    w.get('[data-testid="notes-close"]').trigger('click') // first save starts, still in flight
+    await flushPromises()
+    await box.setValue('xy')
+    w.get('[data-testid="notes-close"]').trigger('click') // second save must wait
+    await flushPromises()
+    expect(gameService.saveNote).toHaveBeenCalledTimes(1)
+
+    firstDone()
+    await flushPromises()
+    expect(gameService.saveNote).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(gameService.saveNote).mock.calls[1]).toEqual([7, 'u8', 'xy'])
+  })
+
   it('a notes load that failed at mount is tried again when the sheet opens', async () => {
     vi.mocked(gameService.getNotes)
       .mockRejectedValueOnce(new Error('offline'))
