@@ -18,6 +18,15 @@ Rule: my notes = the list the backend last sent, with my own saves of this mount
 
 Lifecycle that matters: `GameView` keys `DayPhase` on `subPhase-dayNumber`, so this component is destroyed and created again every time the host changes the day sub-phase.
 
+Links (change these together; see `CLAUDE.md`, "Linked changes"):
+
+- The overview button in `DayPhase.vue`, the sheet title and the `/help` text carry the same name (`notes.overviewTitle`, or `notes.mine` in a room with perks off). The sheet tells the button which one through the `available` event.
+- The count on the button and the mark on an avatar come from the sheet's `noted` event. They change when a note is saved or removed.
+- A row in the overview opens that player's page, and that page then has a back button to the overview. A page opened from an avatar has none.
+- Notes open only from `DayPhase.vue`. The voting phase and the sheriff election have no entry.
+- Help page: `helpContent.ts` (game-flow section), screenshots `day-notes.webp` and `phase-day-reveal.webp` (`scripts/help-screenshots.mjs`).
+- Prototype: `design/day-notes-prototype.html`.
+
 | Case | Required behaviour | Proof |
 |---|---|---|
 | Load fails | Nothing breaks; the next open asks again and shows the notes | `FE/playerNotesSheet.test.ts › a notes load that failed at mount is tried again when the sheet opens` |
@@ -37,6 +46,13 @@ Lifecycle that matters: `GameView` keys `DayPhase` on `subPhase-dayNumber`, so t
 
 Rule: only the answer to the newest request counts, and a failed request keeps the view already held.
 
+Links:
+
+- One thing, one name: the perk is 投票傾向 (`V50` and `E2ePerkSeeder` name 投票倾向, mock data, the `/help` sub-title, the account perk history). The block on a player page is 他的投票傾向 (`notes.insightTitle`). 投票記錄 is a different, older thing: the vote history on the role card (`voteHistory`).
+- The locked block is one component, `InsightLock.vue`, used on the player page and in the overview. Unlocking in either place unlocks both, and refreshes the coin balance.
+- The 付費專享 tag is on every paid part: the vote block, the vote next to a note, the ranking.
+- The price is never written in text: it comes from the view (`price`) and, on `/help`, from `/api/help/facts`.
+
 | Case | Required behaviour | Proof |
 |---|---|---|
 | View request fails | A buyer keeps the unlocked view | `FE/playerNotesSheet.test.ts › a failed vote-view load keeps the view I already have` |
@@ -46,7 +62,7 @@ Rule: only the answer to the newest request counts, and a failed request keeps t
 | Not paid | Fixed fake rows only; no real vote, ally or ranking on screen | `FE/playerNotesSheet.test.ts › unpaid: shows the lure and no real vote rows` |
 | Room with perks off | No vote block, and the overview is only notes | `FE/playerNotesSheet.test.ts › a room with perks off: the overview is only my notes, under its old name` |
 
-## Buying 投票记录 — `backend/.../service/VoteInsightService.kt` (`unlock`)
+## Buying 投票倾向 — `backend/.../service/VoteInsightService.kt` (`unlock`)
 
 Rule: pay first, then write the purchase row. Nothing is readable before the row exists. Every failure after the payment pays it back.
 

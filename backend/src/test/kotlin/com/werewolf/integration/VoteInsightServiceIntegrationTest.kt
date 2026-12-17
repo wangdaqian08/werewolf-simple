@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 
-/** 投票记录 (bought in-game, public votes only) and the private notes, on the Hibernate-made test schema; the V50 index is added only by the Postgres tests. */
+/** 投票倾向 (bought in-game, public votes only) and the private notes, on the Hibernate-made test schema; the V50 index is added only by the Postgres tests. */
 @SpringBootTest
 @ActiveProfiles("test")
 class VoteInsightServiceIntegrationTest {
@@ -53,7 +53,7 @@ class VoteInsightServiceIntegrationTest {
     @BeforeEach
     fun setUp() {
         original = perkRepository.findById(PERK_VOTE_INSIGHT).orElse(null)
-        price = (original ?: perkRepository.save(Perk(PERK_VOTE_INSIGHT, "投票记录", "test", 150))).priceCredits
+        price = (original ?: perkRepository.save(Perk(PERK_VOTE_INSIGHT, "投票倾向", "test", 150))).priceCredits
         me = user("me"); a = user("a"); b = user("b")
         gameId = game(perksAllowed = true)
     }

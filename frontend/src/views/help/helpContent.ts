@@ -196,7 +196,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       line('拿到狼人也有效。通靈師、石像鬼的查驗和機械狼的學習不受影響。'),
       { kind: 'seal', cases: ['本局沒有其他玩家拿到預言家'] },
       line('免死、免刀、免毒每人', k('最多一張'), '；免查可以另外再買。'),
-      { kind: 'sub', title: '投票記錄', price: 'VOTE_INSIGHT' },
+      { kind: 'sub', title: '投票傾向', price: 'VOTE_INSIGHT' },
       line('看每位玩家', k('每一輪投了誰'), '，還有', k('誰最常和他同票'), '。'),
       line('你的筆記旁邊顯示他', k('當天的投票'), '，對照他說的和做的。'),
       line(k('「筆記與票型」'), '裡列出', k('最針對你'), '的玩家。'),

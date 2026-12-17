@@ -425,6 +425,20 @@ Mandatory for every change to code that has **async calls and local state** (a c
 
 `frontend/src/__tests__/failureTable.test.ts` fails when a row has no proof or names a test that does not exist. A new value in an existing family (a perk code, a role, a phase, an action type) also needs a search of every switch, filter and endpoint on that family before the first line of code.
 
+## Linked changes
+
+A button, a label or a behaviour is never alone. Before you change one, find what it is linked to, and change the linked places in the same commit. A change made in one place only is not done.
+
+Trace these links first, and say in your report which ones you found and what you did with each:
+
+1. **What opens it and what it opens**: the control, the page or sheet it leads to, the way back, and the state it leaves behind (a count, a mark, a title).
+2. **The same control in other places**: other phases, pages and components that show it (the day, voting and sheriff headers; the room and the game). Either change them too, or show with a measurement or a screenshot why one is left as it is.
+3. **The same thing under another name**: the name in the UI, in both locales, on the `/help` page, in the account history, in the database seed (`V*.sql`, `E2ePerkSeeder`), in the mock data, in the prototype. One thing has one name.
+4. **State that must agree**: what one screen changes that another screen shows (unlock in one place unlocks everywhere; a balance; a list and its count).
+5. **What describes it**: tests, help text, help screenshots, the failure table, the pull request text.
+
+Find links by reading and searching (the old text, the test id, the class, the key), not from memory. Each unit in `docs/failure-table.md` lists its links under "Links"; keep that list current like the table.
+
 ## Test-driven development
 
 All feature work and bug fixes are done test first:

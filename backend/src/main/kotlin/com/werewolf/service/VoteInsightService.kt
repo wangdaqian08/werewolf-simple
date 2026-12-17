@@ -7,7 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
-/** 投票记录: for one game, shows the buyer who voted for them in the votes that are already public. */
+/** 投票倾向: for one game, shows the buyer who voted for them in the votes that are already public. */
 const val PERK_VOTE_INSIGHT = "VOTE_INSIGHT"
 
 /** One public vote of a player: [targetUserId] null = abstained. */

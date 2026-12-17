@@ -63,7 +63,7 @@ export const gameService = {
     return data
   },
 
-  /** Buys 投票記錄 for this game. Rejects with a 400 `code` (e.g. INSUFFICIENT_CREDITS). */
+  /** Buys 投票傾向 for this game. Rejects with a 400 `code` (e.g. INSUFFICIENT_CREDITS). */
   async unlockVoteInsight(gameId: number): Promise<VoteInsight> {
     const { data } = await http.post<VoteInsight>(`/game/${gameId}/vote-insight/unlock`)
     return data

@@ -1,5 +1,5 @@
 /**
- * PlayerNotesSheet.vue: private notes per player per day, and the paid 投票記錄 block.
+ * PlayerNotesSheet.vue: private notes per player per day, and the paid 投票傾向 block.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'

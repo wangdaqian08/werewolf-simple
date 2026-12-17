@@ -161,10 +161,10 @@ describe('HelpView', () => {
     expect(text).toContain('免死、免刀、免毒每人最多一張；免查可以另外再買。')
   })
 
-  it('explains the free day notes and the paid 投票記錄 with its price from facts', async () => {
+  it('explains the free day notes and the paid 投票傾向 with its price from facts', async () => {
     const facts = {
       ...FACTS,
-      perks: [...FACTS.perks, { perkCode: 'VOTE_INSIGHT', name: '投票记录', priceCredits: 150 }],
+      perks: [...FACTS.perks, { perkCode: 'VOTE_INSIGHT', name: '投票倾向', priceCredits: 150 }],
     }
     const { wrapper } = await mountHelp('/help#perks', facts)
     expect(wrapper.get('[data-testid="help-price-VOTE_INSIGHT"]').text()).toContain('150')

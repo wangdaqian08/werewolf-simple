@@ -954,7 +954,7 @@ export interface InsightVote {
   votedMe: boolean
 }
 
-/** 投票記錄: `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
+/** 投票傾向 (paid): `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
 export interface VoteInsight {
   available: boolean
   unlocked: boolean

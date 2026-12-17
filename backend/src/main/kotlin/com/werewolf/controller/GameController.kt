@@ -152,7 +152,7 @@ class GameController(
     fun getVoteInsight(@PathVariable gameId: Int, authentication: Authentication): ResponseEntity<Any> =
         playerOnly { voteInsightService.view(gameId, authentication.principal as String) }
 
-    /** Buys 投票记录 for this game, then returns the unlocked view. */
+    /** Buys 投票倾向 for this game, then returns the unlocked view. */
     @PostMapping("/{gameId}/vote-insight/unlock")
     fun unlockVoteInsight(@PathVariable gameId: Int, authentication: Authentication): ResponseEntity<Any> =
         playerOnly {
