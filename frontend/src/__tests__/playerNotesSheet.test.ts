@@ -196,7 +196,7 @@ describe('PlayerNotesSheet', () => {
     const w = await open('u3', 3)
 
     expect(w.get('[data-testid="note-earlier"]').text()).toContain('claims seer')
-    expect(w.get('[data-testid="note-vote-1"]').text()).toBe('當天投票：投 8號 Hu')
+    expect(w.get('[data-testid="note-vote-1"]').text()).toBe('當天投票：投 8號 Hu 付費專享')
   })
 
   it('locked: no vote is shown next to a note', async () => {
@@ -204,19 +204,61 @@ describe('PlayerNotesSheet', () => {
     expect(w.find('[data-testid="note-vote-1"]').exists()).toBe(false)
   })
 
-  it('overview, unlocked: lists who voted to exile me most and opens that player', async () => {
+  it('overview, unlocked: two headed parts - the paid ranking, then my notes', async () => {
     vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
     const w = await open(null)
 
-    expect(w.get('[data-testid="threats"]').text()).toContain('最針對你')
+    expect(w.get('[data-testid="notes-title"]').text()).toBe('筆記與票型')
+    const heads = w.findAll('.sec-title').map((h) => h.text())
+    expect(heads).toEqual(['最針對你付費專享', '我的筆記'])
     expect(w.get('[data-testid="threat-8"]').text()).toContain('投你 1 次')
-    await w.get('[data-testid="threat-8"]').trigger('click')
-    expect(w.emitted('select')).toEqual([['u8']])
+    expect(w.get('[data-testid="notes-player-3"]').text()).toContain('claims seer')
   })
 
-  it('overview, locked: no ranking', async () => {
+  it('overview, unlocked and nobody voted to exile me: says so', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue({ ...UNLOCKED, threats: [] })
     const w = await open(null)
+    expect(w.get('[data-testid="threats"]').text()).toBe('還沒有人用放逐票投你')
+  })
+
+  it('overview, locked: the ranking part is a lure with the unlock button, no real rows', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open(null)
+
+    const locked = w.get('[data-testid="insight-locked"]').text()
+    expect(locked).toContain('誰最針對你？')
+    expect(locked).toContain('已有 2 輪投票記錄')
+    expect(w.find('[data-testid^="threat-"]').exists()).toBe(false)
+
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="threat-8"]').text()).toContain('投你 1 次')
+  })
+
+  it('a room with perks off: the overview is only my notes, under its old name', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue({ ...LOCKED, available: false })
+    const w = await open(null)
+
+    expect(w.get('[data-testid="notes-title"]').text()).toBe('我的筆記')
     expect(w.find('[data-testid="threats"]').exists()).toBe(false)
+    expect(w.findAll('.sec-title')).toHaveLength(0)
+    expect(w.emitted('available')?.slice(-1)[0]).toEqual([false])
+  })
+
+  it('a player page opened from the overview has a way back; one opened from the grid has none', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open(null)
+    await w.get('[data-testid="threat-8"]').trigger('click')
+    expect(w.emitted('select')).toEqual([['u8']])
+    await w.setProps({ targetUserId: 'u8' })
+    await flushPromises()
+
+    await w.get('[data-testid="notes-back"]').trigger('click')
+    expect(w.emitted('select')?.slice(-1)[0]).toEqual([null])
+
+    const direct = await open('u3')
+    expect(direct.find('[data-testid="notes-back"]').exists()).toBe(false)
   })
 
   it('too few coins: says so and stays locked', async () => {

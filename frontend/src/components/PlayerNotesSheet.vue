@@ -7,11 +7,21 @@
     <Transition name="slide-up">
       <div v-if="open" class="notes-sheet" data-testid="notes-sheet">
         <div class="sheet-head">
+          <button
+            v-if="target && fromOverview"
+            class="sheet-back"
+            data-testid="notes-back"
+            @click="$emit('select', null)"
+          >
+            ‹ {{ $t('notes.back') }}
+          </button>
           <h2 class="sheet-title" data-testid="notes-title">
             {{
               target
                 ? $t('common.seatNick', { n: target.seatIndex, name: target.nickname })
-                : $t('notes.mine')
+                : insight?.available
+                  ? $t('notes.overviewTitle')
+                  : $t('notes.mine')
             }}
           </h2>
           <button class="sheet-close" data-testid="notes-close" @click="close">✕</button>
@@ -28,6 +38,7 @@
               >
                 <span>🗳 {{ $t('notes.insightTitle') }}</span>
                 <span v-if="!insight.unlocked" class="insight-lock">🔒 {{ insight.price }}◈</span>
+                <span v-else class="paid-tag">{{ $t('notes.paidOnly') }}</span>
                 <span class="chev">{{ expanded ? '▾' : '▸' }}</span>
               </button>
 
@@ -56,45 +67,16 @@
                 </template>
               </div>
 
-              <!-- Not paid: fixed fake rows under a blur. The real votes are never sent to this client. -->
-              <div
+              <InsightLock
                 v-if="expanded && !insight.unlocked"
-                class="insight-body"
-                data-testid="insight-locked"
-              >
-                <div class="blurred" aria-hidden="true">
-                  <div class="insight-sum">{{ $t('notes.exiledYouTimes', { n: 8 }) }}</div>
-                  <div class="vote-row">
-                    <span class="vote-ctx">{{ $t('notes.sheriffVote') }}</span>
-                    <span class="vote-hit">{{ $t('notes.votedYou') }}</span>
-                  </div>
-                  <div class="vote-row">
-                    <span class="vote-ctx">{{ $t('notes.exileVote', { n: 8 }) }}</span>
-                    <span class="vote-miss">{{ $t('notes.abstained') }}</span>
-                  </div>
-                </div>
-                <div class="lure">
-                  <p class="lure-text">{{ $t('notes.lure') }}</p>
-                  <p v-if="insight.rounds > 0" class="lure-rounds" data-testid="insight-rounds">
-                    {{ $t('notes.rounds', { n: insight.rounds }) }}
-                  </p>
-                  <button
-                    class="btn-gold"
-                    data-testid="insight-unlock"
-                    :disabled="buying"
-                    @click="onUnlock"
-                  >
-                    {{
-                      confirming
-                        ? $t('notes.unlockConfirm', { n: insight.price })
-                        : $t('notes.unlock', { n: insight.price })
-                    }}
-                  </button>
-                  <p v-if="buyError" class="lure-error" data-testid="insight-error">
-                    {{ buyError }}
-                  </p>
-                </div>
-              </div>
+                :question="$t('notes.lure')"
+                :price="insight.price"
+                :rounds="insight.rounds"
+                :confirming="confirming"
+                :buying="buying"
+                :error="buyError"
+                @unlock="onUnlock"
+              />
             </div>
 
             <div
@@ -112,6 +94,7 @@
                 :data-testid="`note-vote-${n.dayNumber}`"
               >
                 {{ $t('notes.thatDayVote', { vote: voteOnDay(n.dayNumber) }) }}
+                <span class="paid-tag">{{ $t('notes.paidOnly') }}</span>
               </div>
             </div>
 
@@ -136,21 +119,40 @@
 
           <!-- Overview: every note, by player then by day -->
           <template v-else>
-            <div v-if="threats.length > 0" class="threats" data-testid="threats">
-              <div class="threats-title">{{ $t('notes.threats') }}</div>
-              <div
-                v-for="x in threats"
-                :key="x.player.userId"
-                class="threat-row"
-                :data-testid="`threat-${x.player.seatIndex}`"
-                @click="$emit('select', x.player.userId)"
-              >
-                <span>{{
-                  $t('common.seatNick', { n: x.player.seatIndex, name: x.player.nickname })
-                }}</span>
-                <b>{{ $t('notes.threatItem', { n: x.count }) }}</b>
+            <!-- Paid part first, under its own heading; then my notes under theirs -->
+            <template v-if="insight?.available">
+              <div class="sec-title">
+                {{ $t('notes.threats') }}<span class="paid-tag">{{ $t('notes.paidOnly') }}</span>
               </div>
-            </div>
+              <div class="threats" data-testid="threats">
+                <InsightLock
+                  v-if="!insight.unlocked"
+                  :question="$t('notes.lureThreats')"
+                  :price="insight.price"
+                  :rounds="insight.rounds"
+                  :confirming="confirming"
+                  :buying="buying"
+                  :error="buyError"
+                  @unlock="onUnlock"
+                />
+                <div v-else-if="threats.length === 0" class="empty threats-empty">
+                  {{ $t('notes.noThreats') }}
+                </div>
+                <div
+                  v-for="x in insight.unlocked ? threats : []"
+                  :key="x.player.userId"
+                  class="threat-row"
+                  :data-testid="`threat-${x.player.seatIndex}`"
+                  @click="pick(x.player.userId)"
+                >
+                  <span>{{
+                    $t('common.seatNick', { n: x.player.seatIndex, name: x.player.nickname })
+                  }}</span>
+                  <b>{{ $t('notes.threatItem', { n: x.count }) }} ›</b>
+                </div>
+              </div>
+              <div class="sec-title">{{ $t('notes.mine') }}</div>
+            </template>
             <div v-if="byPlayer.length === 0" class="empty" data-testid="notes-empty">
               {{ $t('notes.empty') }}
             </div>
@@ -159,7 +161,7 @@
               :key="g.player.userId"
               class="all-item"
               :data-testid="`notes-player-${g.player.seatIndex}`"
-              @click="$emit('select', g.player.userId)"
+              @click="pick(g.player.userId)"
             >
               <h3 class="all-name">
                 {{ $t('common.seatNick', { n: g.player.seatIndex, name: g.player.nickname }) }}
@@ -181,6 +183,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useScrollLock } from '@/composables/useScrollLock'
+import InsightLock from '@/components/InsightLock.vue'
 import { gameService } from '@/services/gameService'
 import { useUserStore } from '@/stores/userStore'
 import type { GamePlayer, InsightVote, PlayerNote, VoteInsight } from '@/types'
@@ -196,7 +199,14 @@ const props = defineProps<{
   players: GamePlayer[]
   dayNumber: number
 }>()
-const emit = defineEmits<{ close: []; select: [userId: string]; noted: [userIds: string[]] }>()
+const emit = defineEmits<{
+  close: []
+  /** Show this player's page; null = back to the overview. */
+  select: [userId: string | null]
+  noted: [userIds: string[]]
+  /** Whether this game has the paid vote block (false in a room with perks off). */
+  available: [value: boolean]
+}>()
 useScrollLock(() => props.open)
 
 const { t } = useI18n()
@@ -205,6 +215,12 @@ const userStore = useUserStore()
 const notes = ref<PlayerNote[]>([])
 const insight = ref<VoteInsight | null>(null)
 const expanded = ref(false)
+// True while a player page was opened from the overview: it then has a way back.
+const fromOverview = ref(false)
+function pick(userId: string) {
+  fromOverview.value = true
+  emit('select', userId)
+}
 const confirming = ref(false)
 const buying = ref(false)
 const buyError = ref('')
@@ -363,7 +379,19 @@ async function onUnlock() {
   }
 }
 
-onMounted(loadNotes)
+async function loadInsight() {
+  try {
+    insight.value = await gameService.getVoteInsight(props.gameId)
+  } catch {
+    insight.value = null
+  }
+  emit('available', !!insight.value?.available)
+}
+
+onMounted(() => {
+  loadNotes()
+  loadInsight()
+})
 
 watch(
   () => [props.open, props.targetUserId] as const,
@@ -373,13 +401,13 @@ watch(
       await flushSave(old[1])
       dirty = false
     }
-    if (!isOpen) return
-    resetDraft()
-    try {
-      insight.value = await gameService.getVoteInsight(props.gameId)
-    } catch {
-      insight.value = null
+    if (!isOpen) {
+      fromOverview.value = false
+      return
     }
+    if (!props.targetUserId) fromOverview.value = false
+    resetDraft()
+    await loadInsight()
   },
 )
 </script>
@@ -500,23 +528,44 @@ watch(
 .note-vote {
   padding: 4px 0 0;
 }
+.paid-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fdf3dc;
+  color: var(--gold, #a07830);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sheet-back {
+  border: 0;
+  background: none;
+  color: var(--muted, #8a7a65);
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 8px 0 0;
+  cursor: pointer;
+}
+.sec-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted, #8a7a65);
+}
+.threats-empty {
+  padding: 10px 12px;
+}
 .threats {
   background: var(--card, #fff);
   border: 1px solid var(--border-l, #ddd6c6);
   border-radius: 12px;
-  padding: 10px 12px;
-}
-.threats-title {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--red, #b5251a);
-  margin-bottom: 4px;
+  overflow: hidden;
 }
 .threat-row {
   display: flex;
   justify-content: space-between;
-  padding: 8px 0;
+  padding: 9px 12px;
   border-top: 1px solid var(--border-l, #ddd6c6);
   font-size: 14px;
   cursor: pointer;
@@ -524,48 +573,6 @@ watch(
 }
 .threat-row b {
   color: var(--red, #b5251a);
-}
-.blurred {
-  filter: blur(6px);
-  user-select: none;
-  pointer-events: none;
-}
-.lure {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: linear-gradient(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.87) 45%);
-}
-.lure-text {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text, #1a140c);
-}
-.lure-rounds {
-  font-size: 13px;
-  color: var(--muted, #8a7a65);
-}
-.lure-error {
-  font-size: 13px;
-  color: var(--red, #b5251a);
-}
-.btn-gold {
-  border: 0;
-  background: var(--gold, #a07830);
-  color: #fff;
-  border-radius: 999px;
-  padding: 9px 22px;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.btn-gold:disabled {
-  opacity: 0.6;
 }
 .empty {
   font-size: 13px;

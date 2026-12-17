@@ -172,7 +172,7 @@ describe('HelpView', () => {
     expect(text).toContain('白天點其他玩家的頭像，記下他的發言重點。免費。')
     expect(text).toContain('看每位玩家每一輪投了誰，還有誰最常和他同票。')
     expect(text).toContain('你的筆記旁邊顯示他當天的投票，對照他說的和做的。')
-    expect(text).toContain('「我的筆記」裡列出最針對你的玩家。')
+    expect(text).toContain('「筆記與票型」裡列出最針對你的玩家。')
     expect(text).toContain('只算已公布的投票。')
     expect(text).toContain('解鎖就扣金幣，本局有效。')
     expect(wrapper.find('img[src$="day-notes.webp"]').exists()).toBe(true)

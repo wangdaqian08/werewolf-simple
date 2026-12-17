@@ -299,7 +299,8 @@
     <div v-if="canNote" class="notes-bar">
       <span class="notes-hint">{{ $t('notes.hint') }}</span>
       <button class="notes-all" data-testid="notes-all" @click="openNotes(null)">
-        📒 {{ $t('notes.mine') }}{{ notedIds.length ? ` ${notedIds.length}` : '' }}
+        📒 {{ $t(hasInsight ? 'notes.overviewTitle' : 'notes.mine')
+        }}{{ notedIds.length ? ` ${notedIds.length}` : '' }}
       </button>
     </div>
 
@@ -348,6 +349,7 @@
       @close="showNotes = false"
       @select="openNotes"
       @noted="(ids) => (notedIds = ids)"
+      @available="(v) => (hasInsight = v)"
     />
     <GameSettingsModal
       :settings="gameSettings"
@@ -556,6 +558,7 @@ const canNote = computed(() => props.players.some((p) => p.userId === props.myUs
 const showNotes = ref(false)
 const notesTarget = ref<string | null>(null)
 const notedIds = ref<string[]>([])
+const hasInsight = ref(false)
 function openNotes(userId: string | null) {
   notesTarget.value = userId
   showNotes.value = true
