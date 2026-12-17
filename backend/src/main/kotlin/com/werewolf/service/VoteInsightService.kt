@@ -94,14 +94,13 @@ class VoteInsightService(
      */
     private fun publicVotes(game: Game, me: String): Map<String, List<InsightVote>> {
         val gameId = game.gameId ?: error("game has no id")
-        val over = game.endedAt != null
         val shown = sheriffElectionRepository.findByGameId(gameId).orElse(null)?.subPhase
             .let { it == ElectionSubPhase.RESULT || it == ElectionSubPhase.TIED }
         val sheriff = if (!shown) emptyList()
         else voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.SHERIFF_ELECTION)
             .takeIf { votes -> votes.any { it.targetUserId == me } }.orEmpty()
         val exile = voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.ELIMINATION)
-            .filter { over || it.dayNumber < game.dayNumber }
+            .filter { it.dayNumber < game.dayNumber }
         return (sheriff + exile).filter { it.voterUserId != me }
             .sortedWith(compareBy({ it.dayNumber }, { it.voteContext != VoteContext.SHERIFF_ELECTION }))
             .groupBy({ it.voterUserId }) { InsightVote(it.voteContext, it.dayNumber, it.targetUserId == me) }

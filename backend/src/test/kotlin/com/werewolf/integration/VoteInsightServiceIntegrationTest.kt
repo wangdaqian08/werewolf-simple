@@ -121,6 +121,18 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
+    fun `a game that ended in the middle of a vote still hides that day's votes`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        vote(a, me, day = 2) // cast today, never revealed
+        val g = gameRepository.findById(gameId).orElseThrow()
+        g.endedAt = java.time.LocalDateTime.now()
+        gameRepository.save(g)
+
+        assertThat(insight.view(gameId, me).votes).isEmpty()
+    }
+
+    @Test
     fun `sheriff votes show after the election, only when someone voted for me`() {
         fund(price)
         insight.unlock(gameId, me)
