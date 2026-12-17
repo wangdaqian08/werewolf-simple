@@ -464,7 +464,7 @@ export default {
     paidOnly: 'Paid',
     placeholder: 'Note what they said…',
     rounds: '{n} vote rounds on record',
-    saveFailed: 'Not saved. Close again to drop this text.',
+    saveFailed: 'Not saved. Tap again to drop this text.',
     saved: 'Saved ✓',
     thatDayVote: 'Vote that day: {vote}',
     threatItem: '{n} votes on you',

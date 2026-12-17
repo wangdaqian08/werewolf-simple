@@ -114,6 +114,46 @@ describe('PlayerNotesSheet', () => {
     expect(w.emitted('close')).toHaveLength(1)
   })
 
+  it('back with a failed save stays on the player page with a message; the next tap gives up', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    vi.mocked(gameService.saveNote).mockRejectedValue(new Error('offline'))
+    const w = await open(null)
+    await w.get('[data-testid="threat-8"]').trigger('click')
+    await w.setProps({ targetUserId: 'u8' })
+    await flushPromises()
+    await w.get('[data-testid="note-input"]').setValue('lost?')
+
+    await w.get('[data-testid="notes-back"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('select')).toEqual([['u8']]) // no back yet
+    expect(w.get('[data-testid="note-save-failed"]').text()).toContain('保存失敗')
+    expect((w.get('[data-testid="note-input"]').element as HTMLTextAreaElement).value).toBe('lost?')
+
+    await w.get('[data-testid="notes-back"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('select')?.slice(-1)[0]).toEqual([null])
+  })
+
+  it('slow network: a notes list that arrives after I saved does not wipe what I wrote', async () => {
+    let arrive: (v: { targetUserId: string; dayNumber: number; text: string }[]) => void = () => {}
+    vi.mocked(gameService.getNotes).mockReturnValue(new Promise((r) => (arrive = r)))
+    const w = await open('u3')
+    await w.get('[data-testid="note-input"]').setValue('typed before the list came')
+    await w.get('[data-testid="notes-close"]').trigger('click') // saves
+    await flushPromises()
+    await w.setProps({ open: false })
+
+    arrive([]) // the old, empty list lands now
+    await flushPromises()
+    await w.setProps({ open: true })
+    await flushPromises()
+
+    expect((w.get('[data-testid="note-input"]').element as HTMLTextAreaElement).value).toBe(
+      'typed before the list came',
+    )
+    expect(w.emitted('noted')?.slice(-1)[0]).toEqual([['u3']])
+  })
+
   it("slow network: a sheet opened before the notes arrive still gets today's note", async () => {
     let arrive: (v: { targetUserId: string; dayNumber: number; text: string }[]) => void = () => {}
     vi.mocked(gameService.getNotes).mockReturnValue(new Promise((r) => (arrive = r)))

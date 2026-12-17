@@ -54,13 +54,16 @@ class VoteInsightService(
 
     fun view(gameId: Int, userId: String): VoteInsightView {
         val game = playerGame(gameId, userId)
-        val perk = perkFor(game) ?: return VoteInsightView(available = false, unlocked = false, price = null, rounds = 0)
+        val owned = owns(gameId, userId)
+        // A buyer keeps what they paid for, even if the perk was switched off after the purchase.
+        val perk = perkFor(game)
+        if (perk == null && !owned) return VoteInsightView(available = false, unlocked = false, price = null, rounds = 0)
         val public = publicVotes(game)
         val rounds = public.distinctBy { it.voteContext to it.dayNumber }.size
-        if (!owns(gameId, userId)) return VoteInsightView(true, unlocked = false, price = perk.priceCredits, rounds = rounds)
+        if (!owned) return VoteInsightView(true, unlocked = false, price = perk?.priceCredits, rounds = rounds)
         val seat = gamePlayerRepository.findByGameId(gameId).associate { it.userId to it.seatIndex }
         return VoteInsightView(
-            available = true, unlocked = true, price = perk.priceCredits, rounds = rounds,
+            available = true, unlocked = true, price = perk?.priceCredits, rounds = rounds,
             votes = public.filter { it.voterUserId != userId }
                 .groupBy({ it.voterUserId }) { InsightVote(it.voteContext, it.dayNumber, it.targetUserId, it.targetUserId == userId) },
             allies = allies(public, seat).filterKeys { it != userId },

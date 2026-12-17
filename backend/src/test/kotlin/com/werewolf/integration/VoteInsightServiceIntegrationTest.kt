@@ -143,6 +143,7 @@ class VoteInsightServiceIntegrationTest {
 
     @Test
     fun `a game that ended in the middle of a vote still hides that day's votes`() {
+        // Guards the rule against an "ended game shows everything" exception coming back.
         fund(price)
         insight.unlock(gameId, me)
         vote(a, me, day = 2) // cast today, never revealed
@@ -320,6 +321,23 @@ class VoteInsightServiceIntegrationTest {
 
         assertThat(walletService.balance(me)).isEqualTo(price - 1)
         assertThat(insight.view(gameId, me).unlocked).isFalse()
+    }
+
+    @Test
+    fun `a buyer keeps the view when the perk is switched off after the purchase`() {
+        fund(price)
+        vote(a, me, day = 1)
+        insight.unlock(gameId, me)
+        val perk = perkRepository.findById(PERK_VOTE_INSIGHT).orElseThrow()
+        perkRepository.save(Perk(perk.perkCode, perk.name, perk.description, perk.priceCredits, active = false))
+        try {
+            val view = insight.view(gameId, me)
+            assertThat(view.unlocked).isTrue()
+            assertThat(view.votes?.get(a)).hasSize(1)
+            assertThat(insight.view(gameId, a).available).isFalse() // not a buyer: nothing to sell
+        } finally {
+            perkRepository.save(perk)
+        }
     }
 
     @Test

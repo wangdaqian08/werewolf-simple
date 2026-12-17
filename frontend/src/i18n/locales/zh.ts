@@ -462,7 +462,7 @@ export default {
     paidOnly: '付費專享',
     placeholder: '記下他的發言重點…',
     rounds: '已有 {n} 輪投票記錄',
-    saveFailed: '保存失敗，再點一次關閉會放棄這段文字',
+    saveFailed: '保存失敗，再點一次會放棄這段文字',
     saved: '已保存 ✓',
     thatDayVote: '當天投票：{vote}',
     threatItem: '投你 {n} 次',

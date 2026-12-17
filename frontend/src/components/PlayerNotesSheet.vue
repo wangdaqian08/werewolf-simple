@@ -11,7 +11,7 @@
             v-if="target && fromOverview"
             class="sheet-back"
             data-testid="notes-back"
-            @click="$emit('select', null)"
+            @click="back"
           >
             ‹ {{ $t('notes.back') }}
           </button>
@@ -229,6 +229,8 @@ const saved = ref(false)
 const saveFailed = ref(false)
 // dirty: the box holds text the backend does not have yet.
 let dirty = false
+// Counts save attempts, so a notes list requested before one of them can be told apart.
+let saves = 0
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 const target = computed(() => props.players.find((p) => p.userId === props.targetUserId) ?? null)
@@ -304,7 +306,11 @@ function fillDraft() {
 
 async function loadNotes() {
   try {
-    setNotes(await gameService.getNotes(props.gameId))
+    const savesBefore = saves
+    const list = await gameService.getNotes(props.gameId)
+    // Slow network: I saved while this list was on its way, so it is older than what I hold.
+    if (saves !== savesBefore) return
+    setNotes(list)
     // The sheet may be open already (slow network): show today's note, unless I typed meanwhile.
     if (!dirty) fillDraft()
   } catch {
@@ -326,6 +332,7 @@ async function flushSave(targetUserId = props.targetUserId): Promise<boolean> {
   clearTimeout(saveTimer)
   if (!dirty || !targetUserId) return true
   const text = draft.value
+  saves++
   try {
     await gameService.saveNote(props.gameId, targetUserId, text)
   } catch {
@@ -349,14 +356,17 @@ function scheduleSave() {
   saveTimer = setTimeout(() => flushSave(), 500)
 }
 
-// A failed save keeps the sheet open once, with a message; the next tap on close gives up and closes.
-async function close() {
+// Leaving the page (close or back): a failed save keeps it open once, with a message;
+// the next tap gives the text up and leaves.
+async function leave(then: () => void) {
   const failedBefore = saveFailed.value
   if ((await flushSave()) || failedBefore) {
     dirty = false
-    emit('close')
+    then()
   }
 }
+const close = () => leave(() => emit('close'))
+const back = () => leave(() => emit('select', null))
 
 // First tap asks, second tap pays.
 async function onUnlock() {
