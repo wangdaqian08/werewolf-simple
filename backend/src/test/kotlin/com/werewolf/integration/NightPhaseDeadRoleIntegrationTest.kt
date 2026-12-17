@@ -152,12 +152,10 @@ class NightPhaseDeadRoleIntegrationTest {
     }
 
     /**
-     * Wait until the night coroutine has reached the deferred-await for the given
-     * sub-phase on the given day. The role loop only honors submitAction after it
-     * has created pendingActions[gameId] and called deferred.await(); an action
-     * submitted earlier is silently dropped. The loop writes the sub-phase to the
-     * NightPhase record immediately before creating the deferred, so polling that
-     * record plus a short grace window is a reliable readiness signal.
+     * Wait until the night is at the given sub-phase on the given day: the action
+     * handlers accept an action from then on. An action that arrives before the
+     * role loop awaits it is queued (NightOrchestrator.queuedActionSignals), so no
+     * grace sleep is needed after the sub-phase shows in the NightPhase record.
      */
     private fun waitForNightSubPhaseReady(
         gameId: Int,
@@ -174,16 +172,28 @@ class NightPhaseDeadRoleIntegrationTest {
             val np = nightPhaseRepository.findByGameIdAndDayNumber(gameId, dayNumber).orElse(null)
             lastObservedSubPhase = np?.subPhase
             lastObservedGamePhase = gameRepository.findById(gameId).orElse(null)?.phase
-            if (np?.subPhase == targetSubPhase) {
-                Thread.sleep(200)
-                return
-            }
+            if (np?.subPhase == targetSubPhase) return
             Thread.sleep(100)
         }
         error(
             "Night role loop did not reach $targetSubPhase on day $dayNumber within ${timeoutMs}ms " +
                     "— last observed: game.phase=$lastObservedGamePhase, nightPhase.subPhase=$lastObservedSubPhase"
         )
+    }
+
+    /**
+     * Wait until the night has resolved. resolveNightKills commits the day phase and the
+     * night's COMPLETE in one transaction, so the game phase is the signal.
+     */
+    private fun waitForDay(gameId: Int, timeoutMs: Long = 30_000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var last: GamePhase? = null
+        while (System.currentTimeMillis() < deadline) {
+            last = gameRepository.findById(gameId).orElseThrow().phase
+            if (last == GamePhase.DAY_DISCUSSION) return
+            Thread.sleep(100)
+        }
+        error("Night did not resolve to DAY_DISCUSSION within ${timeoutMs}ms (last game.phase: $last)")
     }
 
     // ── Case 2: Dead seer triggers correct phase transition on night 2 ────────
@@ -232,7 +242,7 @@ class NightPhaseDeadRoleIntegrationTest {
         assertThat(action(guardToken, gameId, "GUARD_SKIP").statusCode).isEqualTo(HttpStatus.OK)
 
         // Wait for night resolution (last role close eyes audio + resolveNightKills)
-        Thread.sleep(5000)
+        waitForDay(gameId)
 
         // Variant B: kills are deferred until host reveals. Verify pending
         // kills are computed correctly, then apply them manually so the rest
@@ -277,7 +287,7 @@ class NightPhaseDeadRoleIntegrationTest {
         assertThat(action(guardToken, gameId, "GUARD_SKIP").statusCode).isEqualTo(HttpStatus.OK)
 
         // Wait for night resolution
-        Thread.sleep(5000)
+        waitForDay(gameId)
 
         // Verify game transitions to DAY with correct day number
         val day2Game = gameRepository.findById(gameId).orElseThrow()
@@ -349,7 +359,7 @@ class NightPhaseDeadRoleIntegrationTest {
         assertThat(action(guardToken, gameId, "GUARD_SKIP").statusCode).isEqualTo(HttpStatus.OK)
 
         // Wait for night 1 resolution
-        Thread.sleep(5000)
+        waitForDay(gameId)
 
         // After night 1: 1W + Witch + Guard + 1V alive (seer + wolf2 dead)
         val dayGame = gameRepository.findById(gameId).orElseThrow()

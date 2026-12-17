@@ -92,6 +92,23 @@ class StompAuthTest {
         return queue
     }
 
+    /**
+     * Waits until this queue's SUBSCRIBE has reached the broker: sends [probe] again and again
+     * until a frame arrives. Probes still on their way can arrive later, so the caller
+     * reads with [quiet] or looks for its own frame type.
+     */
+    private fun LinkedBlockingQueue<String>.awaitSubscribed(probe: () -> Unit) {
+        val deadline = System.currentTimeMillis() + 5_000
+        do {
+            check(System.currentTimeMillis() < deadline) { "the subscription never received a probe" }
+            probe()
+        } while (poll(100, TimeUnit.MILLISECONDS) == null)
+    }
+
+    /** Every frame that arrives until the queue has been silent for one second. */
+    private fun LinkedBlockingQueue<String>.quiet(): List<String> =
+        generateSequence { poll(1, TimeUnit.SECONDS) }.toList()
+
     @Test
     fun `CONNECT without a token is refused`() {
         assertThatThrownBy { connect(null) }.isNotNull()
@@ -104,14 +121,14 @@ class StompAuthTest {
         val listener = connectWith(hostToken)
         val forger = connect("guest:forger")
         val received = listener.listen("/topic/room/$roomId")
-        Thread.sleep(300) // let the SUBSCRIBE reach the broker
+        received.awaitSubscribed { stompPublisher.broadcastRoom(roomId, mapOf("type" to "PROBE")) }
 
         // text/plain: the SockJS client sends text frames only.
         forger.send(
             StompHeaders().apply { destination = "/topic/room/$roomId"; contentType = MimeTypeUtils.TEXT_PLAIN },
             """{"type":"PLAYER_KICKED"}""",
         )
-        assertThat(received.poll(1, TimeUnit.SECONDS)).`as`("forged frame must not be relayed").isNull()
+        assertThat(received.quiet()).`as`("forged frame must not be relayed").noneMatch { "PLAYER_KICKED" in it }
 
         stompPublisher.broadcastRoom(roomId, mapOf("type" to "ROOM_UPDATED"))
         assertThat(received.poll(5, TimeUnit.SECONDS)).contains("ROOM_UPDATED")
@@ -135,12 +152,15 @@ class StompAuthTest {
         val bob = connect("guest:bob-pm")
         val aliceQ = alice.listen("/user/queue/private")
         val bobQ = bob.listen("/user/queue/private")
-        Thread.sleep(300)
+        // Bob's queue must be live first, or "Bob got nothing" proves nothing.
+        bobQ.awaitSubscribed { stompPublisher.sendPrivate("guest:bob-pm", mapOf("type" to "PROBE")) }
+        aliceQ.awaitSubscribed { stompPublisher.sendPrivate("guest:alice-pm", mapOf("type" to "PROBE")) }
 
         stompPublisher.sendPrivate("guest:alice-pm", mapOf("type" to "RoleAssigned", "role" to "SEER"))
 
-        assertThat(aliceQ.poll(5, TimeUnit.SECONDS)).contains("RoleAssigned")
-        assertThat(bobQ.poll(1, TimeUnit.SECONDS)).isNull()
+        assertThat(generateSequence { aliceQ.poll(5, TimeUnit.SECONDS) }.firstOrNull { "PROBE" !in it })
+            .contains("RoleAssigned")
+        assertThat(bobQ.quiet()).noneMatch { "RoleAssigned" in it }
         alice.disconnect()
         bob.disconnect()
     }

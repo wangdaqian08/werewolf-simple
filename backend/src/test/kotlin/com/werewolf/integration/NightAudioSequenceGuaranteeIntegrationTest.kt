@@ -18,9 +18,11 @@ import com.werewolf.repository.NightPhaseRepository
 import com.werewolf.service.StompPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.resttestclient.TestRestTemplate
@@ -227,8 +229,11 @@ class NightAudioSequenceGuaranteeIntegrationTest {
         val guardToken = findRoleToken(gameId, setup.tokensByUserId, PlayerRole.GUARD)
         assertThat(action(guardToken, gameId, "GUARD_SKIP").statusCode).isEqualTo(HttpStatus.OK)
 
-        // Wait for the last role's close-eyes broadcast and night resolution.
-        Thread.sleep(8_000)
+        // Wait for the last cue asserted below: the last role's close-eyes broadcast.
+        verify(stompPublisher, timeout(20_000).atLeastOnce()).broadcastGame(
+            eq(gameId),
+            argThat<Any> { this is DomainEvent.AudioSequence && "guard_close_eyes.mp3" in audioSequence.audioFiles },
+        )
 
         val orderedFiles = capturedAudioFilesInOrder(gameId)
 
@@ -401,10 +406,7 @@ class NightAudioSequenceGuaranteeIntegrationTest {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val np = nightPhaseRepository.findByGameIdAndDayNumber(gameId, dayNumber).orElse(null)
-            if (np?.subPhase == targetSubPhase) {
-                Thread.sleep(500)
-                return
-            }
+            if (np?.subPhase == targetSubPhase) return
             Thread.sleep(250)
         }
         error("Night role loop did not reach $targetSubPhase on day $dayNumber within ${timeoutMs}ms")
