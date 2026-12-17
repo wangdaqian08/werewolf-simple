@@ -931,6 +931,92 @@ describe('VotingPhase — PK re-vote and badge heir rules', () => {
     expect(wrapper.emitted('selectPlayer')?.[0]).toEqual(['p2'])
   })
 
+  const pkSpeech = {
+    stage: 'PK' as const,
+    status: 'WAITING' as const,
+    currentIdx: 0,
+    currentSpeakerId: 'p2',
+    order: [
+      { userId: 'p2', seatIndex: 2, nickname: 'P2', out: false },
+      { userId: 'p3', seatIndex: 3, nickname: 'P3', out: false },
+    ],
+  }
+  const mountPk = (myUserId: string, isHost = false) =>
+    mount(VotingPhase, {
+      global: { plugins: [pinia, router] },
+      props: {
+        gameId: 1,
+        votingPhase: voting({ subPhase: 'PK_SPEECH', pkCandidates: ['p2', 'p3'], canVote: false }),
+        players,
+        myUserId,
+        isHost,
+        currentSheriffUserId: 'p3',
+        speech: pkSpeech,
+        timerPresets: [75, 180],
+      },
+    })
+
+  it('PK speeches: the tied players are named and the speech card shows whose turn it is', () => {
+    const wrapper = mountPk('p1')
+    expect(wrapper.find('[data-testid="pk-banner"]').text()).toContain('2號')
+    expect(wrapper.find('[data-testid="speech-card"]').attributes('data-stage')).toBe('PK')
+    expect(wrapper.find('[data-testid="speech-current-speaker"]').attributes('data-seat')).toBe('2')
+  })
+
+  it('PK speeches: nobody has a vote, abstain or reveal button — only the card can be pressed', () => {
+    for (const [me, host] of [
+      ['p1', false],
+      ['p4', true],
+      ['p2', false],
+    ] as const) {
+      const wrapper = mountPk(me, host)
+      expect(wrapper.find('[data-testid="pk-speech-hint"]').exists()).toBe(true)
+      for (const id of [
+        'voting-vote',
+        'voting-skip',
+        'voting-unvote',
+        'voting-reveal',
+        'voting-continue',
+      ])
+        expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+    }
+  })
+
+  it('PK speeches: the speaker starts the countdown, a bystander cannot', async () => {
+    expect(mountPk('p1').find('[data-testid="speech-start-75"]').exists()).toBe(false)
+    const speaker = mountPk('p2')
+    await speaker.find('[data-testid="speech-start-75"]').trigger('click')
+    expect(speaker.emitted('speech-start')).toEqual([[75]])
+  })
+
+  it('PK speeches: a seat tap selects nobody and no vote count is shown', async () => {
+    const wrapper = mount(VotingPhase, {
+      global: { plugins: [pinia, router] },
+      props: {
+        gameId: 1,
+        votingPhase: voting({ subPhase: 'PK_SPEECH', pkCandidates: ['p2', 'p3'], canVote: true }),
+        players,
+        myUserId: 'p1',
+        isHost: false,
+        currentSheriffUserId: 'p3',
+        speech: pkSpeech,
+        timerPresets: [75, 180],
+      },
+    })
+    await wrapper.find('[data-seat="2"]').trigger('click')
+    expect(wrapper.find('.selected, .slot-selected').exists()).toBe(false)
+    expect(wrapper.find('.vote-count-bar').exists()).toBe(false)
+    expect(wrapper.find('.vote-columns-wrap').exists()).toBe(false)
+  })
+
+  it('the voting screens have no timer and no sun arc', () => {
+    for (const subPhase of ['VOTING', 'RE_VOTING', 'PK_SPEECH'] as const) {
+      const wrapper = mountAs('p1', voting({ subPhase }))
+      expect(wrapper.find('.day-timer').exists()).toBe(false)
+      expect(wrapper.find('.sun-arc-wrap').exists()).toBe(false)
+    }
+  })
+
   it('a PK candidate is told they cannot vote this round', () => {
     const wrapper = mountAs('p2', voting({ pkCandidates: ['p2', 'p3'], canVote: false }))
     expect(wrapper.find('[data-testid="pk-stage-note"]').exists()).toBe(true)

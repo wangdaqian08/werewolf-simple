@@ -63,6 +63,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 @Timeout(180)
 class MixedBloodGameOverIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -250,6 +251,7 @@ class MixedBloodGameOverIntegrationTest {
 
     /** Day 1, after the reveal: open the vote, every other living player votes [target], reveal the tally. */
     private fun voteOut(g: Table, target: GamePlayer) {
+        daySpeeches.finish(g.gameId)
         ok(g.hostToken, g.gameId, "DAY_ADVANCE")
         gamePlayerRepository.findByGameId(g.gameId).filter { it.alive && it.userId != target.userId }
             .forEach { ok(g.tokens.getValue(it.userId), g.gameId, "SUBMIT_VOTE", target.userId) }

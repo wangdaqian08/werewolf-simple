@@ -1,0 +1,231 @@
+// Mock-mode stand-in for the backend's SpeechService: the speech card state, the countdown
+// and the day order. Dev preview, mocked E2E and the /help screenshots use it. It follows
+// the real rules closely enough to show every screen; the backend stays the authority.
+import type { GameState, SpeechSeat, SpeechState, TimerState } from '@/types'
+
+type Preset = 'CHOOSING' | 'WAITING' | 'RUNNING' | 'DONE'
+
+export function createMockSpeech(
+  get: () => GameState,
+  set: (s: GameState) => void,
+  push: () => void,
+) {
+  let dayOrder: string[] | null = null
+  let idx = 0
+  let timer: TimerState = { remainingMs: 0, durationMs: 0, running: false, paused: false }
+  let startedAt = 0
+  let expiry = 0
+  let pkCanVote = true
+
+  const seat = (id: string): SpeechSeat => {
+    const p = get().players.find((x) => x.userId === id)
+    return {
+      userId: id,
+      seatIndex: p?.seatIndex ?? 0,
+      nickname: p?.nickname ?? id,
+      out: p ? !p.isAlive : false,
+    }
+  }
+
+  /** Where speeches are happening now, with the order and the current index. */
+  function current():
+    | { stage: SpeechState['stage']; order: SpeechSeat[]; idx: number }
+    | 'CHOOSING'
+    | null {
+    const s = get()
+    const e = s.sheriffElection
+    if (s.phase === 'SHERIFF_ELECTION' && e?.subPhase === 'SPEECH' && e.currentSpeakerId) {
+      const quit = new Set(e.candidates.filter((c) => c.status === 'QUIT').map((c) => c.userId))
+      const order = e.speakingOrder.map((id) => ({ ...seat(id), out: quit.has(id) }))
+      return { stage: 'SHERIFF', order, idx: e.speakingOrder.indexOf(e.currentSpeakerId) }
+    }
+    if (
+      s.phase === 'DAY_DISCUSSION' &&
+      s.dayPhase?.subPhase === 'RESULT_REVEALED' &&
+      !s.daySkipVoting
+    ) {
+      return dayOrder ? { stage: 'DAY', order: dayOrder.map(seat), idx } : 'CHOOSING'
+    }
+    if (s.phase === 'DAY_VOTING' && s.votingPhase?.subPhase === 'PK_SPEECH' && dayOrder) {
+      return { stage: 'PK', order: dayOrder.map(seat), idx }
+    }
+    return null
+  }
+
+  function chooser(): string {
+    const s = get()
+    const sheriff = s.players.find((p) => p.userId === s.sheriffUserId && p.isAlive)
+    return sheriff?.userId ?? s.hostId ?? ''
+  }
+
+  function liveTimer(): TimerState {
+    if (!timer.running) return timer
+    return { ...timer, remainingMs: Math.max(0, timer.remainingMs - (Date.now() - startedAt)) }
+  }
+
+  function clearTimer() {
+    if (expiry) clearTimeout(expiry)
+    expiry = 0
+    timer = { remainingMs: 0, durationMs: timer.durationMs, running: false, paused: false }
+  }
+
+  function run(remainingMs: number, durationMs: number) {
+    if (expiry) clearTimeout(expiry)
+    timer = { remainingMs, durationMs, running: true, paused: false }
+    startedAt = Date.now()
+    expiry = window.setTimeout(() => {
+      advance()
+      push()
+    }, remainingMs)
+  }
+
+  /** The turn passes to the next speaker who is not out; after the last one the stage ends. */
+  function advance() {
+    clearTimer()
+    const c = current()
+    if (!c || c === 'CHOOSING') return
+    let next = c.idx + 1
+    while (next < c.order.length && c.order[next]?.out) next++
+    const s = get()
+    if (c.stage === 'SHERIFF' && s.sheriffElection) {
+      const e = s.sheriffElection
+      set({
+        ...s,
+        sheriffElection:
+          next >= c.order.length
+            ? { ...e, subPhase: 'VOTING', currentSpeakerId: undefined }
+            : { ...e, currentSpeakerId: c.order[next]?.userId },
+      })
+      return
+    }
+    idx = next
+    if (c.stage === 'PK' && next >= c.order.length && s.votingPhase) {
+      set({ ...s, votingPhase: { ...s.votingPhase, subPhase: 'RE_VOTING', canVote: pkCanVote } })
+    }
+  }
+
+  return {
+    /** The game state with the speech card and the countdown added. */
+    decorate(s: GameState): GameState {
+      const c = current()
+      let speech: SpeechState | null = null
+      if (c === 'CHOOSING') {
+        speech = {
+          stage: 'DAY',
+          status: 'CHOOSING',
+          order: [],
+          currentIdx: 0,
+          chooserUserId: chooser(),
+        }
+      } else if (c) {
+        const done = c.idx >= c.order.length
+        speech = {
+          stage: c.stage,
+          status: done ? 'DONE' : timer.running ? 'RUNNING' : timer.paused ? 'PAUSED' : 'WAITING',
+          order: c.order,
+          currentIdx: c.idx,
+          currentSpeakerId: done ? null : (c.order[c.idx]?.userId ?? null),
+        }
+      }
+      return {
+        ...s,
+        speech,
+        timer: liveTimer(),
+        timerPresetsSeconds: s.timerPresetsSeconds ?? [75, 180],
+      }
+    },
+
+    /** Handles a speech action; returns false when [actionType] is not one. */
+    handle(actionType: string, targetId?: string, payload?: Record<string, unknown>): boolean {
+      switch (actionType) {
+        case 'DAY_SET_SPEECH_ORDER': {
+          const s = get()
+          const alive = s.players.filter((p) => p.isAlive).sort((a, b) => a.seatIndex - b.seatIndex)
+          const ring = payload?.direction === 'DESC' ? [...alive].reverse() : alive
+          const i = Math.max(
+            0,
+            ring.findIndex((p) => p.userId === targetId),
+          )
+          const runIds = [...ring.slice(i), ...ring.slice(0, i)].map((p) => p.userId)
+          const sheriff = alive.find((p) => p.userId === s.sheriffUserId)?.userId
+          dayOrder = sheriff ? [...runIds.filter((id) => id !== sheriff), sheriff] : runIds
+          idx = 0
+          break
+        }
+        case 'SPEECH_START':
+          run(
+            Number(payload?.durationSeconds ?? 75) * 1000,
+            Number(payload?.durationSeconds ?? 75) * 1000,
+          )
+          break
+        case 'SPEECH_PAUSE': {
+          const left = liveTimer().remainingMs
+          if (expiry) clearTimeout(expiry)
+          expiry = 0
+          timer = { remainingMs: left, durationMs: timer.durationMs, running: false, paused: true }
+          break
+        }
+        case 'SPEECH_RESUME':
+          run(timer.remainingMs, timer.durationMs)
+          break
+        case 'SPEECH_END':
+          advance()
+          break
+        default:
+          return false
+      }
+      push()
+      return true
+    },
+
+    /** A tied vote: the tied players speak in seat order before the re-vote. */
+    openPk(pkCandidates: string[]) {
+      clearTimer()
+      const s = get()
+      dayOrder = [...pkCandidates].sort((a, b) => seat(a).seatIndex - seat(b).seatIndex)
+      idx = 0
+      pkCanVote = s.votingPhase?.canVote ?? true
+      if (s.votingPhase)
+        // Like the server: the first round's votes are gone, nothing is tallied yet.
+        set({
+          ...s,
+          votingPhase: {
+            ...s.votingPhase,
+            subPhase: 'PK_SPEECH',
+            pkCandidates,
+            canVote: false,
+            tally: undefined,
+            tallyRevealed: false,
+            votedPlayerIds: [],
+            votesSubmitted: 0,
+            myVote: undefined,
+            myVoteSkipped: false,
+          },
+        })
+    },
+
+    /** Forget the day order and the countdown (a new day, a new scenario). */
+    reset() {
+      clearTimer()
+      dayOrder = null
+      idx = 0
+    },
+
+    /** Debug: put the day speeches in a given state without tapping through them. */
+    preset(p: Preset) {
+      clearTimer()
+      if (p === 'CHOOSING') {
+        dayOrder = null
+        idx = 0
+        return
+      }
+      const s = get()
+      const alive = s.players.filter((x) => x.isAlive).sort((a, b) => a.seatIndex - b.seatIndex)
+      const sheriff = alive.find((x) => x.userId === s.sheriffUserId)?.userId
+      const ids = alive.map((x) => x.userId)
+      dayOrder = sheriff ? [...ids.filter((id) => id !== sheriff), sheriff] : ids
+      idx = p === 'DONE' ? dayOrder.length : Math.min(2, dayOrder.length - 1)
+      if (p === 'RUNNING') run(52_000, 75_000)
+    },
+  }
+}

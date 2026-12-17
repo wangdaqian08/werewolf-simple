@@ -2,10 +2,12 @@ package com.werewolf.service
 
 import com.werewolf.audio.AudioReplayCache
 import com.werewolf.game.DomainEvent
+import com.werewolf.game.GameContext
 import com.werewolf.game.RoleDealer
 import com.werewolf.game.action.GameActionResult
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.game.role.RoleRules
+import com.werewolf.game.speech.SpeechService
 import com.werewolf.game.timer.HostTimerService
 import com.werewolf.game.voting.TallyCalculator
 import com.werewolf.model.*
@@ -34,6 +36,8 @@ class GameService(
     private val creditTransactionRepository: CreditTransactionRepository,
     private val walletService: WalletService,
     private val perkService: PerkService,
+    private val speechService: SpeechService,
+    private val sheriffElectionRepository: SheriffElectionRepository,
 ) {
     @Transactional
     fun startGame(hostUserId: String, roomId: Int): GameActionResult {
@@ -485,7 +489,7 @@ class GameService(
             )
             val playerMap = players.associateBy { it.userId }
             val myVotingPlayer = players.firstOrNull { it.userId == requestingUserId }
-            val pk = if (game.subPhase == VotingSubPhase.RE_VOTING.name) game.pkCandidates() else emptySet()
+            val pk = if (game.subPhase in setOf(VotingSubPhase.PK_SPEECH.name, VotingSubPhase.RE_VOTING.name)) game.pkCandidates() else emptySet()
             val myVoteRecord = votes.firstOrNull { it.voterUserId == requestingUserId }
 
             val tallyRevealed = game.subPhase in setOf(
@@ -543,7 +547,9 @@ class GameService(
                 "dayNumber" to game.dayNumber,
                 "phaseDeadline" to 0L,
                 "phaseStarted" to 0L,
-                "canVote" to (myVotingPlayer != null && myVotingPlayer.alive && myVotingPlayer.canVote && requestingUserId !in pk),
+                // Nobody votes while the tied players speak.
+                "canVote" to (game.subPhase != VotingSubPhase.PK_SPEECH.name &&
+                    myVotingPlayer != null && myVotingPlayer.alive && myVotingPlayer.canVote && requestingUserId !in pk),
                 "pkCandidates" to pk.toList(),
                 "myVote" to myVoteRecord?.targetUserId,
                 "myVoteSkipped" to (myVoteRecord != null && myVoteRecord.targetUserId == null),
@@ -587,6 +593,11 @@ class GameService(
         } else null
 
         val timerSnapshot = hostTimerService.snapshot(gameId)
+        // Public: the speech card (who speaks, the order, who sets it). Null outside a speech stage.
+        val speech = room?.let {
+            val election = if (game.phase == GamePhase.SHERIFF_ELECTION) sheriffElectionRepository.findByGameId(gameId).orElse(null) else null
+            speechService.buildState(GameContext(game, it, players, election = election), ::displayNameFor)
+        }
         return mapOf(
             "gameId" to gameId,
             "hostId" to game.hostUserId,
@@ -594,7 +605,9 @@ class GameService(
                 "remainingMs" to timerSnapshot.remainingMs,
                 "durationMs"  to timerSnapshot.durationMs,
                 "running"     to timerSnapshot.running,
+                "paused"      to timerSnapshot.paused,
             ),
+            "speech" to speech,
             "timerPresetsSeconds" to hostTimerService.presetsSeconds,
             "phase" to game.phase.name,
             "subPhase" to game.subPhase,

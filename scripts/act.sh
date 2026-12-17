@@ -20,7 +20,11 @@
 #     GUARD_SKIP        guard skips this night
 #   Day phase:
 #     REVEAL_NIGHT_RESULT   host reveals who died last night
-#     DAY_ADVANCE           host advances day (end of speech round)
+#     DAY_ADVANCE           host starts the vote (only after every day speech is done)
+#     DAY_SET_SPEECH_ORDER  sheriff/host: --target <first speaker> --payload '{"direction":"ASC"}' (or DESC)
+#     SPEECH_START          speaker/host: --payload '{"durationSeconds":75}'
+#     SPEECH_PAUSE / SPEECH_RESUME   speaker/host
+#     SPEECH_END            host force-ends the current speech; the turn passes on
 #     CONFIRM_ROLE      player confirms their role card
 #     START_NIGHT       host starts the night phase
 #   Voting phase:
@@ -43,7 +47,6 @@
 #     SHERIFF_ABSTAIN           abstain from sheriff vote
 #     SHERIFF_CONFIRM_VOTE      confirm sheriff vote (no-op; vote already submitted)
 #     SHERIFF_START_SPEECH      host advances to SPEECH sub-phase
-#     SHERIFF_ADVANCE_SPEECH    host advances to next speaker
 #     SHERIFF_REVEAL_RESULT     host reveals election result
 #     SHERIFF_APPOINT           host appoints sheriff after tied vote  (requires --target)
 #     SHERIFF_SET_SPEECH_ORDER  host sets the first speaker + direction before the first speech
@@ -138,7 +141,8 @@ Usage: $0 <ACTION_TYPE> [PLAYER] [--target PLAYER] [--payload JSON] [--room CODE
             HUNTER_SHOOT HUNTER_PASS BADGE_PASS BADGE_DESTROY WOLF_SELF_DESTRUCT KNIGHT_DUEL
             SHERIFF_CAMPAIGN SHERIFF_PASS SHERIFF_QUIT SHERIFF_QUIT_CAMPAIGN
             SHERIFF_VOTE SHERIFF_ABSTAIN SHERIFF_CONFIRM_VOTE
-            SHERIFF_START_SPEECH SHERIFF_ADVANCE_SPEECH SHERIFF_REVEAL_RESULT SHERIFF_APPOINT SHERIFF_SET_SPEECH_ORDER
+            SPEECH_START SPEECH_PAUSE SPEECH_RESUME SPEECH_END DAY_SET_SPEECH_ORDER
+            SHERIFF_START_SPEECH SHERIFF_REVEAL_RESULT SHERIFF_APPOINT SHERIFF_SET_SPEECH_ORDER
   Player  : all (default) | <index> | <seat> | <nick>
   Target  : <seat> | <nick> | <userId>   (required for some actions)
   Payload : raw JSON object fields, e.g. '{"useAntidote":true}'
@@ -202,7 +206,8 @@ case "$ACTION_TYPE" in
   HUNTER_SHOOT|HUNTER_PASS|BADGE_PASS|BADGE_DESTROY|WOLF_SELF_DESTRUCT|KNIGHT_DUEL| \
   SHERIFF_CAMPAIGN|SHERIFF_PASS|SHERIFF_QUIT|SHERIFF_QUIT_CAMPAIGN| \
   SHERIFF_VOTE|SHERIFF_ABSTAIN|SHERIFF_CONFIRM_VOTE| \
-  SHERIFF_START_SPEECH|SHERIFF_ADVANCE_SPEECH|SHERIFF_REVEAL_RESULT|SHERIFF_APPOINT|SHERIFF_SET_SPEECH_ORDER) ;;
+  SHERIFF_START_SPEECH|SHERIFF_REVEAL_RESULT|SHERIFF_APPOINT|SHERIFF_SET_SPEECH_ORDER| \
+  SPEECH_START|SPEECH_PAUSE|SPEECH_RESUME|SPEECH_END|DAY_SET_SPEECH_ORDER) ;;
   *) fail "Unknown action '$ACTION_TYPE'" ;;
 esac
 

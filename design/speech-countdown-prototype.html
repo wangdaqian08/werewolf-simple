@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>發言順序與倒計時 · 設計原型 v6</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ede8df; --paper:#f5f0e8; --card:#fff; --border:#ccc2b0; --border-l:#ddd6c6;
+  --text:#1a140c; --muted:#8a7a65; --red:#b5251a; --gold:#a07830; --green:#2d6a3f; --ink:#2a1f14;
+  --gold-soft:rgba(160,120,48,.12);
+}
+*{box-sizing:border-box}
+body{margin:0;background:#d9d2c5;color:var(--text);font-family:'Noto Sans SC',system-ui,sans-serif;font-size:15px;line-height:1.5}
+h1,h2,h3{font-family:'Noto Serif SC',serif;margin:0}
+svg.ic{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
+svg.ic.solid{fill:currentColor;stroke:none}
+.page{max-width:460px;margin:0 auto;padding:16px 12px 48px}
+.doc h1{font-size:22px}
+.doc h2{font-size:18px;margin:30px 0 8px}
+.doc p,.doc li{color:#3d3226}
+.doc ul{padding-left:20px;margin:6px 0}
+.cap{font-size:12px;color:var(--muted);margin:8px 0 2px}
+.strike{text-decoration:line-through;color:var(--muted)}
+table.m{width:100%;border-collapse:collapse;font-size:12px;background:var(--paper)}
+table.m th,table.m td{border:1px solid var(--border);padding:5px 6px;text-align:left;vertical-align:top}
+table.m th{background:var(--bg);font-weight:700}
+.off{color:var(--muted)}
+
+/* demo controls (not part of the game UI) */
+.ctl{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ctl button{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--paper);font:inherit;font-size:13px;cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.ctl button:disabled{opacity:.4}
+.ctl-label{font-size:12px;color:var(--muted);margin-top:8px}
+
+/* phone frame: a fixed-height scroller, so the pinned footer behaves like the real page */
+.phone{position:relative;border-radius:18px;border:1px solid var(--border);overflow:hidden;box-shadow:0 6px 20px rgba(42,31,20,.18);background:var(--bg)}
+.screen{height:640px;overflow-y:auto;display:flex;flex-direction:column}
+.screen>*{flex-shrink:0}
+.screen>.grid,.screen>.spacer{flex-shrink:1}
+.screen.short{height:auto}
+.fab{position:absolute;right:16px;bottom:16px;width:52px;height:52px;border-radius:50%;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:6}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px 8px}
+.pill{background:#fff;border:1px solid var(--border);border-radius:6px;padding:5px 12px;font-size:13px;font-weight:500;color:var(--muted);box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.pill .sep{color:var(--border);margin:0 4px}
+.lang{font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:3px 10px;background:var(--paper)}
+.tb{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;border-radius:999px;background:var(--paper);border:1px solid var(--border);box-shadow:0 1px 3px rgba(0,0,0,.08);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;color:var(--text)}
+button.tb{cursor:pointer}
+.toolbar{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;padding:0 14px 8px}
+.toolbar .right{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.menu{position:absolute;right:14px;top:48px;z-index:7;min-width:190px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(42,31,20,.2);padding:6px}
+.menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border:0;background:none;font:inherit;font-size:15px;text-align:left;border-radius:6px;cursor:pointer;color:var(--text)}
+.menu button:hover{background:var(--paper)}
+.menu .none{padding:10px;color:var(--muted);font-size:13px}
+.banner{margin:0 16px 8px;display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(181,37,26,.06);border-left:3px solid var(--red);border-radius:0 6px 6px 0;font-size:13px;color:var(--muted)}
+.banner b{color:var(--red)}
+.banner.gold{background:var(--gold-soft);border-left-color:var(--gold)}
+.banner.gold b{color:var(--gold)}
+
+/* ── speech card: the thing being designed ── */
+.speech{position:relative;margin:2px 14px 8px;padding:12px 14px 10px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 2px rgba(42,31,20,.05),0 4px 14px rgba(42,31,20,.06);display:grid;grid-template-columns:1fr auto;column-gap:10px;align-items:center;overflow:hidden}
+.speech::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--border-l);transition:background .3s}
+.speech.running::before{background:var(--gold)}
+.speech.urgent::before{background:var(--red)}
+.speech-label{grid-column:1;display:flex;align-items:center;gap:6px;font-size:12px;letter-spacing:2px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted)}
+.running .dot{background:var(--gold);border-color:var(--gold);animation:ring 1.6s ease-out infinite}
+.urgent .dot{background:var(--red);border-color:var(--red)}
+.paused .dot{background:var(--muted)}
+.speech-who{grid-column:1;font-family:'Noto Serif SC',serif;font-weight:700;font-size:20px;line-height:1.3}
+.speech-who b{color:var(--gold);font-weight:900}
+.speech-time{grid-column:2;grid-row:1/3;display:flex;align-items:center;font-family:'Noto Serif SC',serif;font-weight:900;font-size:56px;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink);transition:color .3s}
+.waiting .speech-time{color:var(--border);font-family:'Noto Sans SC',sans-serif;font-weight:400;font-size:40px;letter-spacing:3px}
+.paused .speech-time{color:var(--muted)}
+.urgent .speech-time{color:var(--red);animation:pulse 1s ease-in-out infinite}
+.colon{display:inline-block;width:.32em;text-align:center;transform:translateY(-.06em)}
+.running .colon{animation:blink 1s ease-in-out infinite}
+.enter{animation:enter .35s cubic-bezier(.2,.8,.3,1) both}
+@keyframes pulse{50%{opacity:.6}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}}
+/* rolling digits: the old digit rolls out downward, then the new one rolls in from above.
+   Both run 0.2 s; the new one starts 0.12 s later, so the two are on screen together for
+   only 0.08 s (a quarter of the earlier 0.32 s). */
+.dg{position:relative;display:inline-block;overflow:hidden;height:1em;width:.6em;text-align:center}
+.dg span{display:block;height:1em}
+.dg .out{position:absolute;inset:0;animation:rollOut .2s var(--d,0ms) ease-in forwards}
+.dg .in{animation:rollIn .2s calc(var(--d,0ms) + .12s) cubic-bezier(.2,.9,.3,1.1) both}
+@keyframes rollIn{from{transform:translateY(-100%)}}
+@keyframes rollOut{to{transform:translateY(100%)}}
+
+.speech-status,.speech-btns,.order{grid-column:1/-1}
+.speech-status{font-size:13px;color:var(--muted)}
+.speech-status:empty{display:none}
+.tag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;border:1px solid var(--border);border-radius:999px;padding:1px 10px;background:var(--paper)}
+.tag.red{color:var(--red);border-color:rgba(181,37,26,.35);background:rgba(181,37,26,.06)}
+.speech-btns{display:flex;gap:8px;margin-top:10px}
+.btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;border-radius:10px;font:inherit;font-size:16px;font-weight:700;cursor:pointer;border:1px solid transparent;transition:transform .08s,background .15s}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn-gold{background:var(--gold);color:#fff;box-shadow:inset 0 -2px 0 rgba(0,0,0,.14)}
+.btn-primary{background:var(--red);color:#fff;box-shadow:inset 0 -2px 0 rgba(0,0,0,.16)}
+.btn-secondary{background:var(--paper);color:var(--text);border-color:var(--border)}
+.btn-secondary[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn-danger{background:#fff;color:var(--red);border-color:rgba(181,37,26,.4)}
+.btn small{font-family:'Noto Serif SC',serif;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;opacity:.92}
+.btn .sub{font-size:12px;font-weight:500;opacity:.9}
+
+/* order strip. current = gold pill, finished = grey strike, quit/out = red ✕, me = dot */
+.order{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;row-gap:4px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-l);font-family:'Noto Serif SC',serif;font-size:15px;font-weight:700;line-height:1.5;font-variant-numeric:tabular-nums}
+.order .n{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:24px}
+.order svg.arrow{width:13px;height:13px;margin:0 2px;fill:none;stroke:var(--border);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.order .done{color:var(--border);text-decoration:line-through;text-decoration-thickness:2px}
+.order .cur{min-width:32px;padding:0 9px;border-radius:999px;background:var(--gold);color:#fff;font-size:16px;font-weight:900;box-shadow:0 2px 6px rgba(160,120,48,.35)}
+.order .x{color:var(--red);opacity:.8;gap:1px}
+.order .x svg{width:9px;height:9px;stroke:currentColor;stroke-width:2.6;fill:none;stroke-linecap:round;align-self:flex-start;margin-top:3px}
+.order .me::after{content:'';position:absolute;left:50%;bottom:-4px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--red)}
+.order .slot{min-width:32px;padding:0 9px;border-radius:999px;border:2px dashed var(--gold);color:var(--gold);animation:ring 1.4s ease-in-out infinite}
+.order .ghost{width:12px;height:12px;min-width:0;border-radius:50%;background:var(--border-l)}
+
+/* choosing the order: guided by shape and motion, not by sentences */
+.steps{grid-column:2;grid-row:1/3;display:flex;align-items:center}
+.steps i{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--border-l);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--border);background:#fff}
+.steps i.on{border-color:var(--gold);background:var(--gold-soft);color:var(--gold);animation:ring 1.4s ease-in-out infinite}
+.steps i.ok{border-color:var(--gold);background:var(--gold);color:#fff}
+.steps u{width:12px;height:1.5px;background:var(--border-l)}
+.steps u.ok{background:var(--gold)}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(160,120,48,.5)}70%,100%{box-shadow:0 0 0 9px rgba(160,120,48,0)}}
+
+/* seat grid */
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 14px 10px;flex:1;align-content:start}
+.seat{position:relative;min-height:58px;background:var(--card);border:1px solid var(--border-l);border-radius:8px;padding:6px 4px;text-align:center;font:inherit;font-size:12px;color:var(--muted)}
+.seat b{display:block;font-family:'Noto Serif SC',serif;font-size:16px;color:var(--text)}
+button.seat{cursor:pointer}
+.seat.cur{border-color:var(--gold);box-shadow:0 0 0 2px rgba(160,120,48,.25)}
+.seat.pickable{border-color:var(--gold);border-style:dashed}
+.seat.pickable.pulse{animation:ring 1.4s ease-in-out infinite}
+.seat.picked{background:var(--gold);border-color:var(--gold);border-style:solid;color:#fff}
+.seat.picked b{color:#fff}
+.seat.dead{background:transparent;border-style:dashed}
+.seat.dead b,.seat.dead{color:var(--border)}
+.seat .badge{position:absolute;top:2px;right:4px;font-size:10px;color:var(--gold);font-weight:700}
+.seat.picked .badge{color:#fff}
+.seat .metag{position:absolute;top:2px;left:4px;font-size:10px;color:#fff;background:var(--red);border-radius:999px;padding:0 5px}
+
+/* pinned footer */
+.footer{position:sticky;bottom:0;z-index:5;margin-top:auto;padding:10px 16px 14px;border-top:1px solid var(--border-l);background:var(--paper);display:flex;flex-direction:column;gap:8px}
+.footer .row{display:flex;gap:8px}
+.footer .clear{margin-right:62px}
+.footer-hint{text-align:center;color:var(--muted);margin:0;padding:8px 62px 8px 0}
+.btn.dir{font-family:'Noto Serif SC',serif;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.btn.nudge{animation:ring 1.4s ease-in-out infinite}
+.quit-warning{background:rgba(181,37,26,.05);border:1px solid rgba(181,37,26,.12);border-radius:5px;padding:8px 10px;font-size:11px;color:var(--muted)}
+.spacer{flex:1}
+
+@media (prefers-reduced-motion:reduce){
+  .dg .in,.dg .out,.steps i.on,.order .slot,.seat.pickable.pulse,.btn.nudge,.running .dot,.running .colon,.urgent .speech-time,.enter{animation:none}
+  .dg .out{display:none}
+}
+.gallery .speech{margin:6px 0 4px}
+.gallery h3{font-size:15px;margin:16px 0 2px}
+</style>
+</head>
+<body>
+<div class="page doc">
+  <h1>發言順序與倒計時 · 設計原型 v6</h1>
+  <p>手機寬度，可以點。圓角的切換鈕只是演示用，不屬於遊戲界面。</p>
+  <div class="ctl-label">演示</div>
+  <div class="ctl"><button id="fast" aria-pressed="false">加速 ×10</button><button id="big" aria-pressed="false">15 人局</button></div>
+
+  <h2>一、白天討論</h2>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="dayRoles">
+    <button data-role="sheriff">警長（3號）</button>
+    <button data-role="host">房主（1號）</button>
+    <button data-role="speaker">正在發言的玩家</button>
+    <button data-role="other">其他玩家（2號）</button>
+  </div>
+  <div class="ctl-label">演示事件</div>
+  <div class="ctl">
+    <button id="sheriffToggle" aria-pressed="true">本局有警長</button>
+    <button id="outBtn">8號 中途出局</button>
+    <button id="boomBtn">有人自爆</button>
+    <button id="dayReset">重來</button>
+  </div>
+  <div class="phone" id="dayPhone"><div class="screen" id="dayScreen"></div><div class="fab" aria-hidden="true">🔈</div></div>
+  <p class="cap">頁腳固定在底部。座位區在中間，內容多時可以上下滑。</p>
+
+  <h2>二、警長競選發言</h2>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="shRoles">
+    <button data-role="host">房主（1號，不競選）</button>
+    <button data-role="speaker">正在發言的候選人</button>
+    <button data-role="cand">其他候選人（11號）</button>
+    <button data-role="other">觀眾（4號）</button>
+  </div>
+  <div class="ctl"><button id="shReset">重來</button></div>
+  <div class="phone" id="shPhone"><div class="screen" id="shScreen"></div><div class="fab" aria-hidden="true">🔈</div></div>
+  <p class="cap">新卡片取代原來的大頭像區和豎排順序列表。頁腳沒有「下一位」。</p>
+
+  <h2>三、平票發言（放逐投票平票後）</h2>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="pkRoles">
+    <button data-role="host">房主（1號）</button>
+    <button data-role="speaker">正在發言的平票玩家</button>
+    <button data-role="other">其他玩家（2號）</button>
+  </div>
+  <div class="ctl"><button id="pkReset">重來</button></div>
+  <div class="phone" id="pkPhone"><div class="screen" id="pkScreen"></div><div class="fab" aria-hidden="true">🔈</div></div>
+  <p class="cap">平票的人按座位號從小到大發言。發言期間頁腳沒有投票按鈕；最後一位說完後自動進入重投。</p>
+
+  <h2>四、卡片全部狀態</h2>
+  <div class="gallery" id="gallery"></div>
+
+  <h2>五、投票階段：沒有計時</h2>
+  <div class="phone"><div class="screen short">
+    <header class="hdr"><div class="pill">第 2 天<span class="sep">·</span>投票</div><span class="lang">EN</span><span style="width:56px"></span></header>
+    <div class="grid" style="padding-top:4px"><div class="seat"><b>1</b>阿明</div><div class="seat"><b>2</b>大雄</div><div class="seat"><b>3</b>靜香</div><div class="seat"><b>5</b>小明</div></div>
+  </div></div>
+  <p class="cap">現在右上角顯示 <span class="strike">0:00</span>，改後留空。太陽和弧線也拿掉。</p>
+
+  <h2>這一版新加的</h2>
+  <ul>
+    <li><b>矢量圖標：</b>新界面的圖標全部是手寫的矢量圖形（選座位、方向、確定、開始、暫停、結束、箭頭、✕）。頁面上已有的按鈕保持不變。</li>
+    <li><b>計時器動效：</b>數字滾動；計時中冒號閃動、卡片左邊亮起金色條；暫停時數字變灰停住；開始和換人時淡入；最後 10 秒變紅閃動。沒有進度條。</li>
+    <li><b>平票發言：</b>第三個畫面。</li>
+    <li><b>中途出局：</b>點「8號 中途出局」。順序條裡變成紅色 ✕；如果他正在發言，計時停止並換人。</li>
+    <li><b>自爆：</b>點「有人自爆」。發言立刻停止，卡片消失，房主只有「進入黑夜」。</li>
+    <li><b>房主代選：</b>警長選順序時切到房主，點「行動」，選單裡有「代選發言順序」。</li>
+    <li><b>15 人局：</b>點最上面的「15 人局」，看順序條和座位區。</li>
+  </ul>
+
+  <h2>按鍵一覽（同一時刻誰有什麼按鈕）</h2>
+  <table class="m">
+    <tr><th>狀態</th><th>正在發言的玩家</th><th>房主</th><th>其他人</th></tr>
+    <tr><td>選順序</td><td class="off">無</td><td>開始投票 <span class="off">禁用</span>；行動 → 代選</td><td class="off">無（選的人有方向和確定）</td></tr>
+    <tr><td>等待開始</td><td>開始 1:15、3:00</td><td>開始 1:15、3:00；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
+    <tr><td>計時中</td><td>暫停</td><td>暫停、強制結束（點兩次）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
+    <tr><td>已暫停</td><td>繼續</td><td>繼續、強制結束（點兩次）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
+    <tr><td>白天發言結束</td><td class="off">無</td><td>開始投票</td><td class="off">無</td></tr>
+    <tr><td>自爆後</td><td class="off">無</td><td>進入黑夜</td><td class="off">無</td></tr>
+    <tr><td>平票發言</td><td>同上</td><td>同上；沒有投票和公布結果</td><td class="off">無，沒有投票按鈕</td></tr>
+  </table>
+</div>
+
+<script>
+// ── vector icons (hand-written, no icon library) ──
+const PATHS = {
+  tap:'<circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3.3"/>',
+  sort:'<path d="M8 19V5M4.5 8.5 8 5l3.5 3.5M16 5v14M12.5 15.5 16 19l3.5-3.5"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down:'<path d="M12 5v14M6 13l6 6 6-6"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+};
+const SOLID = { play:'<path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z"/>',
+  pause:'<rect x="6" y="5" width="4.4" height="14" rx="1.2"/><rect x="13.6" y="5" width="4.4" height="14" rx="1.2"/>',
+  end:'<path d="M5 5.6v12.8a1 1 0 0 0 1.55.83L15 13.6v4.9a1 1 0 0 0 2 0v-13a1 1 0 0 0-2 0v4.9L6.55 4.77A1 1 0 0 0 5 5.6z"/>' };
+const ic = n => SOLID[n] ? `<svg class="ic solid" viewBox="0 0 24 24" aria-hidden="true">${SOLID[n]}</svg>` : `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${PATHS[n]}</svg>`;
+const ARROW = '<svg class="arrow" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5"/></svg>';
+const XMARK = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2 2 8"/></svg>';
+
+const NAMES = ['阿明','大雄','靜香','胖虎','小明','阿強','小美','老王','阿花','志明','春嬌','小傑','阿偉','淑芬','家豪'];
+const DEAD = [4, 9];                 // out before today
+const SHERIFF = 3, HOST = 1;
+const PRESETS = [75, 180];           // werewolf.host-timer.presets-seconds
+const URGENT_MS = 10000;
+let COUNT = 12, fast = false, hasSheriff = true;
+const seatsAll = () => NAMES.slice(0, COUNT).map((name, i) => ({ seat: i + 1, name, alive: !DEAD.includes(i + 1) }));
+const nameOf = seat => NAMES[seat - 1];
+
+const fmt = ms => { const t = Math.ceil(ms/1000); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); };
+const digits = t => t.split('').map(c => c === ':' ? '<span class="colon">:</span>' : `<span class="dg"><span>${c}</span></span>`).join('');
+// roll only the digits that changed
+function rollTo(el, t){
+  const old = el.dataset.v || ''; if (old === t) return; el.dataset.v = t;
+  // When several digits change at once (1:00 → 0:59) they roll one after another, right to left,
+  // like an odometer, instead of all dropping together.
+  const dgs = el.querySelectorAll('.dg'); let k = dgs.length, step = 0;
+  for (let i = t.length - 1; i >= 0; i--) {
+    if (t[i] === ':') continue;
+    const d = dgs[--k]; if (old[i] === t[i]) continue;
+    d.style.setProperty('--d', step++ * 90 + 'ms');
+    d.innerHTML = `<span class="out">${old[i] || ''}</span><span class="in">${t[i]}</span>`;
+  }
+}
+const who = seat => `<b>${seat}號</b> · ${nameOf(seat)}`;
+
+// Living seats from `start`, ascending (1) or descending (-1), wrapping round; the sheriff always last.
+function makeOrder(start, dir, sheriffOn){
+  const live = seatsAll().filter(p => p.alive).map(p => p.seat), i = live.indexOf(start);
+  const run = live.map((_, k) => live[(i + dir * k + live.length * 2) % live.length]);
+  return sheriffOn ? run.filter(x => x !== SHERIFF).concat(SHERIFF) : run;
+}
+function strip(order, idx, out, me){
+  return '<div class="order">' + order.map((x, i) => {
+    const m = x === me ? ' me' : '';
+    if (out.includes(x)) return `<span class="n x${m}">${x}${XMARK}</span>`;
+    return `<span class="n ${i === idx ? 'cur' : i < idx ? 'done' : ''}${m}">${x}</span>`;
+  }).join(ARROW) + '</div>';
+}
+
+// One card renderer for all three screens and the gallery, so they cannot drift apart.
+// v = { canAct, isHost, me, live, chooser, chooserName }
+function cardHtml(st, v){
+  const a = v.live ? n => `data-act="${n}"` : () => 'tabindex="-1"';
+  const out = st.quit || [];
+  const label = t => `<div class="speech-label"><span class="dot"></span>${t}</div>`;
+  if (st.phase === 'choosing') {
+    if (!v.chooser) return `<section class="speech">${label('發言順序')}<div class="speech-who">等待${v.chooserName}決定</div></section>`;
+    // step 1: an empty pulsing slot at the head of the strip asks for a seat; step 2: direction; step 3: confirm
+    const n = seatsAll().filter(p => p.alive).length - (st.sheriffOn ? 1 : 0), picked = !!st.pickSeat;
+    const skel = '<div class="order"><span class="n slot">?</span>' + (ARROW + '<span class="n ghost"></span>').repeat(n - 1) + (st.sheriffOn ? `${ARROW}<span class="n">${SHERIFF}</span>` : '') + '</div>';
+    return `<section class="speech">${label('發言順序')}<div class="speech-who">誰先發言？</div>
+      <div class="steps" aria-hidden="true"><i class="${picked ? 'ok' : 'on'}">${ic('tap')}</i><u class="${picked ? 'ok' : ''}"></u><i class="${picked ? 'on' : ''}">${ic('sort')}</i><u></u><i>${ic('check')}</i></div>
+      ${picked ? strip(makeOrder(st.pickSeat, st.pickDir, st.sheriffOn), 0, [], v.me) : skel}</section>`;
+  }
+  if (st.phase === 'done') return `<section class="speech">${label('發言')}<div class="speech-who">發言結束</div>${strip(st.order, st.order.length, out, v.me)}</section>`;
+  const cur = st.order[st.idx];
+  const urgent = st.phase === 'running' && st.remainingMs <= URGENT_MS;
+  const fx = v.live && st.fx ? ' enter' : '';
+  let status = '', btns = '';
+  if (st.phase === 'waiting') {
+    if (st.endedNote) status = `<span class="tag red">${st.endedNote}</span>`;
+    if (v.canAct) btns = PRESETS.map(p => `<button class="btn btn-gold" ${a('start'+p)}>${ic('play')}開始 <small>${fmt(p*1000)}</small></button>`).join('');
+    else status += ` <span class="tag">${ic('clock')}等待 ${cur}號 或房主開始</span>`;
+  } else if (st.phase === 'running') {
+    if (v.canAct) btns = `<button class="btn btn-secondary" ${a('pause')}>${ic('pause')}暫停</button>`;
+  } else if (st.phase === 'paused') {
+    status = `<span class="tag">${ic('pause')}已暫停</span>`;
+    if (v.canAct) btns = `<button class="btn btn-gold" ${a('resume')}>${ic('play')}繼續</button>`;
+  }
+  if (v.isHost && st.phase !== 'waiting') btns += st.confirmEnd ? `<button class="btn btn-primary" ${a('end2')}>${ic('check')}確定結束？</button>` : `<button class="btn btn-danger" ${a('end')}>${ic('end')}強制結束</button>`;
+  return `<section class="speech ${st.phase}${urgent ? ' urgent' : ''}">
+    ${label(st.phase === 'waiting' ? '下一位發言' : '正在發言')}
+    <div class="speech-who${st.fx === 'who' && v.live ? ' enter' : ''}">${who(cur)}</div>
+    <div class="speech-time${fx}" ${v.live ? 'data-time' : ''} data-v="${st.phase === 'waiting' ? '' : fmt(st.remainingMs)}">${st.phase === 'waiting' ? '–:––' : digits(fmt(st.remainingMs))}</div>
+    <div class="speech-status" aria-live="polite">${status.trim()}</div>
+    ${btns ? `<div class="speech-btns">${btns}</div>` : ''}
+    ${strip(st.order, st.idx, out, v.me)}
+  </section>`;
+}
+// shared state machine
+function advance(st, note){
+  do { st.idx++; } while (st.idx < st.order.length && (st.quit || []).includes(st.order[st.idx]));
+  st.remainingMs = 0; st.endedNote = note; st.fx = 'who'; st.phase = st.idx >= st.order.length ? 'done' : 'waiting';
+}
+function cardAct(st, act){
+  st.confirmEnd = false;
+  if (act === 'end') { st.confirmEnd = true; setTimeout(() => { if (st.confirmEnd) { st.confirmEnd = false; drawAll(); } }, 3000); return; }
+  if (act.startsWith('start')) { st.remainingMs = +act.slice(5) * 1000; st.phase = 'running'; st.endedNote = ''; st.fx = 'time'; }
+  else if (act === 'pause') st.phase = 'paused';
+  else if (act === 'resume') st.phase = 'running';
+  else if (act === 'end2') advance(st, `${st.order[st.idx]}號 發言已結束`);
+}
+const speaking = st => ['waiting','running','paused'].includes(st.phase);
+const setRoles = (id, role) => document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset.role === role));
+const TOOLBAR = menu => `<div class="toolbar"><span class="tb">🔒 身份</span><div class="right"><span class="tb">📋 遊戲記錄</span><span class="tb">ℹ️ 房間信息</span><button class="tb" data-menu>⚡ 行動</button></div>${menu || ''}</div>`;
+
+// ── Screen 1: day discussion ──
+let day, dayRole = 'sheriff';
+function dayReset(){ day = { phase:'choosing', order:[], quit:[], idx:0, remainingMs:0, endedNote:'', pickSeat:null, pickDir:1, sheriffOn:hasSheriff, hostPicks:false, menu:false }; drawDay(); }
+function drawDay(){
+  setRoles('dayRoles', dayRole);
+  document.querySelector('#dayRoles [data-role=sheriff]').hidden = !hasSheriff;
+  const cur = speaking(day) ? day.order[day.idx] : null;
+  const me = dayRole === 'speaker' ? (cur || 5) : dayRole === 'sheriff' ? SHERIFF : dayRole === 'host' ? HOST : 2;
+  const isHost = dayRole === 'host';
+  const v = { live:true, me, isHost, canAct: isHost || dayRole === 'speaker',
+    chooser: dayRole === (hasSheriff ? 'sheriff' : 'host') || (isHost && day.hostPicks), chooserName: hasSheriff && !day.hostPicks ? `警長 ${SHERIFF}號` : '房主' };
+  const choosing = day.phase === 'choosing' && v.chooser, boom = day.phase === 'boom', done = day.phase === 'done';
+  document.getElementById('outBtn').disabled = !speaking(day) || day.quit.includes(8);
+  document.getElementById('boomBtn').disabled = boom;
+  const seats = seatsAll().map(p => {
+    const gone = !p.alive || day.quit.includes(p.seat) || (boom && p.seat === 5);
+    const badge = (hasSheriff && p.seat === SHERIFF ? `<span class="badge">${choosing ? '最後' : '警長'}</span>` : '') + (p.seat === me ? '<span class="metag">我</span>' : '');
+    const inner = `<b>${p.seat}</b>${gone ? '出局' : p.name}${badge}`;
+    if (gone) return `<div class="seat dead">${inner}</div>`;
+    if (choosing && !(hasSheriff && p.seat === SHERIFF))
+      return `<button class="seat pickable ${day.pickSeat === p.seat ? 'picked' : ''} ${day.pickSeat ? '' : 'pulse'}" data-pick="${p.seat}" aria-pressed="${day.pickSeat === p.seat}">${inner}</button>`;
+    return `<div class="seat ${cur === p.seat ? 'cur' : ''}">${inner}</div>`;
+  }).join('');
+  // each direction button shows the sequence it would give, so no sentence is needed
+  const pv = d => day.pickSeat ? makeOrder(day.pickSeat, d, hasSheriff).slice(0, 3).join(' → ') + ' ⋯' : '? → ⋯';
+  const dirBtn = (d, i) => `<button class="btn btn-secondary dir" aria-pressed="${!!day.pickSeat && day.pickDir === d}" data-dir="${d}" ${day.pickSeat ? '' : 'disabled'} aria-label="${d === 1 ? '升序' : '降序'}">${ic(i)}${pv(d)}</button>`;
+  let footer;
+  if (choosing) footer = `<div class="row">${dirBtn(1, 'up')}${dirBtn(-1, 'down')}</div>
+      <div class="row clear"><button class="btn btn-gold ${day.pickSeat ? 'nudge' : ''}" data-confirm ${day.pickSeat ? '' : 'disabled'}>${ic('check')}確定</button></div>`;
+  else if (boom) footer = isHost ? `<div class="row clear"><button class="btn btn-primary">進入黑夜</button></div>` : `<p class="footer-hint">等待房主進入黑夜</p>`;
+  // the host cannot open the vote while speeches are still running
+  else if (isHost) footer = `<div class="row clear"><button class="btn btn-gold" data-vote ${done ? '' : 'disabled'}>開始投票${done ? '' : ' <span class="sub">發言結束後</span>'}</button></div>`;
+  else footer = `<p class="footer-hint">${done ? '等待房主開始投票' : '發言進行中'}</p>`;
+  const canProxy = isHost && hasSheriff && day.phase === 'choosing' && !day.hostPicks;
+  const menu = day.menu ? `<div class="menu">${canProxy ? `<button data-proxy>${ic('sort')}代選發言順序</button>` : '<div class="none">現在沒有可用的行動</div>'}</div>` : '';
+  const sc = document.getElementById('dayScreen'), top = sc.scrollTop;
+  sc.innerHTML = `<header class="hdr"><div class="pill">第 2 天</div><span class="lang">EN</span><span style="width:56px"></span></header>
+    ${boom ? '' : cardHtml(day, v)}
+    ${TOOLBAR(menu)}
+    ${boom ? '<div class="banner">💥 <span><b>5號 · 小明</b> 自爆了</span></div>' : ''}
+    <div class="banner">💀 <span>昨晚 <b>9號 · 阿花</b> 出局了</span></div>
+    <section class="grid">${seats}</section>
+    <footer class="footer">${footer}</footer>`;
+  sc.scrollTop = top; day.fx = null;
+}
+document.getElementById('dayScreen').addEventListener('click', e => {
+  const t = e.target.closest('[data-pick],[data-dir],[data-confirm],[data-act],[data-menu],[data-proxy]');
+  if (!t) { if (day.menu) { day.menu = false; drawDay(); } return; }
+  if ('menu' in t.dataset) day.menu = !day.menu;
+  else { day.menu = false;
+    if ('proxy' in t.dataset) day.hostPicks = true;
+    else if (t.dataset.pick) day.pickSeat = +t.dataset.pick;
+    else if (t.dataset.dir) day.pickDir = +t.dataset.dir;
+    else if ('confirm' in t.dataset) { day.order = makeOrder(day.pickSeat, day.pickDir, hasSheriff); day.idx = 0; day.phase = 'waiting'; day.fx = 'who'; }
+    else cardAct(day, t.dataset.act);
+  }
+  drawDay();
+});
+document.getElementById('dayRoles').addEventListener('click', e => { if (e.target.dataset.role) { dayRole = e.target.dataset.role; drawDay(); } });
+document.getElementById('sheriffToggle').onclick = e => { hasSheriff = !hasSheriff; e.target.setAttribute('aria-pressed', hasSheriff); dayRole = hasSheriff ? 'sheriff' : 'host'; dayReset(); };
+document.getElementById('outBtn').onclick = () => { const was = day.order[day.idx] === 8; day.quit.push(8); if (was) advance(day, '8號 出局'); drawDay(); };
+document.getElementById('boomBtn').onclick = () => { day.phase = 'boom'; if (dayRole !== 'host') dayRole = 'host'; drawDay(); };
+document.getElementById('dayReset').onclick = dayReset;
+
+// ── Screen 2: sheriff campaign speeches (order comes from the existing RANDOM / HOST_DRAW) ──
+const SH_ORDER = [7, 2, 11, 5, 10, 8, 12, 6, 3];
+let sh, shRole = 'host';
+function shReset(){ sh = { phase:'waiting', order:SH_ORDER, quit:[5], idx:1, remainingMs:0, endedNote:'7號 時間到' }; drawSh(); }
+function drawSh(){
+  setRoles('shRoles', shRole);
+  const cur = sh.phase === 'done' ? null : sh.order[sh.idx];
+  const me = shRole === 'speaker' ? (cur || 2) : shRole === 'cand' ? 11 : shRole === 'host' ? HOST : 4;
+  const v = { live:true, me, isHost: shRole === 'host', canAct: shRole === 'host' || shRole === 'speaker' };
+  const isCand = sh.order.includes(me) && !sh.quit.includes(me) && sh.phase !== 'done';
+  const footer = sh.phase === 'done' ? `<p class="footer-hint">進入警長投票…</p>` : isCand
+    ? `<div class="quit-warning">⚠ 退出競選將失去警長投票權。</div><div class="row clear"><button class="btn btn-danger" data-quit>退出競選</button></div>`
+    : `<div class="row clear"><button class="btn btn-secondary" disabled>等待投票</button></div>`;
+  const sc = document.getElementById('shScreen');
+  sc.innerHTML = `<header class="hdr"><div class="pill">競選演講</div><span class="lang">EN</span><span style="display:flex;gap:6px"><span class="tb">🔒 身份</span><span class="tb">⚡ 行動</span></span></header>
+    ${cardHtml(sh, v)}<div class="spacer"></div><footer class="footer">${footer}</footer>`;
+  sc.dataset.me = me; sh.fx = null;
+}
+document.getElementById('shScreen').addEventListener('click', e => {
+  const t = e.target.closest('[data-act],[data-quit]'); if (!t) return;
+  if ('quit' in t.dataset) { const me = +document.getElementById('shScreen').dataset.me; sh.quit.push(me); if (sh.order[sh.idx] === me) advance(sh, `${me}號 退出競選`); }
+  else cardAct(sh, t.dataset.act);
+  drawSh();
+});
+document.getElementById('shRoles').addEventListener('click', e => { if (e.target.dataset.role) { shRole = e.target.dataset.role; drawSh(); } });
+document.getElementById('shReset').onclick = shReset;
+
+// ── Screen 3: tie-break (PK) speeches on the voting screen ──
+const PK = [5, 8];
+let pk, pkRole = 'host';
+function pkReset(){ pk = { phase:'waiting', order:PK, quit:[], idx:0, remainingMs:0, endedNote:'' }; drawPk(); }
+function drawPk(){
+  setRoles('pkRoles', pkRole);
+  const revote = pk.phase === 'done', cur = revote ? null : pk.order[pk.idx];
+  const me = pkRole === 'speaker' ? (cur || 5) : pkRole === 'host' ? HOST : 2, isHost = pkRole === 'host';
+  const v = { live:true, me, isHost, canAct: isHost || pkRole === 'speaker' };
+  const seats = seatsAll().map(p => {
+    const badge = (PK.includes(p.seat) ? '<span class="badge">PK</span>' : '') + (p.seat === me ? '<span class="metag">我</span>' : '');
+    return p.alive ? `<div class="seat ${cur === p.seat ? 'cur' : ''}"><b>${p.seat}</b>${p.name}${badge}</div>` : `<div class="seat dead"><b>${p.seat}</b>出局</div>`;
+  }).join('');
+  let footer;
+  if (!revote) footer = `<p class="footer-hint">平票發言中</p>`;
+  else if (PK.includes(me)) footer = `<p class="footer-hint">你在 PK 台上，不能投票</p>`;
+  else footer = `<div class="row ${isHost ? '' : 'clear'}"><button class="btn btn-primary" disabled>投票</button><button class="btn btn-secondary" style="flex:0 0 76px">棄票</button></div>`
+    + (isHost ? `<div class="row clear"><button class="btn btn-gold" disabled>公布結果</button></div>` : '');
+  const sc = document.getElementById('pkScreen');
+  sc.innerHTML = `<header class="hdr"><div class="pill">第 2 天<span class="sep">·</span>投票</div><span class="lang">EN</span><span style="width:56px"></span></header>
+    <div class="banner gold"><span>第二輪 · PK <b>${PK.map(x => x + '號').join(' · ')}</b></span></div>
+    ${revote ? '' : cardHtml(pk, v)}
+    ${TOOLBAR('')}
+    <section class="grid">${seats}</section>
+    <footer class="footer">${footer}</footer>`;
+  pk.fx = null;
+}
+document.getElementById('pkScreen').addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (t) { cardAct(pk, t.dataset.act); drawPk(); } });
+document.getElementById('pkRoles').addEventListener('click', e => { if (e.target.dataset.role) { pkRole = e.target.dataset.role; drawPk(); } });
+document.getElementById('pkReset').onclick = pkReset;
+
+function drawAll(){ drawDay(); drawSh(); drawPk(); }
+// one timer for all screens; only the digits are rewritten, not the whole screen
+setInterval(() => {
+  for (const [st, draw, id] of [[day, drawDay, 'dayScreen'], [sh, drawSh, 'shScreen'], [pk, drawPk, 'pkScreen']]) {
+    if (st.phase !== 'running') continue;
+    st.remainingMs -= 200 * (fast ? 10 : 1);
+    if (st.remainingMs <= 0) { advance(st, `${st.order[st.idx]}號 時間到`); draw(); continue; }
+    const el = document.querySelector(`#${id} [data-time]`);
+    rollTo(el, fmt(st.remainingMs));
+    el.closest('.speech').classList.toggle('urgent', st.remainingMs <= URGENT_MS);
+  }
+}, 200);
+document.getElementById('fast').onclick = e => { fast = !fast; e.target.setAttribute('aria-pressed', fast); };
+document.getElementById('big').onclick = e => { COUNT = COUNT === 12 ? 15 : 12; e.target.setAttribute('aria-pressed', COUNT === 15); dayReset(); drawPk(); };
+
+// ── gallery ──
+const ORD = makeOrder(6, 1, true);   // 6 → 7 → 8 → 10 → 11 → 12 → 1 → 2 → 5 → 3
+const hostV = { canAct:true, isHost:true, me:1 }, spkV = { canAct:true, isHost:false, me:8 }, othV = { canAct:false, isHost:false, me:2 };
+const G = [
+  ['選順序 ①：還沒點座位', {phase:'choosing', pickSeat:null, pickDir:1, sheriffOn:true}, [[{chooser:true, me:3}, '警長：第一格閃動，等他點座位']]],
+  ['選順序 ②：已點 6號', {phase:'choosing', pickSeat:6, pickDir:1, sheriffOn:true}, [[{chooser:true, me:3}, '警長：6號 進入第一格，輪到選方向'], [{chooser:false, chooserName:'警長 3號', me:2}, '其他人']]],
+  ['等待開始', {phase:'waiting', order:ORD, idx:2, remainingMs:0, endedNote:'7號 時間到'}, [[hostV, '房主和正在發言的玩家'], [othV, '其他玩家']]],
+  ['計時中', {phase:'running', order:ORD, idx:2, remainingMs:52000}, [[hostV, '房主'], [spkV, '正在發言的玩家'], [othV, '其他玩家']]],
+  ['最後 10 秒', {phase:'running', order:ORD, idx:2, remainingMs:8000}, [[othV, '其他玩家']]],
+  ['已暫停', {phase:'paused', order:ORD, idx:2, remainingMs:31000}, [[hostV, '房主'], [spkV, '正在發言的玩家']]],
+  ['強制結束的第二下', {phase:'running', order:ORD, idx:2, remainingMs:40000, confirmEnd:true}, [[hostV, '房主']]],
+  ['有人中途出局或退水', {phase:'running', order:ORD, quit:[10, 12], idx:5, remainingMs:64000}, [[{canAct:false, isHost:false, me:2}, '10號、12號 是紅色 ✕，被跳過；紅點是自己']]],
+  ['平票發言', {phase:'running', order:[5, 8], idx:0, remainingMs:70000}, [[hostV, '房主']]],
+  ['全部發言結束', {phase:'done', order:ORD, idx:10}, [[othV, '所有人']]],
+];
+document.getElementById('gallery').innerHTML = G.map(([t, st, views]) =>
+  `<h3>${t}</h3>` + views.map(([v, l]) => `<p class="cap">${l}</p>${cardHtml(st, v)}`).join('')).join('');
+dayReset(); shReset(); pkReset();
+</script>
+</body>
+</html>

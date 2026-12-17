@@ -128,5 +128,7 @@ sealed class DomainEvent {
         val remainingMs: Long,
         val durationMs: Long,
         val running: Boolean,
+        /** True while the countdown is frozen; remainingMs is then what is left. */
+        val paused: Boolean = false,
     ) : DomainEvent()
 }

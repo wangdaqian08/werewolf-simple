@@ -19,7 +19,7 @@ const EXPECTED = [
   'lobby', 'room-invite', 'room-seats', 'room-start',
   'set-sheriff', 'set-speech-order', 'set-witch-self-save', 'set-no-kill', 'set-guard-skip',
   'set-perks', 'set-win-condition', 'role-select-exclusive',
-  'phase-night', 'phase-sheriff', 'phase-day-reveal', 'day-notes', 'phase-vote', 'phase-badge-handover',
+  'phase-night', 'phase-sheriff', 'phase-day-reveal', 'phase-speech-order', 'day-notes', 'phase-vote', 'phase-badge-handover',
   'phase-declare-out', 'phase-result',
   'account-wallet', 'role-pick', 'account-perks', 'buy-packs', 'buy-terms', 'account-orders', 'refund-confirm',
 ]
@@ -100,14 +100,23 @@ try {
   await inPhase('ROLE_REVEAL')
   await debug('roleSkip()')
   await inPhase('SHERIFF_ELECTION')
-  // SIGNUP has no host button (auto-advances); the host's "next speaker" button shows during speeches
+  // SIGNUP has no host button (auto-advances); during speeches everyone sees the speech card
   await debug('sheriffPhase("SPEECH_AUDIENCE")')
-  await page.getByTestId('sheriff-advance-speech').waitFor()
+  await page.getByTestId('speech-start-75').click()
+  await page.locator('[data-testid=speech-card][data-status=RUNNING]').waitFor()
   await shoot('phase-sheriff')
   await debug('sheriffExit()')
   await debug('dayScenario("HOST_REVEALED")')
   await inPhase('DAY_DISCUSSION', 'RESULT_REVEALED')
+  await page.locator('[data-testid=speech-card][data-status=CHOOSING]').waitFor()
   await shoot('phase-day-reveal')
+  // choosing the speech order: a seat is picked, the card previews the order
+  await page.locator('.seat-pickable').nth(2).click()
+  await page.getByTestId('speech-order-preview').waitFor()
+  await shoot('phase-speech-order')
+  // while the order is being chosen a seat tap picks the first speaker, so confirm it first
+  await page.getByTestId('day-order-confirm').click()
+  await page.locator('[data-testid=speech-card][data-status=WAITING]').waitFor()
   // private notes: tap another player, open the vote block (locked: lure + unlock button)
   await page.getByTestId('day-slot-3').click()
   await expect(page.getByTestId('notes-sheet')).toHaveCSS('transform', 'none')

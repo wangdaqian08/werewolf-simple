@@ -52,6 +52,7 @@ import org.springframework.test.context.ActiveProfiles
 @ActiveProfiles("test")
 class HunterNightDeathShootIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -263,6 +264,7 @@ class HunterNightDeathShootIntegrationTest {
         reveal(room, gameId)
 
         // The host does not know a shot is pending, so the vote can start at once.
+        daySpeeches.finish(gameId)
         assertThat(action(room.host.token, gameId, "DAY_ADVANCE").statusCode).isEqualTo(HttpStatus.OK)
 
         assertThat(action(room.g1.token, gameId, "HUNTER_SHOOT", room.g4.userId).statusCode)
@@ -289,6 +291,7 @@ class HunterNightDeathShootIntegrationTest {
         saveNight(gameId, wolfTarget = room.g1.userId)
         reveal(room, gameId)
         assertThat(action(room.g1.token, gameId, "HUNTER_PASS").statusCode).isEqualTo(HttpStatus.OK)
+        daySpeeches.finish(gameId)
         assertThat(action(room.host.token, gameId, "DAY_ADVANCE").statusCode).isEqualTo(HttpStatus.OK)
         assertThat(phase(gameId)).isEqualTo(GamePhase.DAY_VOTING)
 

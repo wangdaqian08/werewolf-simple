@@ -61,9 +61,24 @@ test('host sees kill banner after revealing result', async ({ page }) => {
   await expect(page.locator('.banner-kill')).toBeVisible()
 })
 
-test('host sees 開始投票 button after revealing result', async ({ page }) => {
+/** Mock shortcut: every day speech is done (the real flow is driven in e2e/real). */
+const finishSpeeches = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => (window as unknown as { __debug: { daySpeech: (p: string) => void } }).__debug.daySpeech('DONE'))
+
+test('host first sets the speech order; 開始投票 is usable once every speech is done', async ({ page }) => {
   await loadScenario(page, 'HOST_REVEALED')
-  await expect(page.getByRole('button', { name: /開始投票|Start Vote/i })).toBeVisible()
+  // No sheriff in this mock game: the host chooses. The footer holds the order picker.
+  await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'CHOOSING')
+  await expect(page.getByTestId('day-order-confirm')).toBeDisabled()
+  await expect(page.getByTestId('day-start-vote')).toHaveCount(0)
+
+  await page.locator('.seat-pickable').first().click()
+  await page.getByTestId('day-order-confirm').click()
+  await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
+  await expect(page.getByTestId('day-start-vote')).toBeDisabled() // speeches still open
+
+  await finishSpeeches(page)
+  await expect(page.getByTestId('day-start-vote')).toBeEnabled()
 })
 
 test('host does not see vote or 棄權 buttons in day phase', async ({ page }) => {
@@ -76,7 +91,8 @@ test('clicking 開始投票 transitions all players to voting screen with 投票
   page,
 }) => {
   await loadScenario(page, 'HOST_REVEALED')
-  await page.getByRole('button', { name: /開始投票|Start Vote/i }).click()
+  await finishSpeeches(page)
+  await page.getByTestId('day-start-vote').click()
 
   await expect(page.getByRole('button', { name: /^(?:投票|Vote)$/i })).toBeVisible()
   await expect(page.getByRole('button', { name: /棄權/i })).toBeVisible()
@@ -114,6 +130,9 @@ test('alive player sees kill banner after result is revealed', async ({ page }) 
 
 test('alive player sees waiting hint after result is revealed', async ({ page }) => {
   await loadScenario(page, 'ALIVE_REVEALED')
+  // While the order is awaited the card says who decides.
+  await expect(page.getByTestId('speech-wait-chooser')).toBeVisible()
+  await finishSpeeches(page)
   // Vote buttons are now in VotingPhase — DayPhase shows waiting hint
   await expect(page.getByText(/等待房主開始投票/)).toBeVisible()
   await expect(page.getByRole('button', { name: /投票/ })).not.toBeVisible()
@@ -153,6 +172,7 @@ test('guest joined via room join does not see 顯示結果 on day revealed', asy
   await expect(page.locator('.day-wrap')).toBeVisible()
   await expect(page.getByRole('button', { name: /顯示結果/ })).not.toBeVisible()
   // Vote buttons are now in VotingPhase — DayPhase shows waiting hint for non-host
+  await finishSpeeches(page)
   await expect(page.getByText(/等待房主開始投票/)).toBeVisible()
 })
 

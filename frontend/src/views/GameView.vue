@@ -118,6 +118,7 @@
         :players="gameStore.state.players"
         :timer="gameStore.state?.timer ?? null"
         :timer-presets="gameStore.state?.timerPresetsSeconds ?? []"
+        :speech="gameStore.state?.speech ?? null"
         :my-role="gameStore.state?.myRole"
         :is-alive="
           gameStore.state?.players.find((p) => p.userId === userStore.userId)?.isAlive ?? false
@@ -129,15 +130,16 @@
         @quit="handleSheriffQuit"
         @vote="handleSheriffVote"
         @abstain="handleSheriffAbstain"
-        @advance-speech="handleSheriffAdvanceSpeech"
         @set-speech-order="handleSheriffSetSpeechOrder"
         @reveal-result="handleSheriffRevealResult"
         @end-result="handleSheriffEndResult"
         @appoint="handleSheriffAppoint"
         @self-destruct="handleSelfDestruct"
         @declare-out="handleDeclareOut"
-        @start-timer="(s) => handleTimerStart(Number(route.params.gameId), s)"
-        @stop-timer="() => handleTimerStop(Number(route.params.gameId))"
+        @speech-start="handleSpeechStart"
+        @speech-pause="handleSpeechPause"
+        @speech-resume="handleSpeechResume"
+        @speech-end="handleSpeechEnd"
       />
     </template>
 
@@ -189,6 +191,9 @@
           gameStore.state?.players.find((p) => p.userId === userStore.userId)?.isAlive ?? false
         "
         :current-sheriff-user-id="gameStore.state?.sheriffUserId ?? null"
+        :timer="gameStore.state?.timer ?? null"
+        :timer-presets="gameStore.state?.timerPresetsSeconds ?? []"
+        :speech="gameStore.state?.speech ?? null"
         :vote-history="gameStore.state?.voteHistory"
         :action-pending="actionPending"
         :game-settings="gameStore.state?.gameSettings ?? null"
@@ -204,6 +209,10 @@
         @destroy-badge="handleDestroyBadge"
         @self-destruct="handleSelfDestruct"
         @declare-out="handleDeclareOut"
+        @speech-start="handleSpeechStart"
+        @speech-pause="handleSpeechPause"
+        @speech-resume="handleSpeechResume"
+        @speech-end="handleSpeechEnd"
       />
     </template>
 
@@ -222,6 +231,7 @@
         :is-host="isHost"
         :timer="gameStore.state?.timer ?? null"
         :timer-presets="gameStore.state?.timerPresetsSeconds ?? []"
+        :speech="gameStore.state?.speech ?? null"
         :my-role="gameStore.state?.myRole"
         :is-alive="
           gameStore.state?.players.find((p) => p.userId === userStore.userId)?.isAlive ?? false
@@ -243,8 +253,11 @@
         @destroy-badge="handleDestroyBadge"
         @hunter-shoot="handleHunterShoot"
         @hunter-pass="handleHunterPass"
-        @start-timer="(s) => handleTimerStart(Number(route.params.gameId), s)"
-        @stop-timer="() => handleTimerStop(Number(route.params.gameId))"
+        @set-speech-order="handleSetDaySpeechOrder"
+        @speech-start="handleSpeechStart"
+        @speech-pause="handleSpeechPause"
+        @speech-resume="handleSpeechResume"
+        @speech-end="handleSpeechEnd"
       />
     </template>
 
@@ -615,6 +628,13 @@ const isRoleRevealed = ref(false)
 const actionPending = ref(false)
 // Night turn actions the backend rejected for a real reason (see NightPhase.rejectionCount).
 const nightRejections = ref(0)
+const SPEECH_CLOCK_ACTIONS = new Set([
+  'SPEECH_START',
+  'SPEECH_PAUSE',
+  'SPEECH_RESUME',
+  'SPEECH_END',
+  'DAY_SET_SPEECH_ORDER',
+])
 const NIGHT_TURN_ACTIONS = new Set([
   'WOLF_KILL',
   'WOLF_SKIP',
@@ -659,7 +679,10 @@ async function action(req: Omit<import('@/types').GameActionRequest, 'gameId'>) 
       // clicking thinking the UI is broken.
       const isHarmlessKillRace =
         req.actionType !== 'WOLF_SELECT' && res.message.includes('already confirmed')
-      if (isHarmlessKillRace) {
+      // Two people pressed a countdown button at once: the first one won, and the
+      // card already shows the result. No error for the other one.
+      const isSpeechRace = SPEECH_CLOCK_ACTIONS.has(req.actionType)
+      if (isHarmlessKillRace || isSpeechRace) {
         console.info('[GameView] Action silently rejected:', res.message)
       } else {
         if (NIGHT_TURN_ACTIONS.has(req.actionType)) nightRejections.value++
@@ -667,7 +690,8 @@ async function action(req: Omit<import('@/types').GameActionRequest, 'gameId'>) 
         ElMessage({ message: res.message, type: 'error', duration: 3000 })
       }
       // If the action failed due to phase mismatch, refresh the state
-      if (res.message.includes('phase') || res.message.includes('Phase')) {
+      // …and after a lost countdown race, in case this client missed the winner's event.
+      if (isSpeechRace || res.message.includes('phase') || res.message.includes('Phase')) {
         const state = await gameService.getState(gameId.toString())
         gameStore.setState(state)
       }
@@ -839,9 +863,6 @@ async function handleSheriffVote(userId: string) {
 async function handleSheriffAbstain() {
   await action({ actionType: 'SHERIFF_ABSTAIN' })
 }
-async function handleSheriffAdvanceSpeech() {
-  await action({ actionType: 'SHERIFF_ADVANCE_SPEECH' })
-}
 async function handleSheriffSetSpeechOrder(startUserId: string, direction: string) {
   await action({
     actionType: 'SHERIFF_SET_SPEECH_ORDER',
@@ -896,20 +917,26 @@ async function handleDaySkip() {
   await action({ actionType: 'DAY_SKIP' })
 }
 
-async function handleTimerStart(gameId: number, durationSeconds: number) {
-  try {
-    await gameService.startTimer(gameId, durationSeconds)
-  } catch {
-    /* host sees no feedback — timer state arrives via STOMP TimerUpdated */
-  }
+// Speech countdown and order. The backend decides who may press what; a rejected countdown
+// tap (someone else was first) just leaves the screen as it is, see action().
+async function handleSpeechStart(durationSeconds: number) {
+  await action({ actionType: 'SPEECH_START', payload: { durationSeconds } })
 }
-
-async function handleTimerStop(gameId: number) {
-  try {
-    await gameService.stopTimer(gameId)
-  } catch {
-    /* same as above */
-  }
+async function handleSpeechPause() {
+  await action({ actionType: 'SPEECH_PAUSE' })
+}
+async function handleSpeechResume() {
+  await action({ actionType: 'SPEECH_RESUME' })
+}
+async function handleSpeechEnd() {
+  await action({ actionType: 'SPEECH_END' })
+}
+async function handleSetDaySpeechOrder(startUserId: string, direction: 'ASC' | 'DESC') {
+  await action({
+    actionType: 'DAY_SET_SPEECH_ORDER',
+    targetId: startUserId,
+    payload: { direction },
+  })
 }
 
 async function handleNightSelect(userId: string) {
@@ -1309,6 +1336,7 @@ onMounted(async () => {
             remainingMs: data.remainingMs,
             durationMs: data.durationMs,
             running: data.running,
+            paused: data.paused ?? false,
           })
         }
         // Both mock (GAME_OVER) and real backend (GameOver) navigate to result

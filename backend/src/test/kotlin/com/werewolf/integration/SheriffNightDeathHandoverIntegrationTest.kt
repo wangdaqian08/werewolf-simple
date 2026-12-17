@@ -50,6 +50,7 @@ import org.springframework.test.context.ActiveProfiles
 @ActiveProfiles("test")
 class SheriffNightDeathHandoverIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -312,6 +313,7 @@ class SheriffNightDeathHandoverIntegrationTest {
         assertThat(action(g1.token, gameId, "BADGE_PASS", g3.userId).statusCode).isEqualTo(HttpStatus.OK)
 
         // Now the host can advance into voting via the existing DAY_ADVANCE.
+        daySpeeches.finish(gameId)
         val advanceResp = action(host.token, gameId, "DAY_ADVANCE")
         assertThat(advanceResp.statusCode).isEqualTo(HttpStatus.OK)
 

@@ -50,7 +50,7 @@ class GameServiceStateTimerTest {
             stompPublisher, nightOrchestrator, userRepository, sheriffService,
             nightPhaseRepository, voteRepository, eliminationHistoryRepository,
             audioReplayCache, hostTimerService,
-            mock(), mock(), mock(),
+            mock(), mock(), mock(), mock(), mock(),
         )
     }
 

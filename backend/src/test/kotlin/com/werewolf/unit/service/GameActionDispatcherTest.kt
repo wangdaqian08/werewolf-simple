@@ -36,6 +36,7 @@ class GameActionDispatcherTest {
     @Mock lateinit var selfDestructService: SelfDestructService
     @Mock lateinit var knightDuelService: KnightDuelService
     @Mock lateinit var hostDeclareOutService: com.werewolf.service.HostDeclareOutService
+    @Mock lateinit var speechService: com.werewolf.game.speech.SpeechService
 
     private val gameId = 1
     private val hostId = "host:001"
@@ -79,6 +80,7 @@ class GameActionDispatcherTest {
         knightDuelService = knightDuelService,
         hostDeclareOutService = hostDeclareOutService,
         activityTracker = activityTracker,
+        speechService = speechService,
     )
 
     private val activityTracker = com.werewolf.game.GameActivityTracker()

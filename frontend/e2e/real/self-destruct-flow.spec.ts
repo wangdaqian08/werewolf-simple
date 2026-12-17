@@ -21,6 +21,7 @@
  *   - condition polling, never waitForTimeout
  *   - asserts on observable DOM, not internal state
  */
+import { hostDayFooter } from './helpers/speeches'
 import { expect, test } from '@playwright/test'
 import { type GameContext, setupGame } from './helpers/multi-browser'
 import { type RoleName } from './helpers/shell-runner'
@@ -85,7 +86,7 @@ test.describe('Wolf self-destruction (自爆) — real-backend flow', () => {
 
     // ── Pre-self-destruct invariants ─────────────────────────────────────
     // Host's footer button is the vote-starter, NOT the night-entry.
-    await expect(ctx.hostPage.getByTestId('day-start-vote')).toBeVisible({ timeout: 5_000 })
+    await expect(hostDayFooter(ctx.hostPage)).toBeVisible({ timeout: 5_000 })
     await expect(ctx.hostPage.getByTestId('day-enter-night')).toHaveCount(0)
 
     // ── Drive self-destruct from the wolf's browser ──────────────────────

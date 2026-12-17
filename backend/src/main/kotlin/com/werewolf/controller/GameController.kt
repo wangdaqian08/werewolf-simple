@@ -5,7 +5,6 @@ import com.werewolf.dto.StartGameRequest
 import com.werewolf.game.action.GameActionDispatcher
 import com.werewolf.game.action.GameActionRequest
 import com.werewolf.game.action.GameActionResult
-import com.werewolf.game.timer.HostTimerService
 import com.werewolf.service.ActionLogService
 import com.werewolf.service.GameNotFoundException
 import com.werewolf.service.GameNotesService
@@ -23,7 +22,6 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 
-data class TimerStartRequest(val durationSeconds: Long)
 /** [dayNumber]: the day the text was written on. */
 data class NoteRequest(val targetUserId: String, val text: String, val dayNumber: Int)
 
@@ -33,7 +31,6 @@ class GameController(
     private val gameService: GameService,
     private val gameActionDispatcher: GameActionDispatcher,
     private val actionLogService: ActionLogService,
-    private val hostTimerService: HostTimerService,
     private val gameReviewService: GameReviewService,
     private val gameNotesService: GameNotesService,
     private val voteInsightService: VoteInsightService,
@@ -180,34 +177,5 @@ class GameController(
             else -> throw e
         }
         ResponseEntity.badRequest().body(mapOf("error" to e.message, "code" to code))
-    }
-
-    @PostMapping("/{gameId}/timer/start")
-    fun startTimer(
-        @PathVariable gameId: Int,
-        @RequestBody req: TimerStartRequest,
-        authentication: Authentication,
-    ): ResponseEntity<Map<String, Any?>> {
-        val userId = authentication.principal as String
-        return when (val result = hostTimerService.start(userId, gameId, req.durationSeconds)) {
-            is GameActionResult.Success ->
-                ResponseEntity.ok(mapOf("success" to true))
-            is GameActionResult.Rejected ->
-                ResponseEntity.badRequest().body(mapOf("success" to false, "error" to result.reason))
-        }
-    }
-
-    @PostMapping("/{gameId}/timer/stop")
-    fun stopTimer(
-        @PathVariable gameId: Int,
-        authentication: Authentication,
-    ): ResponseEntity<Map<String, Any?>> {
-        val userId = authentication.principal as String
-        return when (val result = hostTimerService.stop(userId, gameId)) {
-            is GameActionResult.Success ->
-                ResponseEntity.ok(mapOf("success" to true))
-            is GameActionResult.Rejected ->
-                ResponseEntity.badRequest().body(mapOf("success" to false, "error" to result.reason))
-        }
     }
 }

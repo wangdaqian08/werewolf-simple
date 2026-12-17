@@ -6,6 +6,7 @@ import com.werewolf.game.action.GameActionRequest
 import com.werewolf.game.action.GameActionResult
 import com.werewolf.game.night.NightOrchestrator
 import com.werewolf.game.role.RoleRules
+import com.werewolf.game.speech.daySpeechesDone
 import com.werewolf.game.timer.HostTimerService
 import com.werewolf.model.DaySubPhase
 import com.werewolf.model.GamePhase
@@ -118,6 +119,8 @@ class GamePhasePipeline(
         // 自爆 or a knight's winning duel ends the day with no vote; the host can only go to night.
         if (context.game.daySkipVoting)
             return GameActionResult.Rejected("Voting is skipped today: the day ends without a vote")
+        if (!context.game.daySpeechesDone())
+            return GameActionResult.Rejected("The vote starts after every speech is done")
 
 
         hostTimerService.cancel(context.gameId)

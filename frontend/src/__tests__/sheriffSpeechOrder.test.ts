@@ -114,9 +114,27 @@ describe('SheriffElection — host draws the speech order', () => {
     expect(w.find(tid('sheriff-order-clockwise')).attributes('disabled')).toBeDefined()
   })
 
-  it('once the order is set, the usual speech screen replaces the draw', () => {
-    const w = mountAs('u1', true, { ...election(['u2', 'u5', 'u7']), currentSpeakerId: 'u5' })
+  it('once the order is set, the speech card replaces the draw', () => {
+    const w = mount(SheriffElection, {
+      props: {
+        election: { ...election(['u2', 'u5', 'u7']), currentSpeakerId: 'u5' },
+        myUserId: 'u1',
+        isHost: true,
+        players: PLAYERS,
+        actionPending: false,
+        speech: {
+          stage: 'SHERIFF',
+          status: 'WAITING',
+          currentIdx: 0,
+          currentSpeakerId: 'u5',
+          order: ['u5', 'u7', 'u2'].map((id) => {
+            const p = PLAYERS.find((x) => x.userId === id)!
+            return { userId: id, seatIndex: p.seatIndex, nickname: p.nickname, out: false }
+          }),
+        },
+      },
+    })
     expect(w.find(tid('sheriff-order-spin')).exists()).toBe(false)
-    expect(w.find(tid('sheriff-advance-speech')).exists()).toBe(true)
+    expect(w.find(tid('speech-card')).attributes('data-stage')).toBe('SHERIFF')
   })
 })

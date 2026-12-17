@@ -17,6 +17,7 @@ import {
     waitForVotingSubPhase,
 } from './helpers/state-polling'
 import { cleanupRoomData } from './helpers/test-support'
+import { finishDaySpeeches } from './helpers/speeches'
 
 const ROLES = ['WEREWOLF', 'VILLAGER', 'HUNTER', 'SEER', 'WITCH'] as RoleName[]
 
@@ -52,6 +53,7 @@ async function revealAndVoteOut(ctx: GameContext, seat: number) {
     const revealBtn = ctx.hostPage.getByTestId('day-reveal-result')
     await revealBtn.waitFor({ state: 'visible', timeout: 30_000 })
     await revealBtn.click()
+    await finishDaySpeeches(ctx.hostPage)
     const startVote = ctx.hostPage.getByTestId('day-start-vote')
     await expect(startVote).toBeVisible({ timeout: 10_000 })
     await startVote.click()

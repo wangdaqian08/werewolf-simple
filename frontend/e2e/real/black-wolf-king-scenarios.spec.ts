@@ -52,6 +52,7 @@ import {
 } from './helpers/audio-manifest'
 import { readBackendLogLineCount, readBackendLogSince } from './helpers/backend-log'
 import { findRoleLeaks, type PayloadLog, recordPayloads } from './helpers/role-leak'
+import { finishDaySpeeches, hostDayFooter } from './helpers/speeches'
 
 const BASE_URL = 'http://localhost:5174'
 // Set BWK_SHOTS_DIR to keep shots: Playwright wipes test-results/ on every run.
@@ -239,7 +240,8 @@ async function assertHostNotHeldBack(t: Table, shooterSeat: number, control: str
       0,
     )
   } else {
-    await expect(host.getByTestId(control), 'the host is not held back').toBeVisible()
+    const next = control === 'day-start-vote' ? hostDayFooter(host) : host.getByTestId(control)
+    await expect(next, 'the host is not held back').toBeVisible()
   }
 }
 
@@ -313,6 +315,7 @@ const seatDead = (t: Table, seat: number) =>
 /** Host opens the vote; every alive player votes `target` in its own browser; host reveals. */
 async function voteOut(t: Table, target: number) {
   const host = t.ctx.hostPage
+  await finishDaySpeeches(host)
   await host.getByTestId('day-start-vote').click()
   expect(await waitForVotingSubPhase(host, t.ctx.gameId, 'VOTING', 10_000)).toBe(true)
   for (const seat of await aliveSeats(t)) {
@@ -691,7 +694,7 @@ test('edge: a poisoned king gets no shot', async ({ browser }, testInfo) => {
   const kingPage = pageOf(t, king)
   await expect(kingPage.getByTestId('day-hunter-night-banner')).toHaveCount(0)
   await expect(kingPage.getByTestId('day-hunter-night-shoot')).toHaveCount(0)
-  await expect(t.ctx.hostPage.getByTestId('day-start-vote')).toBeVisible()
+  await expect(hostDayFooter(t.ctx.hostPage)).toBeVisible()
   await snap(t, '01-poisoned-king-no-shot', testInfo)
   await snapOne(t, kingPage, '01a-poisoned-king-screen', testInfo)
   assertNoRoleLeak(t)
@@ -759,6 +762,7 @@ test('edge: the host starts the vote before the knifed shooter acts - the shot i
   await snap(t, '01-shooter-may-shoot', testInfo)
 
   // The host cannot tell a shot is open, and starts the vote at once.
+  await finishDaySpeeches(t.ctx.hostPage)
   await t.ctx.hostPage.getByTestId('day-start-vote').click()
   expect(await waitForVotingSubPhase(t.ctx.hostPage, t.ctx.gameId, 'VOTING', 10_000)).toBe(true)
   await expect(shooterPage.getByTestId('day-hunter-night-banner')).toHaveCount(0)

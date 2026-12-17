@@ -1,3 +1,4 @@
+import { hostDayFooter } from './helpers/speeches'
 import { expect, type Page, test, type TestInfo } from '@playwright/test'
 import { setupGame, type GameContext } from './helpers/multi-browser'
 import { actName, type BotInfo, type RoleName } from './helpers/shell-runner'
@@ -92,7 +93,7 @@ async function revealDay(ctx: GameContext) {
     const revealBtn = ctx.hostPage.getByTestId('day-reveal-result')
     await revealBtn.waitFor({ state: 'visible', timeout: 30_000 })
     await revealBtn.click()
-    await expect(ctx.hostPage.getByTestId('day-start-vote')).toBeVisible({ timeout: 10_000 })
+    await expect(hostDayFooter(ctx.hostPage)).toBeVisible({ timeout: 10_000 })
 }
 
 async function guardActs(ctx: GameContext, protectSeat: number | null) {

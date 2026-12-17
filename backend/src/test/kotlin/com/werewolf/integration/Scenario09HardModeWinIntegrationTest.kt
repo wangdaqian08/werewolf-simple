@@ -52,6 +52,7 @@ import org.springframework.test.context.ActiveProfiles
 @ActiveProfiles("test")
 class Scenario09HardModeWinIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -219,6 +220,7 @@ class Scenario09HardModeWinIntegrationTest {
 
     /** Host opens voting; all alive non-targets vote [target]; host reveals the tally. */
     private fun voteOutAndRevealTally(room: TestRoom, target: String) {
+        daySpeeches.finish(room.gameId)
         assertThat(action(room.hostToken, room.gameId, "DAY_ADVANCE").statusCode).isEqualTo(HttpStatus.OK)
 
         val voters = gamePlayerRepository.findByGameId(room.gameId).filter { it.alive && it.userId != target }

@@ -34,6 +34,7 @@ import org.springframework.test.context.ActiveProfiles
 @ActiveProfiles("test")
 class HostDeclareOutIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -166,6 +167,7 @@ class HostDeclareOutIntegrationTest {
         assertThat(game(t).sheriffUserId).isNull()
         assertThat(game(t).subPhase).isEqualTo(DaySubPhase.RESULT_REVEALED.name)
 
+        daySpeeches.finish(t.gameId)
         assertThat(action(t.host, t.gameId, "DAY_ADVANCE").statusCode).isEqualTo(HttpStatus.OK)
         assertThat(game(t).phase).isEqualTo(GamePhase.DAY_VOTING)
     }
@@ -243,13 +245,26 @@ class HostDeclareOutIntegrationTest {
     fun `PK re-vote - a declared-out candidate leaves the PK, it continues with the rest`() {
         val t = startGame("DOP")
         setPhase(t, GamePhase.DAY_VOTING, VotingSubPhase.RE_VOTING.name) {
+            it.pkCandidateUserIds = "${t.g(3).userId},${t.g(4).userId},${t.g(5).userId}"
+        }
+
+        assertThat(declareOut(t, t.g(4)).statusCode).isEqualTo(HttpStatus.OK)
+
+        assertThat(game(t).pkCandidates()).containsExactlyInAnyOrder(t.g(3).userId, t.g(5).userId)
+        assertThat(game(t).subPhase).isEqualTo(VotingSubPhase.RE_VOTING.name)
+    }
+
+    @Test
+    fun `PK re-vote - only one candidate is left - no vote, nobody is voted out, the night starts`() {
+        val t = startGame("DOQ")
+        setPhase(t, GamePhase.DAY_VOTING, VotingSubPhase.RE_VOTING.name) {
             it.pkCandidateUserIds = "${t.g(4).userId},${t.g(5).userId}"
         }
 
         assertThat(declareOut(t, t.g(4)).statusCode).isEqualTo(HttpStatus.OK)
 
-        assertThat(game(t).pkCandidates()).containsExactly(t.g(5).userId)
-        assertThat(game(t).subPhase).isEqualTo(VotingSubPhase.RE_VOTING.name)
+        assertThat(game(t).phase).isEqualTo(GamePhase.NIGHT)
+        assertThat(player(t, t.g(5)).alive).isTrue()
     }
 
     // ── Role reveal ─────────────────────────────────────────────────────────────

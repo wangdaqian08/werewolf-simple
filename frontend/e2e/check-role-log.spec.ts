@@ -382,18 +382,11 @@ test('hunter-shot banner shows 村民 for Day 2 (Grace is VILLAGER)', async ({ p
   await expect(day2).toContainText('村民') // VILLAGER role translated
 })
 
-// ── Fix verification: SunArc not obscured by role-history-row ────────────────
+// ── The sun arc is gone: the toolbar row sits right under the header ──────────
 
-test('sun arc element does not overlap role-history-row', async ({ page }) => {
+test('the voting screen has no sun arc and no corner timer', async ({ page }) => {
   await goToVotingScenario(page, 'Voting')
-  const arcWrap = page.locator('.sun-arc-wrap')
-  const roleRow = page.locator('.role-history-row')
-  await expect(arcWrap).toBeVisible()
-  await expect(roleRow).toBeVisible()
-  const arcBox = await arcWrap.boundingBox()
-  const rowBox = await roleRow.boundingBox()
-  expect(arcBox).not.toBeNull()
-  expect(rowBox).not.toBeNull()
-  // The bottom edge of the arc wrap should be at or above the top edge of the role row
-  expect(arcBox!.y + arcBox!.height).toBeLessThanOrEqual(rowBox!.y + 2) // 2px tolerance
+  await expect(page.locator('.role-history-row')).toBeVisible()
+  await expect(page.locator('.sun-arc-wrap')).toHaveCount(0)
+  await expect(page.locator('.day-timer')).toHaveCount(0)
 })

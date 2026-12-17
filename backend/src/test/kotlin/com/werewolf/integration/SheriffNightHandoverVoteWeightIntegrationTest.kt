@@ -36,6 +36,7 @@ import org.springframework.test.context.ActiveProfiles
 @ActiveProfiles("test")
 class SheriffNightHandoverVoteWeightIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -187,6 +188,7 @@ class SheriffNightHandoverVoteWeightIntegrationTest {
     /** Host opens voting, then: B + p1 → X ; p2 + p3 → p1 ; X abstains. Reveals the tally. */
     private fun voteAndReveal(s: NightKilledSheriff) {
         val (p1, p2, p3) = s.others
+        daySpeeches.finish(s.gameId)
         assertThat(action(s.host.token, s.gameId, "DAY_ADVANCE").statusCode).isEqualTo(HttpStatus.OK)
         assertThat(gameRepository.findById(s.gameId).orElseThrow().phase).isEqualTo(GamePhase.DAY_VOTING)
 
@@ -219,7 +221,7 @@ class SheriffNightHandoverVoteWeightIntegrationTest {
     }
 
     @Test
-    fun `badge destroyed at the night-death reveal - nobody votes with 1_5, so a 2-2 vote goes to a re-vote`() {
+    fun `badge destroyed at the night-death reveal - nobody votes with 1_5, so a 2-2 vote is a tie`() {
         val s = revealNightKillOfSheriff("SNHD")
 
         assertThat(action(s.a.token, s.gameId, "BADGE_DESTROY").statusCode).isEqualTo(HttpStatus.OK)
@@ -229,7 +231,7 @@ class SheriffNightHandoverVoteWeightIntegrationTest {
 
         // B + p1 → X = 2.0 ; p2 + p3 → p1 = 2.0 : a tie, nobody eliminated.
         val p1 = s.others[0]
-        assertThat(gameRepository.findById(s.gameId).orElseThrow().subPhase).isEqualTo(VotingSubPhase.RE_VOTING.name)
+        assertThat(gameRepository.findById(s.gameId).orElseThrow().subPhase).isEqualTo(VotingSubPhase.PK_SPEECH.name) // the tied players speak, then the re-vote
         assertThat(gamePlayerRepository.findByGameIdAndUserId(s.gameId, s.x.userId).orElseThrow().alive).isTrue()
         assertThat(gamePlayerRepository.findByGameIdAndUserId(s.gameId, p1.userId).orElseThrow().alive).isTrue()
     }

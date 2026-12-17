@@ -920,6 +920,8 @@ class NightOrchestrator(
         game.selfDestructTakenUserId = null
         game.charmDeathUserId = null
         game.pkCandidateUserIds = null
+        game.speechOrder = null
+        game.speechIdx = null
         gameRepository.save(game)
     }
 

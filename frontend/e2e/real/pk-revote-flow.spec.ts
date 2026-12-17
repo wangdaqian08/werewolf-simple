@@ -6,6 +6,7 @@ import { assertNonNull, completeNight, tryAct } from './helpers/flow-drivers'
 import { waitForVotingSubPhase } from './helpers/state-polling'
 import { cleanupRoomData } from './helpers/test-support'
 import { hostStartsNight } from './helpers/night-driver'
+import { finishDaySpeeches, finishPkSpeeches } from './helpers/speeches'
 
 async function readState(page: Page, gameId: string) {
     return page.evaluate(async (id: string) => {
@@ -58,6 +59,7 @@ test.describe('PK re-vote — after a tie only the tied players can be voted for
             const revealBtn = ctx.hostPage.getByTestId('day-reveal-result')
             await revealBtn.waitFor({ state: 'visible', timeout: 30_000 })
             await revealBtn.click()
+            await finishDaySpeeches(ctx.hostPage)
             const startVote = ctx.hostPage.getByTestId('day-start-vote')
             await expect(startVote).toBeVisible({ timeout: 10_000 })
             await startVote.click()
@@ -75,6 +77,9 @@ test.describe('PK re-vote — after a tie only the tied players can be voted for
             const tallyBtn = ctx.hostPage.getByTestId('voting-reveal')
             await expect(tallyBtn).toBeEnabled({ timeout: 15_000 })
             await tallyBtn.click()
+            // The tied players speak first (PK_SPEECH); the re-vote opens after the last one.
+            expect(await waitForVotingSubPhase(ctx.hostPage, ctx.gameId, 'PK_SPEECH', 15_000)).toBe(true)
+            await finishPkSpeeches(ctx.hostPage)
             expect(await waitForVotingSubPhase(ctx.hostPage, ctx.gameId, 'RE_VOTING', 15_000)).toBe(true)
 
             const voting = (await readState(ctx.hostPage, ctx.gameId))?.votingPhase

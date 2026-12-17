@@ -162,12 +162,17 @@ For every sub-phase Claude:
 ### Day
 
 1. Host (whoever created the room) clicks **"公布结果 / Reveal Night Result"** → backend `REVEAL_NIGHT_RESULT`.
-2. Host clicks **"开始投票 / Start Vote"** → `DAY_ADVANCE` → `phase=DAY_VOTING, subPhase=VOTING`.
-3. Each alive player votes:
+2. Speeches. "Start Vote" stays disabled until every speech is done:
+   - The sheriff (or the host when there is no sheriff) taps a seat, picks ↑ or ↓, taps **確定** → `DAY_SET_SPEECH_ORDER`.
+   - For each speaker: the speaker or the host taps **開始 1:15 / 3:00** → `SPEECH_START`; the clock runs out, or the host taps **強制結束** twice → `SPEECH_END`.
+3. Host clicks **"开始投票 / Start Vote"** → `DAY_ADVANCE` → `phase=DAY_VOTING, subPhase=VOTING`.
+4. Each alive player votes:
    - Bots: `./scripts/vm-ssh.sh 'cd /opt/werewolf-simple && BACKEND_BASE=http://127.0.0.1:8080/api ./scripts/act.sh SUBMIT_VOTE --target <seat-or-bot-nick> --room <CODE>'` (mass fan-out).
    - Each human: clicks vote target in their UI.
-4. Host clicks **"公布结果 / Reveal Tally"** → `VOTING_REVEAL_TALLY` → eliminated player shown.
-5. Host clicks **"继续 / Continue"** → next NIGHT.
+5. Host clicks **"公布结果 / Reveal Tally"** → `VOTING_REVEAL_TALLY` → eliminated player shown.
+6. Host clicks **"继续 / Continue"** → next NIGHT.
+
+A tie opens the PK speeches (`PK_SPEECH`): the tied players speak the same way, then the re-vote opens by itself.
 
 If everyone abstains, backend transitions to `RE_VOTING` instead of `VOTE_RESULT`. Either fan-out a real target on the next round, or accept the revote loop.
 

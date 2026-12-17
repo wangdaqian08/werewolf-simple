@@ -144,7 +144,7 @@ class JsonWireFormatTest {
                 """{"type":"RoleAction","gameId":1,"userId":"u7","role":"WITCH","actionType":"WITCH_ACT",""" +
                 """"targets":["u2"],"canHeal":true,"canPoison":null,"timeoutMs":30000}""",
         DomainEvent.TimerUpdated(1, 12_000L, 60_000L, true) to
-                """{"type":"TimerUpdated","gameId":1,"remainingMs":12000,"durationMs":60000,"running":true}""",
+                """{"type":"TimerUpdated","gameId":1,"remainingMs":12000,"durationMs":60000,"running":true,"paused":false}""",
     )
 
     @Test

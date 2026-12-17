@@ -39,6 +39,7 @@ import org.springframework.test.context.ActiveProfiles
 @ActiveProfiles("test")
 class KnightDuelFlowIntegrationTest {
 
+    @Autowired lateinit var daySpeeches: com.werewolf.support.DaySpeeches
     @Autowired lateinit var restTemplate: TestRestTemplate
     @Autowired lateinit var gameRepository: GameRepository
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
@@ -263,6 +264,7 @@ class KnightDuelFlowIntegrationTest {
         assertThat(alive(g, g.knight.userId)).isFalse()
         assertThat(alive(g, villager.userId)).isTrue()
 
+        daySpeeches.finish(g.gameId)
         assertOk(action(g, g.hostId, "DAY_ADVANCE"))
         val after = game(g)
         assertThat(after.phase).isEqualTo(GamePhase.DAY_VOTING)

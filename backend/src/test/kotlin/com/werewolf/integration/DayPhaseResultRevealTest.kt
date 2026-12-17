@@ -69,6 +69,8 @@ class DayPhaseResultRevealTest {
             creditTransactionRepository = mock(),
             walletService = mock(),
             perkService = mock(),
+            speechService = mock(),
+            sheriffElectionRepository = mock(),
         )
         whenever(hostTimerService.snapshot(any())).thenReturn(TimerSnapshot(0L, 0L, false))
         whenever(roomPlayerRepository.findByRoomId(any())).thenReturn(emptyList())

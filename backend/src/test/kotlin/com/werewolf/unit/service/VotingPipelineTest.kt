@@ -111,7 +111,7 @@ class VotingPipelineTest {
     // ── revealTally — tie handling ────────────────────────────────────────────
 
     @Test
-    fun `revealTally - first-round tie triggers re-vote, clears votes, broadcasts RE_VOTING`() {
+    fun `revealTally - first-round tie clears the votes and opens the PK speeches`() {
         val host = player(hostId, 0)
         val p1 = player("u1", 1)
         val p2 = player("u2", 2)
@@ -128,11 +128,11 @@ class VotingPipelineTest {
         assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
         // Votes cleared for re-vote
         verify(voteRepository).deleteAll(tiedVotes)
-        // Game sub-phase set to RE_VOTING
-        val captor = argumentCaptor<Game>()
-        verify(gameRepository, atLeastOnce()).save(captor.capture())
-        assertThat(captor.allValues).anyMatch { it.subPhase == VotingSubPhase.RE_VOTING.name }
-        // PhaseChanged broadcast with RE_VOTING
+        // The tied players speak first, in seat order; the re-vote opens after the last one.
+        assertThat(context.game.subPhase).isEqualTo(VotingSubPhase.PK_SPEECH.name)
+        assertThat(context.game.speechOrder).isEqualTo("u1,u2")
+        assertThat(context.game.speechIdx).isEqualTo(0)
+        // PhaseChanged broadcast with PK_SPEECH
         verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), any())
     }
 
@@ -145,7 +145,7 @@ class VotingPipelineTest {
 
         votingPipeline.revealTally(req(hostId, ActionType.VOTING_REVEAL_TALLY), context)
 
-        assertThat(context.game.subPhase).isEqualTo(VotingSubPhase.RE_VOTING.name)
+        assertThat(context.game.subPhase).isEqualTo(VotingSubPhase.PK_SPEECH.name)
         assertThat(context.game.pkCandidateUserIds?.split(",")).containsExactlyInAnyOrder("u1", "u2")
     }
 

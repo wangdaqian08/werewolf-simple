@@ -71,22 +71,30 @@ test('pass button changes to Passed state', async ({ page }) => {
   await expect(page.getByRole('button', { name: /(?:參選|Run for Sheriff)/i })).toBeVisible()
 })
 
-// ── Test 3: host sees Next Speaker in My Turn view ────────────────────────────
+// ── Test 3: the host is the current speaker: the speech card, no "next speaker" ──
 
-test('host sees Next Speaker in My Turn view', async ({ page }) => {
+test('host speaking: the speech card with start buttons, no Next Speaker', async ({ page }) => {
   await goToSheriffSignup(page)
 
   // Use the debug helper to jump to SPEECH_CANDIDATE preset where currentSpeakerId === u1 (the host/You)
   await page.evaluate(() => (window as any).__debug.sheriffPhase('SPEECH_CANDIDATE'))
 
-  // Should now be in "My Turn" view (currentSpeakerId === myUserId)
-  await expect(page.getByText(/輪到你了|Your Turn/i)).toBeVisible()
+  // The speech card shows it is my turn (currentSpeakerId === myUserId) and waits for a start
+  await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
+  await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', '1')
+  await expect(page.getByTestId('speech-start-75')).toBeVisible()
+  await expect(page.getByTestId('speech-start-180')).toBeVisible()
 
   // "退出競選 / Quit Campaign" button should be visible
-  await expect(page.getByRole('button', { name: /(?:退出競選|Quit Campaign)/i })).toBeVisible()
+  await expect(page.getByTestId('sheriff-quit')).toBeVisible()
 
-  // Host also sees "下一位 / Next Speaker" button
-  await expect(page.getByRole('button', { name: /(?:下一位|Next Speaker)/i })).toBeVisible()
+  // No "下一位 / Next Speaker": the turn passes on time-up or the host's force-end
+  await expect(page.getByTestId('sheriff-advance-speech')).toHaveCount(0)
+  await page.getByTestId('speech-start-75').click()
+  await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'RUNNING')
+  await page.getByTestId('speech-end').click()
+  await page.getByTestId('speech-end-confirm').click()
+  await expect(page.getByTestId('speech-current-speaker')).not.toHaveAttribute('data-seat', '1')
 })
 
 // ── Host draws the first speaker, picks a direction, the order appears ──────
@@ -113,11 +121,11 @@ test('host draws a first speaker and picks counter-clockwise; speeches start fro
   await ccw.click()
 
   await expect(spin).toHaveCount(0)
-  await expect(page.getByTestId('sheriff-advance-speech')).toBeVisible()
-  await expect(page.getByTestId('sheriff-speaking-row')).toHaveCount(3)
-  await expect(page.getByTestId('sheriff-speaking-row').first()).toContainText(
-    new RegExp(`(${seat}號|Seat ${seat}) `),
-  )
+  // The speech card replaces the draw: the drawn seat speaks first, three seats in the order.
+  await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', `${seat}`)
+  await expect(page.getByTestId('speech-order').locator('[data-state]')).toHaveCount(3)
+  await expect(page.getByTestId(`speech-order-seat-${seat}`)).toHaveAttribute('data-state', 'current')
+  await expect(page.getByTestId('sheriff-advance-speech')).toHaveCount(0) // no "next speaker" button
 })
 
 // ── Test 4: Reveal Result stays visible (disabled) when host quit campaign ────

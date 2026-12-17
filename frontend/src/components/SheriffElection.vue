@@ -28,16 +28,6 @@
           @self-destruct="(target) => emit('self-destruct', target)"
           @declare-out="(target) => emit('declare-out', target)"
         />
-        <CountdownArc
-          v-if="election.subPhase === 'SPEECH'"
-          :remaining-ms="timer?.remainingMs ?? 0"
-          :duration-ms="timer?.durationMs ?? 0"
-          :running="timer?.running ?? false"
-          :is-host="isHost"
-          :presets="timerPresets"
-          @start-timer="(s) => emit('start-timer', s)"
-          @stop-timer="emit('stop-timer')"
-        />
       </div>
     </div>
 
@@ -179,109 +169,24 @@
       </div>
     </template>
 
-    <!-- ── SPEECH - My Turn ── -->
-    <template v-else-if="election.subPhase === 'SPEECH' && election.currentSpeakerId === myUserId">
-      <div class="your-turn-box">
-        <div class="yt-tag">{{ $t('sheriff.yourTurn') }}</div>
-        <div class="yt-title">{{ $t('sheriff.speechPrompt') }}</div>
-        <div v-if="$i18n.locale === 'zh'" class="yt-sub">Make your case to the village</div>
-      </div>
-
-      <div class="section-label">{{ $t('sheriff.speakingOrder') }}</div>
-      <div class="speaking-list">
-        <div
-          v-for="(uid, idx) in election.speakingOrder"
-          :key="uid"
-          :class="speakingRowClass(uid, idx)"
-          class="speaking-row"
-          data-testid="sheriff-speaking-row"
-        >
-          <span class="speak-icon-cell">{{ speakingIcon(uid) }}</span>
-          <span
-            class="speak-name-cell"
-            :class="{ 'speak-active': uid === election.currentSpeakerId }"
-          >
-            {{ speakerLabel(uid, idx) }}
-          </span>
-        </div>
-      </div>
-
-      <div class="spacer" />
-      <template v-if="iAmCandidate">
-        <div class="quit-warning">{{ $t('sheriff.quitWarning') }}</div>
-        <div class="action-footer">
-          <button
-            class="btn btn-danger-outline"
-            data-testid="sheriff-quit"
-            :class="{ 'is-loading': actionPending }"
-            :disabled="actionPending"
-            @click="emit('quit')"
-          >
-            {{ $t('sheriff.quitCampaign') }}
-          </button>
-          <template v-if="isHost">
-            <div class="host-divider" />
-            <button
-              class="btn btn-primary"
-              data-testid="sheriff-advance-speech"
-              :class="{ 'is-loading': actionPending }"
-              :disabled="actionPending"
-              @click="emit('advanceSpeech')"
-            >
-              {{ $t('sheriff.nextSpeaker') }}
-            </button>
-          </template>
-        </div>
-      </template>
-      <template v-else-if="isHost">
-        <div class="action-footer">
-          <button
-            class="btn btn-primary"
-            data-testid="sheriff-advance-speech"
-            :class="{ 'is-loading': actionPending }"
-            :disabled="actionPending"
-            @click="emit('advanceSpeech')"
-          >
-            {{ $t('sheriff.nextSpeaker') }}
-          </button>
-        </div>
-      </template>
-    </template>
-
-    <!-- ── SPEECH - Audience ── -->
+    <!-- ── SPEECH: one card for everyone (who speaks, the countdown, the order) ── -->
     <template v-else-if="election.subPhase === 'SPEECH'">
-      <div v-if="currentSpeaker" class="speaker-hero">
-        <Avatar
-          class="speaker-avatar-big"
-          :avatar="currentSpeaker.avatar"
-          :nickname="currentSpeaker.nickname"
-          emoji="😊"
-          size="lg"
-        />
-        <div class="speaker-name-big">{{ currentSpeaker.nickname }}</div>
-        <div class="speaker-now-label">{{ $t('sheriff.speakingNowLabel') }}</div>
-      </div>
-
-      <div class="section-label">{{ $t('sheriff.speakingOrder') }}</div>
-      <div class="speaking-list">
-        <div
-          v-for="(uid, idx) in election.speakingOrder"
-          :key="uid"
-          :class="speakingRowClass(uid, idx)"
-          class="speaking-row"
-          data-testid="sheriff-speaking-row"
-        >
-          <span class="speak-icon-cell">{{ speakingIcon(uid) }}</span>
-          <span
-            class="speak-name-cell"
-            :class="{ 'speak-active': uid === election.currentSpeakerId }"
-          >
-            {{ speakerLabel(uid, idx) }}
-          </span>
-        </div>
-      </div>
+      <SpeechCard
+        v-if="speech"
+        class="sheriff-speech"
+        :speech="speech"
+        :timer="timer ?? null"
+        :presets="timerPresets"
+        :my-user-id="myUserId"
+        :is-host="isHost"
+        @start="(s) => emit('speech-start', s)"
+        @pause="emit('speech-pause')"
+        @resume="emit('speech-resume')"
+        @end="emit('speech-end')"
+      />
 
       <div class="spacer" />
+      <!-- No "next speaker" button: the turn passes when the countdown ends or the host force-ends. -->
       <div class="action-footer">
         <template v-if="iAmCandidate">
           <div class="quit-warning">{{ $t('sheriff.quitWarning') }}</div>
@@ -298,18 +203,6 @@
         <button v-else class="btn btn-secondary" disabled>
           {{ $t('sheriff.waitingForVote') }}
         </button>
-        <template v-if="isHost">
-          <div class="host-divider" />
-          <button
-            class="btn btn-primary"
-            data-testid="sheriff-advance-speech"
-            :class="{ 'is-loading': actionPending }"
-            :disabled="actionPending"
-            @click="emit('advanceSpeech')"
-          >
-            {{ $t('sheriff.nextSpeaker') }}
-          </button>
-        </template>
       </div>
     </template>
 
@@ -683,7 +576,7 @@ import { t as tr } from '@/i18n'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import Avatar from '@/components/Avatar.vue'
 import ActionMenu from '@/components/ActionMenu.vue'
-import CountdownArc from '@/components/CountdownArc.vue'
+import SpeechCard from '@/components/SpeechCard.vue'
 import LanguageToggle from '@/components/LanguageToggle.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
 import type {
@@ -693,6 +586,7 @@ import type {
   RoleHistory as RoleHistoryData,
   SheriffCandidate,
   SheriffElectionState,
+  SpeechState,
   TimerState,
 } from '@/types'
 
@@ -703,6 +597,8 @@ const props = defineProps<{
   players?: GamePlayer[]
   timer?: TimerState | null
   timerPresets?: number[]
+  /** The speech card state (SPEECH, once a speaker is set). */
+  speech?: SpeechState | null
   myRole?: PlayerRole
   isAlive?: boolean
   actionPending?: boolean
@@ -720,15 +616,16 @@ const emit = defineEmits<{
   quit: []
   vote: [userId: string]
   abstain: []
-  advanceSpeech: []
   setSpeechOrder: [startUserId: string, direction: 'CLOCKWISE' | 'COUNTER_CLOCKWISE']
   revealResult: []
   endResult: []
   appoint: [userId: string]
   'self-destruct': [targetUserId?: string]
   'declare-out': [targetUserId: string]
-  'start-timer': [seconds: number]
-  'stop-timer': []
+  'speech-start': [seconds: number]
+  'speech-pause': []
+  'speech-resume': []
+  'speech-end': []
 }>()
 
 const showRoleCard = ref(false)
@@ -855,12 +752,6 @@ const tiedCandidates = computed(() => {
     .filter((c): c is SheriffCandidate => c !== undefined)
 })
 
-const currentSpeaker = computed(() =>
-  props.election.currentSpeakerId
-    ? candidateMap.value.get(props.election.currentSpeakerId)
-    : undefined,
-)
-
 const phaseChipLabel = computed(() => {
   switch (props.election.subPhase) {
     case 'SIGNUP':
@@ -877,57 +768,15 @@ const phaseChipLabel = computed(() => {
       return tr('sheriff.chip.default')
   }
 })
-
-function candidateStatus(uid: string): 'RUNNING' | 'QUIT' | undefined {
-  return candidateMap.value.get(uid)?.status
-}
-
-function speakingRowClass(uid: string, idx: number) {
-  const isCurrent = uid === props.election.currentSpeakerId
-  const isQuit = candidateStatus(uid) === 'QUIT'
-  const currentIdx = props.election.speakingOrder.indexOf(props.election.currentSpeakerId ?? '')
-  const isNext = !isCurrent && !isQuit && idx === currentIdx + 1
-
-  return {
-    'speaking-row-current': isCurrent,
-    'speaking-row-quit': isQuit,
-    'speaking-row-next': isNext,
-    'speaking-row-pending': !isCurrent && !isQuit && !isNext,
-  }
-}
-
-function speakingIcon(uid: string) {
-  const isQuit = candidateStatus(uid) === 'QUIT'
-  const isCurrent = uid === props.election.currentSpeakerId
-  const currentIdx = props.election.speakingOrder.indexOf(props.election.currentSpeakerId ?? '')
-  const myIdx = props.election.speakingOrder.indexOf(uid)
-
-  if (isQuit) return '❌'
-  if (isCurrent) return '🎤'
-  if (myIdx > currentIdx) return '⏳'
-  return candidateMap.value.get(uid)?.avatar ?? '😊'
-}
-
-function speakerLabel(uid: string, idx: number) {
-  const c = candidateMap.value.get(uid)
-  const name = uid === props.myUserId ? tr('common.me') : (c?.nickname ?? uid)
-  const seat = seatByUserId.value.get(uid)
-  const seatPrefix = seat != null ? `${tr('common.seat', { n: seat })} ` : ''
-  const isCurrent = uid === props.election.currentSpeakerId
-  const isQuit = candidateStatus(uid) === 'QUIT'
-  const currentIdx = props.election.speakingOrder.indexOf(props.election.currentSpeakerId ?? '')
-
-  if (isCurrent)
-    return uid === props.myUserId
-      ? `${seatPrefix}${name} · ${tr('sheriff.speakingNow')}`
-      : `${seatPrefix}${name} · ${tr('sheriff.speaking')}`
-  if (isQuit) return `${seatPrefix}${name} · ${tr('sheriff.quit')}`
-  if (idx === currentIdx + 1) return `${seatPrefix}${name} · ${tr('sheriff.next')}`
-  return `${seatPrefix}${name}`
-}
 </script>
 
 <style scoped>
+/* The speech card sits inside the page padding. */
+.sheriff-speech {
+  margin-left: 0;
+  margin-right: 0;
+}
+
 .sheriff-wrap {
   display: flex;
   flex-direction: column;
@@ -1106,86 +955,8 @@ function speakerLabel(uid: string, idx: number) {
 }
 
 /* Your turn box */
-.your-turn-box {
-  background: rgba(160, 120, 48, 0.08);
-  border: 1px solid rgba(160, 120, 48, 0.25);
-  border-radius: 0.5rem;
-  padding: 0.9375rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.yt-tag {
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
-  color: var(--gold);
-}
-
-.yt-title {
-  font-size: 0.9375rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.yt-sub {
-  font-size: 0.6875rem;
-  color: var(--muted);
-}
 
 /* Speaking list */
-.speaking-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.speaking-row {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  padding: 0 0.8125rem;
-  height: 2.75rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--border-l);
-  background: var(--paper);
-}
-
-.speaking-row-current {
-  background: rgba(160, 120, 48, 0.12);
-  border: 2px solid rgba(160, 120, 48, 0.5);
-  opacity: 1;
-}
-
-.speaking-row-quit {
-  background: rgba(181, 37, 26, 0.05);
-  border: 1px solid rgba(181, 37, 26, 0.18);
-  opacity: 1;
-}
-
-.speaking-row-next {
-  opacity: 0.6;
-}
-
-.speaking-row-pending {
-  opacity: 0.4;
-}
-
-.speak-icon-cell {
-  font-size: 0.875rem;
-  width: 1.25rem;
-  text-align: center;
-}
-
-.speak-name-cell {
-  font-size: 0.8125rem;
-  color: var(--muted);
-}
-
-.speak-active {
-  color: var(--gold);
-  font-weight: 700;
-}
 
 /* Quit warning */
 .quit-warning {
@@ -1213,31 +984,6 @@ function speakerLabel(uid: string, idx: number) {
 }
 
 /* Speaker hero (audience view) */
-.speaker-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 1.5rem 0 0.75rem;
-  gap: 0.5rem;
-}
-
-.speaker-avatar-big {
-  font-size: 3rem;
-}
-
-.speaker-name-big {
-  font-family: 'Noto Serif SC', serif;
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.speaker-now-label {
-  font-size: 0.6875rem;
-  letter-spacing: 0.2em;
-  color: var(--gold);
-  text-transform: uppercase;
-}
 
 /* Info banner small */
 .info-banner-sm {

@@ -31,6 +31,7 @@ import {
   type GameInvariantState,
   newInvariantState,
 } from './helpers/invariants'
+import { finishDaySpeeches } from './helpers/speeches'
 
 let ctx: GameContext
 // Shared across the describe block — assertGameInvariants returns the
@@ -450,6 +451,7 @@ test.describe('Game flow — multi-browser STOMP verification', () => {
     const hostPage = ctx.hostPage
 
     // Host clicks "Start Vote"
+    await finishDaySpeeches(hostPage)
     const startVoteBtn = hostPage.getByTestId('day-start-vote')
     await startVoteBtn.waitFor({ state: 'visible', timeout: 10_000 })
 
@@ -866,6 +868,7 @@ test.describe('Game flow — multi-browser STOMP verification', () => {
     await captureSnapshot(ctx.pages, testInfo, '09-day2-reveal')
 
     // Host opens voting.
+    await finishDaySpeeches(hostPage)
     const startVoteBtn = hostPage.getByTestId('day-start-vote')
     await startVoteBtn.waitFor({ state: 'visible', timeout: 10_000 })
     await startVoteBtn.click()

@@ -32,6 +32,7 @@ import {
   waitForPhase,
   waitForUiSubPhase,
 } from './helpers/state-polling'
+import { finishDaySpeeches, hostDayFooter } from './helpers/speeches'
 
 // 9 players = 3 wolves / SEER + WITCH + KNIGHT / 3 villagers. No HUNTER, so no
 // on-death shot can change the death list (memory e2e-night-drivers-avoid-killing-hunter).
@@ -240,7 +241,7 @@ test.describe('Knight duel during the sheriff campaign and against a wolf', () =
     await electAndReveal(ctx, campaigner)
 
     // Before the duel the host's footer is the vote-starter.
-    await expect(ctx.hostPage.getByTestId('day-start-vote')).toBeVisible({ timeout: 10_000 })
+    await expect(hostDayFooter(ctx.hostPage)).toBeVisible({ timeout: 10_000 })
 
     const wolf = nonHost(ctx, 'WEREWOLF')[0]
     expect(wolf, 'need a non-host wolf to duel').toBeDefined()
@@ -331,6 +332,7 @@ test.describe('Knight duel against a good player', () => {
     expect(state?.daySkipVoting, 'a good-player duel keeps the vote').toBe(false)
     expect(state?.dayPhase?.subPhase).toBe('RESULT_REVEALED')
 
+    await finishDaySpeeches(ctx.hostPage)
     const startVote = ctx.hostPage.getByTestId('day-start-vote')
     await expect(startVote).toBeVisible({ timeout: 10_000 })
     await expect(ctx.hostPage.getByTestId('day-enter-night')).toHaveCount(0)

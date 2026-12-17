@@ -37,6 +37,7 @@ class SheriffElectionIntegrationTest {
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
     @Autowired lateinit var sheriffElectionRepository: SheriffElectionRepository
     @Autowired lateinit var nightPhaseRepository: NightPhaseRepository
+    @Autowired lateinit var events: org.springframework.context.ApplicationEventPublisher
 
     companion object {
         const val START_URL = "/api/game/start"
@@ -130,13 +131,19 @@ class SheriffElectionIntegrationTest {
         ).isEqualTo(HttpStatus.OK)
     }
 
+    /** The host starts the current speaker's countdown and force-ends it. Returns the force-end response. */
+    private fun endSpeech(hostToken: String, gameId: Int): org.springframework.http.ResponseEntity<Map<*, *>> {
+        action(hostToken, gameId, "SPEECH_START", payload = mapOf("durationSeconds" to 75))
+        return action(hostToken, gameId, "SPEECH_END")
+    }
+
     /** Advance speech until VOTING sub-phase. */
     private fun advanceSpeechUntilVoting(hostToken: String, gameId: Int) {
         setSpeechOrderIfUnset(hostToken, gameId)
         for (i in 0..9) {
             val election = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
             if (election.subPhase == ElectionSubPhase.VOTING) return
-            action(hostToken, gameId, "SHERIFF_ADVANCE_SPEECH")
+            endSpeech(hostToken, gameId)
         }
         val election = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
         assertThat(election.subPhase).isEqualTo(ElectionSubPhase.VOTING)
@@ -263,8 +270,16 @@ class SheriffElectionIntegrationTest {
 
         // SPEECH: host sets the order, then 2 candidates → 2 advances to reach VOTING
         setSpeechOrderIfUnset(host.token, gameId)
-        assertThat(action(host.token, gameId, "SHERIFF_ADVANCE_SPEECH").statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(action(host.token, gameId, "SHERIFF_ADVANCE_SPEECH").statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(endSpeech(host.token, gameId).statusCode).isEqualTo(HttpStatus.OK)
+        // The second speech runs out instead of being force-ended: time-up opens the vote too.
+        assertThat(action(host.token, gameId, "SPEECH_START", payload = mapOf("durationSeconds" to 75)).statusCode)
+            .isEqualTo(HttpStatus.OK)
+        val run = gameRepository.findById(gameId).orElseThrow().timerStartedAt ?: error("the clock is not running")
+        events.publishEvent(com.werewolf.game.timer.SpeechTimerExpired(gameId, run - 1)) // another run: dropped
+        assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase).isEqualTo(ElectionSubPhase.SPEECH)
+        events.publishEvent(com.werewolf.game.timer.SpeechTimerExpired(gameId, run))
+        assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase).isEqualTo(ElectionSubPhase.VOTING)
+        assertThat(gameRepository.findById(gameId).orElseThrow().timerRunning).isFalse()
 
         // VOTING: split votes → g1 gets 2, g2 gets 2 → TIE
         // g1 and g2 are RUNNING candidates and cannot vote — they are auto-counted as ineligible.
@@ -359,7 +374,7 @@ class SheriffElectionIntegrationTest {
         listOf(r.host, r.g2, r.g4).forEach { assertThat(action(it.token, gameId, "SHERIFF_PASS").statusCode).isEqualTo(HttpStatus.OK) }
 
         // Speeches cannot start before the order is set
-        assertThat(action(r.host.token, gameId, "SHERIFF_ADVANCE_SPEECH").statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
+        assertThat(endSpeech(r.host.token, gameId).statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
         // Only the host sets it
         assertThat(
             action(r.g1.token, gameId, "SHERIFF_SET_SPEECH_ORDER", r.g3.userId, mapOf("direction" to "CLOCKWISE")).statusCode
@@ -396,6 +411,6 @@ class SheriffElectionIntegrationTest {
             action(r.host.token, gameId, "SHERIFF_SET_SPEECH_ORDER", r.g3.userId, mapOf("direction" to "CLOCKWISE")).statusCode
         ).isEqualTo(HttpStatus.BAD_REQUEST)
         // Speeches run straight away.
-        assertThat(action(r.host.token, gameId, "SHERIFF_ADVANCE_SPEECH").statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(endSpeech(r.host.token, gameId).statusCode).isEqualTo(HttpStatus.OK)
     }
 }

@@ -77,10 +77,6 @@ export const gameService = {
     return data
   },
 
-  async startTimer(gameId: number, durationSeconds: number): Promise<void> {
-    await http.post(`/game/${gameId}/timer/start`, { durationSeconds })
-  },
-
   async getReview(gameId: string): Promise<GameReview> {
     const { data } = await http.get<GameReview>(`/game/${gameId}/review`)
     return data
@@ -90,9 +86,5 @@ export const gameService = {
   async getPlayerReview(gameId: string): Promise<PlayerReview> {
     const { data } = await http.get<PlayerReview>(`/game/${gameId}/review/me`)
     return data
-  },
-
-  async stopTimer(gameId: number): Promise<void> {
-    await http.post(`/game/${gameId}/timer/stop`)
   },
 }

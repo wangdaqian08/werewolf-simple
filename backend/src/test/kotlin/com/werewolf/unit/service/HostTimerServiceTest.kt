@@ -1,255 +1,205 @@
 package com.werewolf.unit.service
 
+import com.werewolf.config.HostTimerProperties
 import com.werewolf.game.DomainEvent
 import com.werewolf.game.action.GameActionResult
-import com.werewolf.config.HostTimerProperties
 import com.werewolf.game.timer.HostTimerService
-import com.werewolf.model.*
+import com.werewolf.game.timer.SpeechTimerExpired
+import com.werewolf.model.Game
+import com.werewolf.model.GamePhase
 import com.werewolf.repository.GameRepository
-import com.werewolf.repository.SheriffElectionRepository
 import com.werewolf.service.StompPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
-import org.mockito.kotlin.*
-import java.util.*
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.atLeastOnce
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.never
+import org.mockito.kotlin.timeout
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import org.springframework.context.ApplicationEventPublisher
+import java.util.Optional
 
+/**
+ * The countdown clock only. Who may press what, and where, is SpeechService's job
+ * (see SpeechServiceTest).
+ */
 @ExtendWith(MockitoExtension::class)
 @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
 class HostTimerServiceTest {
 
     @Mock lateinit var gameRepository: GameRepository
-    @Mock lateinit var sheriffElectionRepository: SheriffElectionRepository
     @Mock lateinit var stompPublisher: StompPublisher
+    @Mock lateinit var events: ApplicationEventPublisher
 
     private lateinit var service: HostTimerService
+    private lateinit var game: Game
 
     private val gameId = 1
-    private val hostId = "host:001"
-    private val guestId = "guest:001"
 
     @BeforeEach
     fun setUp() {
         service = HostTimerService(
-            gameRepository,
-            sheriffElectionRepository,
-            stompPublisher,
-            CoroutineScope(Dispatchers.Default),
+            gameRepository, stompPublisher, CoroutineScope(Dispatchers.Default), events,
             HostTimerProperties(presetsSeconds = listOf(75L, 180L)),
         )
-    }
-
-    private fun game(
-        phase: GamePhase = GamePhase.DAY_DISCUSSION,
-        running: Boolean = false,
-        durationMs: Long = 0,
-    ): Game {
-        val g = Game(roomId = 1, hostUserId = hostId)
-        val f = Game::class.java.getDeclaredField("gameId"); f.isAccessible = true; f.set(g, gameId)
-        g.phase = phase
-        g.timerRunning = running
-        g.timerDurationMs = durationMs
-        return g
-    }
-
-    private fun mockGame(g: Game) {
-        whenever(gameRepository.findById(gameId)).thenReturn(Optional.of(g))
+        game = Game(roomId = 1, hostUserId = "host:001").also {
+            val f = Game::class.java.getDeclaredField("gameId"); f.isAccessible = true; f.set(it, gameId)
+            it.phase = GamePhase.DAY_DISCUSSION
+        }
+        whenever(gameRepository.findById(gameId)).thenReturn(Optional.of(game))
         whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
     }
 
-    private fun mockSheriffElection(subPhase: ElectionSubPhase) {
-        val election = SheriffElection(gameId = gameId, subPhase = subPhase)
-        whenever(sheriffElectionRepository.findByGameId(gameId)).thenReturn(Optional.of(election))
+    @AfterEach
+    fun tearDown() = service.cancel(gameId) // no job may outlive its test
+
+    private fun timerEvents(): List<DomainEvent.TimerUpdated> {
+        val captor = argumentCaptor<Any>()
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), captor.capture())
+        return captor.allValues.filterIsInstance<DomainEvent.TimerUpdated>()
     }
 
-    // ── Phase guard ────────────────────────────────────────────────────────────
-
-    @Test
-    fun `start - rejected when phase is DAY_VOTING`() {
-        val g = game(phase = GamePhase.DAY_VOTING)
-        mockGame(g)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
-        verify(stompPublisher, never()).broadcastGame(any(), any())
+    /** Puts the game [elapsedMs] into a running [durationMs] countdown. */
+    private fun running(durationMs: Long, elapsedMs: Long) {
+        game.timerDurationMs = durationMs
+        game.timerRunning = true
+        game.timerStartedAt = System.currentTimeMillis() - elapsedMs
     }
 
-    @Test
-    fun `start - rejected when phase is NIGHT`() {
-        val g = game(phase = GamePhase.NIGHT)
-        mockGame(g)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
-    }
+    // ── Start ─────────────────────────────────────────────────────────────────
 
     @Test
-    fun `start - rejected during SHERIFF_ELECTION SIGNUP sub-phase`() {
-        val g = game(phase = GamePhase.SHERIFF_ELECTION)
-        mockGame(g)
-        mockSheriffElection(ElectionSubPhase.SIGNUP)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
-    }
-
-    @Test
-    fun `start - rejected during SHERIFF_ELECTION VOTING sub-phase`() {
-        val g = game(phase = GamePhase.SHERIFF_ELECTION)
-        mockGame(g)
-        mockSheriffElection(ElectionSubPhase.VOTING)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
-    }
-
-    @Test
-    fun `start - rejected during SHERIFF_ELECTION RESULT sub-phase`() {
-        val g = game(phase = GamePhase.SHERIFF_ELECTION)
-        mockGame(g)
-        mockSheriffElection(ElectionSubPhase.RESULT)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
-    }
-
-    @Test
-    fun `start - accepted during DAY_DISCUSSION`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION)
-        mockGame(g)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-    }
-
-    @Test
-    fun `start - accepted during SHERIFF_ELECTION SPEECH sub-phase`() {
-        val g = game(phase = GamePhase.SHERIFF_ELECTION)
-        mockGame(g)
-        mockSheriffElection(ElectionSubPhase.SPEECH)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-    }
-
-    // ── Auth guard ─────────────────────────────────────────────────────────────
-
-    @Test
-    fun `start - rejected when caller is not host`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION)
-        mockGame(g)
-        val result = service.start(guestId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
-        assertThat((result as GameActionResult.Rejected).reason).contains("host")
-    }
-
-    // ── Duration validation ────────────────────────────────────────────────────
-
-    @Test
-    fun `start - accepted for the 75s day-discussion preset`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION)
-        mockGame(g)
-        val result = service.start(hostId, gameId, 75L)
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-    }
-
-    @Test
-    fun `start - accepted for the 3 minute preset`() {
-        mockGame(game(phase = GamePhase.DAY_DISCUSSION))
-        assertThat(service.start(hostId, gameId, 180L)).isInstanceOf(GameActionResult.Success::class.java)
-    }
-
-    @Test
-    fun `start - rejected for the retired 60s and 120s durations`() {
-        mockGame(game(phase = GamePhase.DAY_DISCUSSION))
-        assertThat(service.start(hostId, gameId, 60L)).isInstanceOf(GameActionResult.Rejected::class.java)
-        assertThat(service.start(hostId, gameId, 120L)).isInstanceOf(GameActionResult.Rejected::class.java)
-    }
-
-    @Test
-    fun `presetsSeconds exposes the configured presets`() {
+    fun `start - accepts the configured presets only`() {
         assertThat(service.presetsSeconds).containsExactly(75L, 180L)
+        assertThat(service.start(gameId, 60L)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(service.start(gameId, 0L)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(game.timerRunning).isFalse()
+        assertThat(service.start(gameId, 75L)).isInstanceOf(GameActionResult.Success::class.java)
     }
 
     @Test
-    fun `start - rejected for invalid duration 30s`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION)
-        mockGame(g)
-        val result = service.start(hostId, gameId, 30L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
+    fun `start - runs the clock and broadcasts the full duration`() {
+        service.start(gameId, 75L)
+
+        assertThat(game.timerRunning).isTrue()
+        assertThat(game.timerDurationMs).isEqualTo(75_000L)
+        assertThat(game.timerStartedAt).isNotNull()
+        val event = timerEvents().single()
+        assertThat(event.running).isTrue()
+        assertThat(event.paused).isFalse()
+        assertThat(event.remainingMs).isEqualTo(75_000L)
+        assertThat(event.durationMs).isEqualTo(75_000L)
     }
 
     @Test
-    fun `start - rejected for invalid duration 0s`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION)
-        mockGame(g)
-        val result = service.start(hostId, gameId, 0L)
-        assertThat(result).isInstanceOf(GameActionResult.Rejected::class.java)
+    fun `start - a second start while running is rejected (the first one wins)`() {
+        service.start(gameId, 75L)
+        val startedAt = game.timerStartedAt
+
+        val second = service.start(gameId, 180L)
+
+        assertThat(second).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(game.timerDurationMs).isEqualTo(75_000L)
+        assertThat(game.timerStartedAt).isEqualTo(startedAt)
     }
 
-    // ── State write + broadcast ────────────────────────────────────────────────
-
     @Test
-    fun `start - writes timerRunning=true and broadcasts TimerUpdated(running=true)`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION)
-        mockGame(g)
-        service.start(hostId, gameId, 75L)
-
-        val savedCaptor = argumentCaptor<Game>()
-        verify(gameRepository).save(savedCaptor.capture())
-        assertThat(savedCaptor.firstValue.timerRunning).isTrue()
-        assertThat(savedCaptor.firstValue.timerDurationMs).isEqualTo(75_000L)
-        assertThat(savedCaptor.firstValue.timerStartedAt).isNotNull()
-
-        val eventCaptor = argumentCaptor<Any>()
-        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), eventCaptor.capture())
-        val timerEvent = eventCaptor.allValues.filterIsInstance<DomainEvent.TimerUpdated>().first()
-        assertThat(timerEvent.running).isTrue()
-        assertThat(timerEvent.durationMs).isEqualTo(75_000L)
-        assertThat(timerEvent.remainingMs).isEqualTo(75_000L)
+    fun `start - rejected while paused`() {
+        game.timerDurationMs = 75_000L
+        game.timerPausedRemainingMs = 30_000L
+        assertThat(service.start(gameId, 75L)).isInstanceOf(GameActionResult.Rejected::class.java)
+        assertThat(game.timerPausedRemainingMs).isEqualTo(30_000L)
     }
 
-    // ── Stop ──────────────────────────────────────────────────────────────────
+    // ── Pause / resume ────────────────────────────────────────────────────────
 
     @Test
-    fun `stop - broadcasts TimerUpdated(running=false) and no AudioSequence`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION, running = true, durationMs = 60_000L)
-        g.timerStartedAt = System.currentTimeMillis()
-        mockGame(g)
-        val result = service.stop(hostId, gameId)
+    fun `pause - freezes the clock and keeps what is left`() {
+        running(durationMs = 75_000L, elapsedMs = 20_000L)
 
-        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+        assertThat(service.pause(gameId)).isInstanceOf(GameActionResult.Success::class.java)
 
-        val eventCaptor = argumentCaptor<Any>()
-        verify(stompPublisher).broadcastGame(eq(gameId), eventCaptor.capture())
-        val timerEvent = eventCaptor.firstValue as DomainEvent.TimerUpdated
-        assertThat(timerEvent.running).isFalse()
+        assertThat(game.timerRunning).isFalse()
+        assertThat(game.timerPausedRemainingMs).isBetween(54_000L, 55_000L)
+        val event = timerEvents().single()
+        assertThat(event.running).isFalse()
+        assertThat(event.paused).isTrue()
+        assertThat(event.remainingMs).isBetween(54_000L, 55_000L)
+    }
 
-        // No AudioSequence must be broadcast on stop
-        assertThat(eventCaptor.allValues.none { it is DomainEvent.AudioSequence }).isTrue()
+    @Test
+    fun `pause - a second pause is rejected and does not resume (not a toggle)`() {
+        running(durationMs = 75_000L, elapsedMs = 20_000L)
+        service.pause(gameId)
+        val left = game.timerPausedRemainingMs
+
+        assertThat(service.pause(gameId)).isInstanceOf(GameActionResult.Rejected::class.java)
+
+        assertThat(game.timerRunning).isFalse()
+        assertThat(game.timerPausedRemainingMs).isEqualTo(left)
+    }
+
+    @Test
+    fun `resume - continues from what was left`() {
+        game.timerDurationMs = 75_000L
+        game.timerPausedRemainingMs = 30_000L
+
+        assertThat(service.resume(gameId)).isInstanceOf(GameActionResult.Success::class.java)
+
+        assertThat(game.timerRunning).isTrue()
+        assertThat(game.timerPausedRemainingMs).isNull()
+        assertThat(service.snapshot(gameId).remainingMs).isBetween(29_000L, 30_000L)
+        val event = timerEvents().single()
+        assertThat(event.running).isTrue()
+        assertThat(event.remainingMs).isEqualTo(30_000L)
+        assertThat(event.durationMs).isEqualTo(75_000L)
+    }
+
+    @Test
+    fun `resume - rejected when not paused`() {
+        assertThat(service.resume(gameId)).isInstanceOf(GameActionResult.Rejected::class.java)
+        running(durationMs = 75_000L, elapsedMs = 1_000L)
+        assertThat(service.resume(gameId)).isInstanceOf(GameActionResult.Rejected::class.java)
     }
 
     // ── Cancel ────────────────────────────────────────────────────────────────
 
     @Test
-    fun `cancel - broadcasts TimerUpdated(running=false) when timer was running`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION, running = true, durationMs = 60_000L)
-        g.timerStartedAt = System.currentTimeMillis()
-        mockGame(g)
+    fun `cancel - clears a running clock and broadcasts it stopped`() {
+        running(durationMs = 75_000L, elapsedMs = 5_000L)
 
         service.cancel(gameId)
 
-        val eventCaptor = argumentCaptor<Any>()
-        verify(stompPublisher).broadcastGame(eq(gameId), eventCaptor.capture())
-        val timerEvent = eventCaptor.firstValue as DomainEvent.TimerUpdated
-        assertThat(timerEvent.running).isFalse()
-        // No AudioSequence on cancel
-        assertThat(eventCaptor.allValues.none { it is DomainEvent.AudioSequence }).isTrue()
+        assertThat(game.timerRunning).isFalse()
+        val event = timerEvents().single()
+        assertThat(event.running).isFalse()
+        assertThat(event.paused).isFalse()
+        assertThat(event.remainingMs).isEqualTo(0L)
     }
 
     @Test
-    fun `cancel - no broadcast when timer was not running`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION, running = false, durationMs = 0L)
-        mockGame(g)
+    fun `cancel - clears a paused clock`() {
+        game.timerDurationMs = 75_000L
+        game.timerPausedRemainingMs = 30_000L
+
+        service.cancel(gameId)
+
+        assertThat(game.timerPausedRemainingMs).isNull()
+        assertThat(timerEvents().single().paused).isFalse()
+    }
+
+    @Test
+    fun `cancel - no broadcast when nothing was on the clock`() {
         service.cancel(gameId)
         verify(stompPublisher, never()).broadcastGame(any(), any())
     }
@@ -257,54 +207,56 @@ class HostTimerServiceTest {
     // ── Snapshot ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `snapshot - returns running=true and decremented remainingMs when timer active`() {
-        val durationMs = 60_000L
-        val g = game(phase = GamePhase.DAY_DISCUSSION, running = true, durationMs = durationMs)
-        g.timerStartedAt = System.currentTimeMillis() - 5_000L  // 5 seconds elapsed
-        whenever(gameRepository.findById(gameId)).thenReturn(Optional.of(g))
+    fun `snapshot - running, paused and idle`() {
+        assertThat(service.snapshot(gameId)).extracting("running", "paused", "remainingMs").containsExactly(false, false, 0L)
 
-        val snap = service.snapshot(gameId)
+        running(durationMs = 60_000L, elapsedMs = 5_000L)
+        val run = service.snapshot(gameId)
+        assertThat(run.running).isTrue()
+        assertThat(run.remainingMs).isBetween(54_000L, 55_000L)
 
-        assertThat(snap.running).isTrue()
-        assertThat(snap.remainingMs).isBetween(54_000L, 56_000L)
-        assertThat(snap.durationMs).isEqualTo(durationMs)
+        service.pause(gameId)
+        val paused = service.snapshot(gameId)
+        assertThat(paused.running).isFalse()
+        assertThat(paused.paused).isTrue()
+        assertThat(paused.remainingMs).isBetween(54_000L, 55_000L)
+        assertThat(paused.durationMs).isEqualTo(60_000L)
+    }
+
+    // ── Expiry and the warning cue ────────────────────────────────────────────
+
+    @Test
+    fun `expiry - publishes SpeechTimerExpired for the run that ran out`() {
+        game.timerDurationMs = 75_000L
+        game.timerPausedRemainingMs = 50L // resume with 50 ms left: expires at once
+
+        service.resume(gameId)
+        val startedAt = game.timerStartedAt ?: error("not started")
+
+        verify(events, timeout(2_000)).publishEvent(SpeechTimerExpired(gameId, startedAt))
     }
 
     @Test
-    fun `snapshot - returns running=false and remainingMs=0 when not running`() {
-        val g = game(phase = GamePhase.DAY_DISCUSSION, running = false, durationMs = 60_000L)
-        whenever(gameRepository.findById(gameId)).thenReturn(Optional.of(g))
+    fun `expiry - a paused clock never expires`() {
+        game.timerDurationMs = 75_000L
+        game.timerPausedRemainingMs = 150L
+        service.resume(gameId)
+        service.pause(gameId)
 
-        val snap = service.snapshot(gameId)
-
-        assertThat(snap.running).isFalse()
-        assertThat(snap.remainingMs).isEqualTo(0L)
+        Thread.sleep(400) // longer than what was left
+        verify(events, never()).publishEvent(any<SpeechTimerExpired>())
     }
 
-    // ── Concurrent re-start cancels prior jobs ─────────────────────────────────
-
     @Test
-    fun `start - re-starting does not leave orphan jobs`(): Unit = runBlocking {
-        val g = game(phase = GamePhase.DAY_DISCUSSION)
-        mockGame(g)
+    fun `warning - resuming inside the last 10 seconds does not replay the cue`() {
+        game.timerDurationMs = 75_000L
+        game.timerPausedRemainingMs = 100L
 
-        // Start a 120s timer
-        service.start(hostId, gameId, 180L)
-        // Immediately start a 60s timer — must cancel the 120s jobs
-        service.start(hostId, gameId, 75L)
+        service.resume(gameId)
 
-        // Stop it immediately so no jobs linger past test teardown
-        val runningGame = game(phase = GamePhase.DAY_DISCUSSION, running = true, durationMs = 60_000L)
-        runningGame.timerStartedAt = System.currentTimeMillis()
-        whenever(gameRepository.findById(gameId)).thenReturn(Optional.of(runningGame))
-        service.stop(hostId, gameId)
-
-        val eventCaptor = argumentCaptor<Any>()
-        verify(stompPublisher, atLeast(3)).broadcastGame(eq(gameId), eventCaptor.capture())
-        // The last TimerUpdated event must be running=false (from stop)
-        val lastTimer = eventCaptor.allValues
-            .filterIsInstance<DomainEvent.TimerUpdated>()
-            .last()
-        assertThat(lastTimer.running).isFalse()
+        verify(events, timeout(2_000)).publishEvent(any<SpeechTimerExpired>())
+        val captor = argumentCaptor<Any>()
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), captor.capture())
+        assertThat(captor.allValues.none { it is DomainEvent.AudioSequence }).isTrue()
     }
 }
