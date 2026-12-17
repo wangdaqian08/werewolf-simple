@@ -608,8 +608,7 @@ export function setupMocks() {
   mock.onGet(/\/game\/[^/]+\/events/).reply(() => [200, MOCK_ACTION_LOG])
   mock.onGet(/\/game\/[^/]+\/notes$/).reply(() => [200, mockNotes])
   mock.onPut(/\/game\/[^/]+\/notes$/).reply((config) => {
-    const { targetUserId, text } = JSON.parse(config.data)
-    const dayNumber = mockGameState.dayNumber
+    const { targetUserId, text, dayNumber } = JSON.parse(config.data)
     mockNotes = mockNotes.filter(
       (n) => !(n.targetUserId === targetUserId && n.dayNumber === dayNumber),
     )

@@ -622,4 +622,40 @@ class FlywayMigrationsIntegrationTest {
         assertThatThrownBy { sql { exec("INSERT INTO room_players (room_id, user_id, seat_index, role_pick) VALUES (1, 'w', 2, 'NOT_A_PICK')") } }
             .hasMessageContaining("room_players_role_pick_check")
     }
+
+    @Test
+    fun `V50 sells vote insight to many players of a room, once each, and keeps other perks one per room`() {
+        flyway().migrate()
+        fun activation(user: String, code: String, game: String = "1") =
+            "INSERT INTO perk_activations (room_id, game_id, user_id, perk_code, price_paid) VALUES (1, $game, '$user', '$code', 150)"
+        fun spend(user: String) =
+            "INSERT INTO credit_transactions (user_id, type, amount, balance_after, game_id, note) VALUES ('$user', 'PERK_SPEND', -150, 0, 1, 'VOTE_INSIGHT')"
+        sql {
+            exec("INSERT INTO users (user_id, nickname) VALUES ('host', 'host'), ('p1', 'p1')")
+            exec("INSERT INTO rooms (room_id, room_code, host_user_id, total_players) VALUES (1, '101', 'host', 6)")
+            exec("INSERT INTO games (game_id, room_id, host_user_id) VALUES (1, 1, 'host')")
+            createStatement().use { st ->
+                st.executeQuery("SELECT price_credits, active FROM perks WHERE perk_code = 'VOTE_INSIGHT'").use { rs ->
+                    assertThat(rs.next()).isTrue()
+                    assertThat(rs.getInt(1)).isEqualTo(150)
+                    assertThat(rs.getBoolean(2)).isTrue()
+                }
+            }
+
+            // two buyers in one room and game: both hold it
+            exec(activation("host", "VOTE_INSIGHT"))
+            exec(activation("p1", "VOTE_INSIGHT"))
+            // the same player twice: refused (one purchase row per player and game)
+            assertThatThrownBy { exec(activation("host", "VOTE_INSIGHT")) }.hasMessageContaining("ux_one_vote_insight_per_player")
+            // one payment per player and game: the second ledger row is refused
+            exec(spend("host"))
+            exec(spend("p1"))
+            assertThatThrownBy { exec(spend("host")) }.hasMessageContaining("ux_one_vote_insight_spend")
+            // another spend of the same player in the same game is not touched by that index
+            exec("INSERT INTO credit_transactions (user_id, type, amount, balance_after, game_id, note) VALUES ('host', 'PERK_SPEND', -50, 0, 1, 'NIGHT1_IMMUNITY')")
+            // every other room perk is still one per room
+            exec(activation("host", "NIGHT1_IMMUNITY", game = "NULL"))
+            assertThatThrownBy { exec(activation("p1", "NIGHT1_IMMUNITY", game = "NULL")) }.hasMessageContaining("ux_one_active_perk_per_room")
+        }
+    }
 }

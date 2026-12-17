@@ -52,6 +52,11 @@ services:
       DB_PORT: "5432"
     env_file:
       - .env.prod
+    volumes:
+      # The backend's log file (application-prod.yml, logging.file.name; LOG_FILE in .env.prod)
+      # outlives the container. Without this volume a release, which makes a new container,
+      # starts with an empty log. If you change LOG_FILE, mount its folder here.
+      - backend-logs:/var/log/werewolf
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -81,3 +86,4 @@ services:
 
 volumes:
   pgdata:
+  backend-logs:

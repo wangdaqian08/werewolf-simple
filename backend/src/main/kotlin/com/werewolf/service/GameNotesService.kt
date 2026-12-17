@@ -1,5 +1,6 @@
 package com.werewolf.service
 
+import com.werewolf.model.GamePhase
 import com.werewolf.repository.GamePlayerRepository
 import com.werewolf.repository.GameRepository
 import org.springframework.beans.factory.annotation.Value
@@ -32,18 +33,26 @@ class GameNotesService(
             .sortedWith(compareBy({ it.targetUserId }, { it.dayNumber }))
     }
 
-    /** Writes today's note on [targetUserId]; earlier days cannot be changed. Blank text removes it. */
-    fun save(gameId: Int, userId: String, targetUserId: String, text: String): PlayerNote {
+    /**
+     * Writes the note of [dayNumber] on [targetUserId]. Blank text removes it.
+     * [dayNumber] is the day the text was written on, sent by the client: today, or the day that
+     * just ended while the night after it runs (a save sent as the day view closed can arrive
+     * after the day number went up). No other day can be written.
+     */
+    fun save(gameId: Int, userId: String, targetUserId: String, text: String, dayNumber: Int): PlayerNote {
         requirePlayer(gameId, userId)
         if (targetUserId == userId) throw NoteRejectedException("Cannot write a note on yourself")
         if (!gamePlayerRepository.existsByGameIdAndUserId(gameId, targetUserId))
             throw NoteRejectedException("Target is not in this game")
         if (text.length > maxLength) throw NoteRejectedException("Note is longer than $maxLength characters")
         val game = gameRepository.findById(gameId).orElse(null) ?: throw GameNotFoundException(gameId)
+        val justEnded = dayNumber == game.dayNumber - 1 && game.phase == GamePhase.NIGHT
+        if (dayNumber != game.dayNumber && !justEnded)
+            throw NoteRejectedException("Day $dayNumber cannot be written now (game day ${game.dayNumber})")
         val mine = notes.computeIfAbsent(Key(gameId, userId)) { ConcurrentHashMap() }
-        val slot = targetUserId to game.dayNumber
+        val slot = targetUserId to dayNumber
         if (text.isBlank()) mine.remove(slot) else mine[slot] = text
-        return PlayerNote(targetUserId, game.dayNumber, text)
+        return PlayerNote(targetUserId, dayNumber, text)
     }
 
     private fun requirePlayer(gameId: Int, userId: String) {

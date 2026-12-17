@@ -6,6 +6,10 @@ WHERE NOT EXISTS (SELECT 1 FROM perks WHERE perk_code = 'VOTE_INSIGHT');
 DROP INDEX IF EXISTS ux_one_active_perk_per_room;
 CREATE UNIQUE INDEX ux_one_active_perk_per_room ON perk_activations (room_id, perk_code)
     WHERE status = 'ACTIVE' AND perk_code NOT LIKE 'ROLE_PICK_%' AND perk_code <> 'VOTE_INSIGHT';
--- The guard against a double charge on a double tap (VoteInsightService.unlock).
+-- One purchase row per player and game (VoteInsightService.recordPurchase).
 CREATE UNIQUE INDEX IF NOT EXISTS ux_one_vote_insight_per_player ON perk_activations (game_id, user_id)
     WHERE status = 'ACTIVE' AND perk_code = 'VOTE_INSIGHT';
+-- One payment per player and game. WalletService.debit writes this ledger row in the transaction
+-- of the debit, so a refused second row rolls the second debit back: no double charge, no refund.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_one_vote_insight_spend ON credit_transactions (user_id, game_id)
+    WHERE type = 'PERK_SPEND' AND note = 'VOTE_INSIGHT';

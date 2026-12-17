@@ -53,9 +53,17 @@ export const gameService = {
     return data
   },
 
-  /** Writes today's note on a player; blank text removes it. */
-  async saveNote(gameId: number, targetUserId: string, text: string): Promise<void> {
-    await http.put(`/game/${gameId}/notes`, { targetUserId, text })
+  /**
+   * Writes the note of `dayNumber` on a player; blank text removes it. `dayNumber` is the day the
+   * text was written on: a save sent as the day view closes can arrive after the night began.
+   */
+  async saveNote(
+    gameId: number,
+    targetUserId: string,
+    text: string,
+    dayNumber: number,
+  ): Promise<void> {
+    await http.put(`/game/${gameId}/notes`, { targetUserId, text, dayNumber })
   },
 
   async getVoteInsight(gameId: number): Promise<VoteInsight> {

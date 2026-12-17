@@ -42,6 +42,7 @@ class VoteInsightServiceIntegrationTest {
     @Autowired lateinit var sheriffElectionRepository: SheriffElectionRepository
     @Autowired lateinit var roomPlayerRepository: RoomPlayerRepository
     @Autowired lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
+    @Autowired lateinit var ledger: CreditTransactionRepository
 
     private var original: Perk? = null
     private var price = 0
@@ -62,6 +63,7 @@ class VoteInsightServiceIntegrationTest {
     @AfterEach
     fun tearDown() {
         // The DB is shared: remove only this test's own rows, and the perk only if nothing else uses it.
+        ledger.deleteAll(ledger.findAll().filter { it.userId == me })
         perkActivationRepository.deleteAll(perkActivationRepository.findAll().filter { it.userId == me })
         if (original == null && perkActivationRepository.findAll().none { it.perkCode == PERK_VOTE_INSIGHT })
             perkRepository.deleteById(PERK_VOTE_INSIGHT)
@@ -97,6 +99,10 @@ class VoteInsightServiceIntegrationTest {
         g.dayNumber = day
         gameRepository.save(g)
     }
+
+    /** A note written today, as the client sends it: with the day it was written on. */
+    private fun note(target: String, text: String, day: Int = gameRepository.findById(gameId).orElseThrow().dayNumber) =
+        notes.save(gameId, me, target, text, day)
 
     private fun fund(amount: Int) = walletService.credit(me, amount, CreditTxType.GAME_REWARD, note = "test-seed")
 
@@ -279,7 +285,53 @@ class VoteInsightServiceIntegrationTest {
         val postgres = jdbc.execute(org.springframework.jdbc.core.ConnectionCallback { it.metaData.databaseProductName }) == "PostgreSQL"
         org.junit.jupiter.api.Assumptions.assumeTrue(postgres, "needs Postgres: partial unique index")
         val v50 = javaClass.getResource("/db/migration/V50__vote_insight_perk.sql")?.readText() ?: error("V50 not on the classpath")
-        jdbc.execute(v50.split(";").single { "ux_one_vote_insight_per_player" in it })
+        // the two guards of the purchase: one payment and one purchase row per player and game
+        listOf("ux_one_vote_insight_per_player", "ux_one_vote_insight_spend")
+            .forEach { index -> jdbc.execute(v50.split(";").single { index in it }) }
+    }
+
+    /** What a process that died right after the payment leaves behind: the ledger row, and no purchase row. */
+    private fun payOnly(game: Int = gameId) {
+        walletService.debit(me, price, CreditTxType.PERK_SPEND, game, note = PERK_VOTE_INSIGHT) ?: error("not funded")
+    }
+
+    @Test
+    fun `the process died after the payment - the next view writes the purchase row and unlocks, with no second charge`() {
+        fund(price)
+        vote(a, me, day = 1)
+        payOnly()
+        assertThat(perkActivationRepository.findByGameId(gameId)).isEmpty()
+
+        val view = insight.view(gameId, me)
+
+        assertThat(view.unlocked).isTrue()
+        assertThat(view.votes?.get(a)).hasSize(1)
+        assertThat(walletService.balance(me)).isEqualTo(0)
+        val row = perkActivationRepository.findByGameId(gameId).single()
+        assertThat(row.pricePaid).isEqualTo(price)
+        insight.unlock(gameId, me) // and a tap on unlock charges nothing more
+        assertThat(walletService.balance(me)).isEqualTo(0)
+    }
+
+    @Test
+    fun `the payment's ledger row points at the purchase row`() {
+        fund(price)
+        insight.unlock(gameId, me)
+
+        val row = perkActivationRepository.findByGameId(gameId).single()
+        val spend = ledger.findFirstByUserIdAndGameIdAndTypeAndNote(me, gameId, CreditTxType.PERK_SPEND, PERK_VOTE_INSIGHT)
+        assertThat(spend?.perkActivationId).isEqualTo(row.id)
+    }
+
+    @Test
+    fun `a cancelled game pays back a payment whose purchase row was never written`() {
+        fund(price)
+        payOnly()
+
+        settlement.settleForGame(gameId, cancelled = true)
+
+        assertThat(walletService.balance(me)).isEqualTo(price)
+        assertThat(perkActivationRepository.findByGameId(gameId).single().status).isEqualTo(PerkActivationStatus.REFUNDED)
     }
 
     @Test
@@ -439,12 +491,12 @@ class VoteInsightServiceIntegrationTest {
 
     @Test
     fun `notes are kept per target and day, and an earlier day stays as written`() {
-        notes.save(gameId, me, a, "day two note")
+        note(a, "day two note")
         val g = gameRepository.findById(gameId).orElseThrow()
         g.dayNumber = 3
         gameRepository.save(g)
-        notes.save(gameId, me, a, "day three note")
-        notes.save(gameId, me, b, "about b")
+        note(a, "day three note")
+        note(b, "about b")
 
         assertThat(notes.list(gameId, me).map { Triple(it.targetUserId, it.dayNumber, it.text) }).containsExactlyInAnyOrder(
             Triple(a, 2, "day two note"), Triple(a, 3, "day three note"), Triple(b, 3, "about b"),
@@ -454,15 +506,40 @@ class VoteInsightServiceIntegrationTest {
 
     @Test
     fun `a note on myself, on a stranger or too long is rejected, and blank text removes it`() {
-        assertThatThrownBy { notes.save(gameId, me, me, "x") }.isInstanceOf(NoteRejectedException::class.java)
-        assertThatThrownBy { notes.save(gameId, me, user("x"), "x") }.isInstanceOf(NoteRejectedException::class.java)
-        assertThatThrownBy { notes.save(gameId, me, a, "x".repeat(201)) }.isInstanceOf(NoteRejectedException::class.java)
-        notes.save(gameId, me, a, "x".repeat(200)) // exactly the limit is taken
+        assertThatThrownBy { note(me, "x") }.isInstanceOf(NoteRejectedException::class.java)
+        assertThatThrownBy { note(user("x"), "x") }.isInstanceOf(NoteRejectedException::class.java)
+        assertThatThrownBy { note(a, "x".repeat(201)) }.isInstanceOf(NoteRejectedException::class.java)
+        note(a, "x".repeat(200)) // exactly the limit is taken
         assertThat(notes.list(gameId, me).single().text).hasSize(200)
 
-        notes.save(gameId, me, a, "keep")
-        notes.save(gameId, me, a, " ")
+        note(a, "keep")
+        note(a, " ")
         assertThat(notes.list(gameId, me)).isEmpty()
+    }
+
+    @Test
+    fun `a save sent as the day ended and received in the night after is stored under the day it was written on`() {
+        note(a, "written on day two")
+        val g = gameRepository.findById(gameId).orElseThrow()
+        g.dayNumber = 3 // the night began: the day number went up
+        g.phase = GamePhase.NIGHT
+        gameRepository.save(g)
+
+        note(a, "written on day two, last words", day = 2) // the late save of the view that was torn down
+
+        assertThat(notes.list(gameId, me).map { it.dayNumber to it.text }).containsExactly(2 to "written on day two, last words")
+    }
+
+    @Test
+    fun `a save for any other day is rejected - an earlier day cannot be rewritten later`() {
+        setDay(3) // day three, daytime
+        assertThatThrownBy { note(a, "rewriting yesterday", day = 2) }.isInstanceOf(NoteRejectedException::class.java)
+        assertThatThrownBy { note(a, "from the future", day = 4) }.isInstanceOf(NoteRejectedException::class.java)
+
+        val g = gameRepository.findById(gameId).orElseThrow()
+        g.phase = GamePhase.NIGHT
+        gameRepository.save(g)
+        assertThatThrownBy { note(a, "two days late", day = 1) }.isInstanceOf(NoteRejectedException::class.java)
     }
 
     @Test
@@ -470,7 +547,7 @@ class VoteInsightServiceIntegrationTest {
         val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
         val start = java.util.concurrent.CountDownLatch(1)
         val jobs = listOf(a to "about a", b to "about b").map { (target, text) ->
-            pool.submit { start.await(); notes.save(gameId, me, target, text) }
+            pool.submit { start.await(); note(target, text) }
         }
         start.countDown()
         jobs.forEach { it.get(20, java.util.concurrent.TimeUnit.SECONDS) }

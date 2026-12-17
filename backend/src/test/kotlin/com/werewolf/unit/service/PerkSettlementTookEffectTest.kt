@@ -24,7 +24,7 @@ class PerkSettlementTookEffectTest {
     private val gameId = 7
     private val repo: PerkActivationRepository = mock()
     private val wallet: WalletService = mock()
-    private val service = PerkSettlementService(repo, wallet)
+    private val service = PerkSettlementService(repo, wallet, mock())
 
     private fun settledStatus(code: String, triggered: Boolean = true): PerkActivationStatus {
         val a = PerkActivation(

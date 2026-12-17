@@ -47,7 +47,7 @@ Links (change these together; see `CLAUDE.md`, "Linked changes"):
 | two-at-once | Two saves | The second waits for the first, so the backend gets them in order | `FE/playerNotesSheet.test.ts › two saves never overlap: the second waits for the first, so they cannot arrive out of order` |
 | teardown | Torn down with unsaved text (host changes sub-phase) | The text is sent before the component goes | `FE/playerNotesSheet.test.ts › the day view going away sends the text I have not saved yet` |
 | teardown | Torn down while a save is on its way | The last save waits for it; never two at once | `FE/playerNotesSheet.test.ts › the save at teardown waits for a save already on its way` |
-| teardown | The save sent at teardown lands after the night began | The note is stored under the new day | OPEN — needs the owner: the backend stamps the day at save time; the window is one request at the moment the host starts the night |
+| teardown | The save sent at teardown lands after the night began | It carries the day it was written on, so the backend stores it under that day | `FE/playerNotesSheet.test.ts › a save carries the day the text was written on, also when it is sent at teardown` |
 | wrong-caller | The player changes with unsaved text | The text is saved for the player it was written on | `FE/playerNotesSheet.test.ts › switching player saves the unsaved text for the player it was written on` |
 | wrong-caller | A watcher who is not a player | No notes button and no sheet | `FE/dayPhase.test.ts › a watcher who is not a player gets no notes` |
 | rule | I stop typing | The text saves by itself and the sheet says so | `FE/playerNotesSheet.test.ts › typing saves by itself after a short pause and says so` |
@@ -105,34 +105,43 @@ Links:
 
 ## Buying 投票倾向 — `backend/.../service/VoteInsightService.kt` (`unlock`)
 
-Rule: pay first, then write the purchase row. Nothing is readable before the row exists. A failed row write pays the credits back.
+Rule: the payment is the purchase. `WalletService.debit` takes the credits and writes the ledger row in one database transaction, so the two are never apart. The purchase row (`perk_activations`) is written after the payment and can always be written again from the ledger. Nothing is paid back in this path, because nothing can be half done.
+
+Links:
+
+- Two indexes of `V50` guard it: `ux_one_vote_insight_spend` (one payment per player and game, on `credit_transactions`) and `ux_one_vote_insight_per_player` (one purchase row). Both are checked on Postgres by `FlywayMigrationsIntegrationTest`, which runs the real migrations.
+- The ledger row of the payment points at the purchase row (`perk_activation_id`), as for every other perk; `unreturnedSpendTimesSince` (self refund) pairs a refund with its payment through it.
+- `PerkSettlementService.settleForGame` calls `recordPaidPurchases` first, so a payment whose row was lost is settled like the others.
+- Money events are logged. The prod profile writes a log file (`logging.file.name`, `LOG_FILE`) and `docker-compose.yml` keeps its folder on the volume `backend-logs`. Production on the owner's machine uses its own compose file: the same volume line belongs there.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
 | fails | Too few credits | No charge, no row, still locked | `BE/integration/VoteInsightServiceIntegrationTest.kt › too few credits - no charge and still locked` |
 | fails | The payment is refused | No purchase row is written | `BE/unit/service/VoteInsightUnlockRefundTest.kt › a refused payment writes no purchase row` |
-| fails | The row write fails after the payment | The credits come back and the error is reported | `BE/unit/service/VoteInsightUnlockRefundTest.kt › a database failure while writing the purchase pays the credits back and reports the error` |
-| fails | The row is refused by a constraint that is not a twin purchase | The credits come back and the error is reported | `BE/unit/service/VoteInsightUnlockRefundTest.kt › a constraint failure that is not a twin purchase is paid back and reported` |
-| fails | The refund itself fails | Paid, not unlocked, error reported; the ledger keeps the payment | OPEN — needs the owner: no retry of a failed refund exists |
+| fails | The purchase row cannot be written after the payment | The error is reported; the payment stands and nothing is paid back; the next view writes the row | `BE/unit/service/VoteInsightUnlockRefundTest.kt › the purchase row cannot be written after the payment - the error is reported and the payment stands` |
 | slow | A slow database | Only the answer is late | N/A — each call is one short sequence and keeps no state between calls |
 | order | Payment and row | The payment comes first | `BE/unit/service/VoteInsightUnlockRefundTest.kt › the payment comes before the purchase row` |
 | order | A failed unlock | No purchase row is left | `BE/integration/VoteInsightServiceIntegrationTest.kt › nothing is readable before the payment - a failed unlock leaves no row at any moment` |
 | two-at-once | A second tap, one after the other | No second charge | `BE/integration/VoteInsightServiceIntegrationTest.kt › unlock charges once and shows who voted for me on earlier days only` |
 | two-at-once | Two unlocks at the same moment | One charge, one row | `BE/integration/VoteInsightServiceIntegrationTest.kt › Postgres - two unlocks at the same moment charge once` |
+| two-at-once | A twin payment | Refused by the ledger; no charge, no error, nothing to pay back | `BE/unit/service/VoteInsightUnlockRefundTest.kt › a parallel twin payment is refused by the ledger - no charge, no error, nothing paid back` |
+| two-at-once | A twin purchase row | The row of the other request stands; no error | `BE/unit/service/VoteInsightUnlockRefundTest.kt › a twin purchase row is not an error` |
 | two-at-once | The database meets a twin row | It is refused as the exception the code handles | `BE/integration/VoteInsightServiceIntegrationTest.kt › Postgres - a second live purchase row for the same player and game is refused as a data integrity violation` |
-| two-at-once | The twin is refused | Its payment comes back, with no error to the player | `BE/unit/service/VoteInsightUnlockRefundTest.kt › a parallel twin purchase is paid back without an error` |
-| two-at-once | Two buyers in one room | Both succeed (the one-per-room index leaves this perk out) | OPEN — needs the owner: checked by hand on a Postgres built from V1–V50; an automated test would create the room index on the shared CI database, where rows of other tests can break it |
-| teardown | The process dies between the payment and the row | Paid, not unlocked; only the ledger row remains | OPEN — needs the owner: there is no transaction by the project's concurrency rule; the other order would give a free unlock |
+| two-at-once | The guards in the real schema; two buyers in one room | One payment and one row per player and game; two players of a room both hold it; other perks stay one per room | `BE/integration/FlywayMigrationsIntegrationTest.kt › V50 sells vote insight to many players of a room, once each, and keeps other perks one per room` |
+| teardown | The process dies between the payment and the purchase row | The next view writes the row from the ledger and unlocks; no second charge | `BE/integration/VoteInsightServiceIntegrationTest.kt › the process died after the payment - the next view writes the purchase row and unlocks, with no second charge` |
+| teardown | The same, and the game is cancelled before any view | The payment is paid back by settlement | `BE/integration/VoteInsightServiceIntegrationTest.kt › a cancelled game pays back a payment whose purchase row was never written` |
 | wrong-caller | Bought through the old room endpoint | Refused; it would be refunded at game end and so be free | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room perk endpoint does not sell vote insight` |
 | wrong-caller | Seen or withdrawn through the room | Not listed in the room view; withdraw is refused | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room view never lists a vote insight purchase, and the room endpoint cannot withdraw it` |
 | wrong-caller | The room perk catalog | The perk is not in it | `BE/integration/VoteInsightServiceIntegrationTest.kt › vote insight is not in the room catalog` |
 | wrong-caller | The caller is not in the game | 403 on every endpoint | `BE/integration/controller/GameNotesControllerTest.kt › a user outside the game gets 403 on every endpoint` |
 | wrong-caller | The game is over | Refused; nothing is charged | `BE/integration/VoteInsightServiceIntegrationTest.kt › unlock on a finished game is refused and charges nothing` |
 | wrong-caller | The room has perks off | Refused; nothing is charged | `BE/integration/VoteInsightServiceIntegrationTest.kt › a room with perks off has no vote insight` |
-| wrong-caller | Unlock at the instant the game ends | Charged for a finished game | OPEN — needs the owner: a window of milliseconds between the check and the payment |
+| wrong-caller | Unlock at the instant the game ends | Charged for a finished game | ACCEPTED (owner 2026-12-18) — the owner said to change it only if simple; it is not: the game-over check and the payment would have to be one atomic step, or a new refund path added. The window is milliseconds |
 | rule | The game is cancelled after the purchase | Refunded; a finished game keeps the credits | `BE/integration/VoteInsightServiceIntegrationTest.kt › settlement keeps the credits on a finished game and refunds a cancelled one` |
 | rule | A refunded purchase | It no longer unlocks | `BE/integration/VoteInsightServiceIntegrationTest.kt › a purchase refunded with a cancelled game no longer unlocks` |
 | rule | The perk is switched off after the purchase | The buyer keeps the view | `BE/integration/VoteInsightServiceIntegrationTest.kt › a buyer keeps the view when the perk is switched off after the purchase` |
+| rule | The ledger | The payment's row points at the purchase row | `BE/integration/VoteInsightServiceIntegrationTest.kt › the payment's ledger row points at the purchase row` |
+| rule | The log of money events | It is written to a file on a volume that outlives the container | `BE/unit/config/ProdLogFileTest.kt › docker compose keeps the folder of that log file on a named volume` |
 | rule | HTTP answer for too few credits | 400 with the code the client translates | `BE/integration/controller/GameNotesControllerTest.kt › unlock with too few credits is 400 INSUFFICIENT_CREDITS and stays locked` |
 
 ## What the vote view may show — `backend/.../service/VoteInsightService.kt` (`view`)
@@ -161,16 +170,17 @@ Rule: only votes every player has already seen, and nothing but the round count 
 
 ## Notes store — `backend/.../service/GameNotesService.kt`
 
-Rule: one note per author, target and day, kept in memory. Only the author reads it.
+Rule: one note per author, target and day, kept in memory. Only the author reads it. A note is stored under the day the client says it was written on, and only today or the day that just ended can be written.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
 | wrong-caller | Another player asks for my notes | They get only their own | `BE/integration/VoteInsightServiceIntegrationTest.kt › notes are kept per target and day, and an earlier day stays as written` |
 | wrong-caller | A note on myself, on a stranger, or too long | Rejected; a note of exactly the limit is taken | `BE/integration/VoteInsightServiceIntegrationTest.kt › a note on myself, on a stranger or too long is rejected, and blank text removes it` |
 | wrong-caller | The caller is not in the game | 403 | `BE/integration/controller/GameNotesControllerTest.kt › a user outside the game gets 403 on every endpoint` |
-| wrong-caller | A save at night, in the vote or after the game | The note is stored | OPEN — needs the owner: the API takes a note in any phase; the UI offers it only in the day phase |
+| order | A save for the day that just ended arrives in the night after it | Stored under the day it was written on | `BE/integration/VoteInsightServiceIntegrationTest.kt › a save sent as the day ended and received in the night after is stored under the day it was written on` |
+| wrong-caller | A save for any other day | Rejected: an earlier day cannot be rewritten later | `BE/integration/VoteInsightServiceIntegrationTest.kt › a save for any other day is rejected - an earlier day cannot be rewritten later` |
+| wrong-caller | A save for the current day in the voting phase or after the game | The note is stored | OPEN — needs the owner: the API takes today's note in any phase; the UI offers it only in the day phase |
 | two-at-once | Two notes saved at the same moment | Both are kept | `BE/integration/VoteInsightServiceIntegrationTest.kt › two notes saved at the same moment are both kept` |
-| order | Two saves of one note | The last write wins | N/A — the client sends its saves one at a time (see the day notes unit) |
 | fails | A write fails | Not possible after the checks | N/A — memory only |
 | slow | A slow write | Not possible | N/A — memory only |
 | teardown | The backend restarts | All notes are lost | ACCEPTED (owner 2026-12-17) — memory only; the game is broken by a restart anyway |

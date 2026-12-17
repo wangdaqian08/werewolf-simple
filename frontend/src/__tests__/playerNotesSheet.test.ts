@@ -94,7 +94,7 @@ describe('PlayerNotesSheet', () => {
     await w.get('[data-testid="notes-close"]').trigger('click')
     await flushPromises()
 
-    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'follows seat 3')
+    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'follows seat 3', 2)
     expect(w.emitted('noted')?.slice(-1)[0]).toEqual([['u3', 'u8']])
     expect(w.emitted('close')).toHaveLength(1)
   })
@@ -177,7 +177,7 @@ describe('PlayerNotesSheet', () => {
     await w.setProps({ targetUserId: 'u3' })
     await flushPromises()
 
-    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'about seat 8')
+    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'about seat 8', 2)
     expect(gameService.saveNote).toHaveBeenCalledTimes(1)
   })
 
@@ -237,7 +237,7 @@ describe('PlayerNotesSheet', () => {
     firstDone()
     await flushPromises()
     expect(gameService.saveNote).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(gameService.saveNote).mock.calls[1]).toEqual([7, 'u8', 'xy'])
+    expect(vi.mocked(gameService.saveNote).mock.calls[1]).toEqual([7, 'u8', 'xy', 2])
   })
 
   it('a notes load that failed at mount is tried again when the sheet opens', async () => {
@@ -256,7 +256,7 @@ describe('PlayerNotesSheet', () => {
     w.unmount()
     await flushPromises()
 
-    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'typed, then the host moved on')
+    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'typed, then the host moved on', 2)
   })
 
   it('a view asked for before the purchase cannot lock the block again', async () => {
@@ -294,6 +294,16 @@ describe('PlayerNotesSheet', () => {
     expect(w.find('[data-testid="insight-rows"]').exists()).toBe(true)
   })
 
+  it('a save carries the day the text was written on, also when it is sent at teardown', async () => {
+    const w = await open('u8', 3)
+    await w.get('[data-testid="note-input"]').setValue('written on day three')
+
+    w.unmount() // the host starts the night: this save can arrive after the day number went up
+    await flushPromises()
+
+    expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'written on day three', 3)
+  })
+
   it('typing saves by itself after a short pause and says so', async () => {
     vi.useFakeTimers()
     try {
@@ -303,7 +313,7 @@ describe('PlayerNotesSheet', () => {
 
       await vi.advanceTimersByTimeAsync(600)
 
-      expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'no close tap')
+      expect(gameService.saveNote).toHaveBeenCalledWith(7, 'u8', 'no close tap', 2)
       expect(w.get('[data-testid="note-saved"]').text()).toBe('已保存 ✓')
     } finally {
       vi.useRealTimers()

@@ -337,6 +337,7 @@ function resetDraft() {
 async function flushSave(targetUserId = props.targetUserId): Promise<boolean> {
   clearTimeout(saveTimer)
   if (!dirty || !targetUserId) return true
+  const dayNumber = props.dayNumber // the day this text belongs to, read before any wait
   // One save at a time: this one starts when the one before has ended, so the backend gets
   // them in the order I typed them.
   const before = lastSave
@@ -349,7 +350,7 @@ async function flushSave(targetUserId = props.targetUserId): Promise<boolean> {
   }
   const text = draft.value
   try {
-    await gameService.saveNote(props.gameId, targetUserId, text)
+    await gameService.saveNote(props.gameId, targetUserId, text, dayNumber)
   } catch {
     saveFailed.value = true
     return false
@@ -358,7 +359,6 @@ async function flushSave(targetUserId = props.targetUserId): Promise<boolean> {
   }
   if (text === draft.value) dirty = false
   saveFailed.value = false
-  const dayNumber = props.dayNumber
   mySaves.value = new Map(mySaves.value).set(slot(targetUserId, dayNumber), {
     targetUserId,
     dayNumber,

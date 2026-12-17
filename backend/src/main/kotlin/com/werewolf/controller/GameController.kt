@@ -24,7 +24,8 @@ import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 
 data class TimerStartRequest(val durationSeconds: Long)
-data class NoteRequest(val targetUserId: String, val text: String)
+/** [dayNumber]: the day the text was written on. */
+data class NoteRequest(val targetUserId: String, val text: String, val dayNumber: Int)
 
 @RestController
 @RequestMapping("/api/game")
@@ -146,7 +147,9 @@ class GameController(
         @RequestBody body: NoteRequest,
         authentication: Authentication,
     ): ResponseEntity<Any> =
-        playerOnly { gameNotesService.save(gameId, authentication.principal as String, body.targetUserId, body.text) }
+        playerOnly {
+            gameNotesService.save(gameId, authentication.principal as String, body.targetUserId, body.text, body.dayNumber)
+        }
 
     @GetMapping("/{gameId}/vote-insight")
     fun getVoteInsight(@PathVariable gameId: Int, authentication: Authentication): ResponseEntity<Any> =

@@ -4,6 +4,7 @@ import com.werewolf.model.*
 import com.werewolf.repository.*
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
@@ -52,12 +53,14 @@ class VoteInsightService(
     private val voteRepository: VoteRepository,
     private val sheriffElectionRepository: SheriffElectionRepository,
     private val walletService: WalletService,
+    private val creditTransactionRepository: CreditTransactionRepository,
+    private val jdbc: JdbcClient,
 ) {
     private val log = LoggerFactory.getLogger(VoteInsightService::class.java)
 
     fun view(gameId: Int, userId: String): VoteInsightView {
         val game = playerGame(gameId, userId)
-        val owned = owns(gameId, userId)
+        val owned = owns(game, userId)
         // A buyer keeps what they paid for, even if the perk was switched off after the purchase.
         val perk = perkFor(game)
         if (perk == null && !owned) return VoteInsightView(available = false, unlocked = false, price = null, rounds = 0)
@@ -79,35 +82,75 @@ class VoteInsightService(
     }
 
     /**
-     * Charges once per player per game. A second call is a no-op. No lock and no transaction:
-     * the wallet's conditional debit comes first, so nothing is readable before it is paid; then
-     * the row is written, and ux_one_vote_insight_per_player rejects a parallel twin, which is
-     * paid back. That index exists only on Postgres (V50).
+     * Charges once per player per game. A second call is a no-op. No lock and no transaction here.
+     *
+     * The payment is the purchase: WalletService.debit takes the credits and writes the ledger row
+     * in one database transaction of its own, so the two can never be apart. A second payment of
+     * the same player for the same game is refused by ux_one_vote_insight_spend on that ledger row
+     * (Postgres, V50), and the refused debit is rolled back: there is nothing to pay back.
+     * The perk_activations row is written after the payment. If that step is lost (the process
+     * dies, the database is down), [recordPurchase] writes it later from the ledger.
      */
     fun unlock(gameId: Int, userId: String) {
         val game = playerGame(gameId, userId)
         if (game.endedAt != null) throw RoomNotOpenException("The game is over")
         val perk = perkFor(game) ?: throw PerksDisabledException("Vote insight is not available in this game")
-        if (owns(gameId, userId)) return
-        walletService.debit(userId, perk.priceCredits, CreditTxType.PERK_SPEND, gameId, note = PERK_VOTE_INSIGHT)
-            ?: throw InsufficientCreditsException("Insufficient credits")
+        if (owns(game, userId)) return
         try {
-            perkActivationRepository.save(
-                PerkActivation(
-                    roomId = game.roomId, gameId = gameId, userId = userId, perkCode = PERK_VOTE_INSIGHT,
-                    pricePaid = perk.priceCredits, triggeredAt = LocalDateTime.now(),
-                ),
-            )
+            walletService.debit(userId, perk.priceCredits, CreditTxType.PERK_SPEND, gameId, note = PERK_VOTE_INSIGHT)
+                ?: throw InsufficientCreditsException("Insufficient credits")
+            log.info("[perk] vote-insight paid game={} user={} price={}", gameId, userId, perk.priceCredits)
+        } catch (e: DataIntegrityViolationException) {
+            log.info("[perk] vote-insight game={} user={}: a parallel request has paid already, no second charge", gameId, userId)
+        }
+        try {
+            recordPurchase(game, userId)
         } catch (e: Exception) {
-            // The payment bought nothing: give it back, whatever stopped the row.
-            walletService.credit(userId, perk.priceCredits, CreditTxType.REFUND, gameId, note = PERK_VOTE_INSIGHT)
-            // A parallel request of the same player already bought it: that one stands, this is not an error.
-            // Any other refused write is reported, so the player is not left locked with no message.
-            if (e is DataIntegrityViolationException && owns(gameId, userId)) return
+            // Paid, row not written. The ledger row keeps the purchase; the next view writes the row.
+            log.error("[perk] vote-insight PAID BUT NOT RECORDED game={} user={} price={} - will be recorded from the ledger at the next view or at settlement",
+                gameId, userId, perk.priceCredits, e)
             throw e
         }
-        log.info("[perk] vote-insight game={} user={} price={}", gameId, userId, perk.priceCredits)
     }
+
+    /** Before a game is settled: write the purchase row of every payment that has none, so settlement sees it. */
+    fun recordPaidPurchases(gameId: Int) {
+        val game = gameRepository.findById(gameId).orElse(null) ?: return
+        creditTransactionRepository.findByGameIdAndTypeAndNote(gameId, CreditTxType.PERK_SPEND, PERK_VOTE_INSIGHT)
+            .forEach { recordPurchase(game, it.userId) }
+    }
+
+    /**
+     * Writes the purchase row of a payment that has none, and points the ledger row at it.
+     * Safe to call at any time and from two requests at once: ux_one_vote_insight_per_player lets one row in.
+     */
+    private fun recordPurchase(game: Game, userId: String) {
+        val gameId = game.gameId ?: error("game has no id")
+        val spend = creditTransactionRepository
+            .findFirstByUserIdAndGameIdAndTypeAndNote(userId, gameId, CreditTxType.PERK_SPEND, PERK_VOTE_INSIGHT)
+            ?: return // not paid
+        var row = purchaseRow(gameId, userId)
+        if (row == null) {
+            try {
+                row = perkActivationRepository.save(
+                    PerkActivation(
+                        roomId = game.roomId, gameId = gameId, userId = userId, perkCode = PERK_VOTE_INSIGHT,
+                        pricePaid = -spend.amount, triggeredAt = LocalDateTime.now(),
+                    ),
+                )
+                log.info("[perk] vote-insight recorded game={} user={} ledger={}", gameId, userId, spend.id)
+            } catch (e: DataIntegrityViolationException) {
+                row = purchaseRow(gameId, userId) ?: throw e // a parallel request wrote it
+            }
+        }
+        if (spend.perkActivationId == null) {
+            jdbc.sql("UPDATE credit_transactions SET perk_activation_id = :row WHERE id = :id AND perk_activation_id IS NULL")
+                .param("row", row.id).param("id", spend.id).update()
+        }
+    }
+
+    private fun purchaseRow(gameId: Int, userId: String) = perkActivationRepository.findByGameId(gameId)
+        .firstOrNull { it.userId == userId && it.perkCode == PERK_VOTE_INSIGHT }
 
     private fun playerGame(gameId: Int, userId: String): Game {
         val game = gameRepository.findById(gameId).orElse(null) ?: throw GameNotFoundException(gameId)
@@ -121,9 +164,14 @@ class VoteInsightService(
         return perkRepository.findById(PERK_VOTE_INSIGHT).orElse(null)?.takeIf { it.active }
     }
 
-    private fun owns(gameId: Int, userId: String) = perkActivationRepository.findByGameId(gameId).any {
-        it.userId == userId && it.perkCode == PERK_VOTE_INSIGHT &&
-            (it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED)
+    /** Paid and not refunded. A payment whose purchase row was lost gets its row here first. */
+    private fun owns(game: Game, userId: String): Boolean {
+        val gameId = game.gameId ?: error("game has no id")
+        val row = purchaseRow(gameId, userId) ?: run {
+            recordPurchase(game, userId)
+            purchaseRow(gameId, userId)
+        }
+        return row != null && (row.status == PerkActivationStatus.ACTIVE || row.status == PerkActivationStatus.CONSUMED)
     }
 
     /** Per voter: the players who chose the same target in the most public votes. An abstention matches no one. */

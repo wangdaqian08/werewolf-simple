@@ -79,7 +79,7 @@ class GameNotesControllerTest {
     fun `a user outside the game gets 403 on every endpoint`() {
         val stranger = login("notes-x").first
         assertThat(call(HttpMethod.GET, "notes", stranger).statusCode).isEqualTo(HttpStatus.FORBIDDEN)
-        assertThat(call(HttpMethod.PUT, "notes", stranger, mapOf("targetUserId" to other, "text" to "x")).statusCode)
+        assertThat(call(HttpMethod.PUT, "notes", stranger, mapOf("targetUserId" to other, "text" to "x", "dayNumber" to 1)).statusCode)
             .isEqualTo(HttpStatus.FORBIDDEN)
         assertThat(call(HttpMethod.GET, "vote-insight", stranger).statusCode).isEqualTo(HttpStatus.FORBIDDEN)
         assertThat(call(HttpMethod.POST, "vote-insight/unlock", stranger).statusCode).isEqualTo(HttpStatus.FORBIDDEN)
@@ -98,13 +98,13 @@ class GameNotesControllerTest {
 
     @Test
     fun `a note is saved and read back, and a note on myself is 400 NOTE_REJECTED`() {
-        val saved = call(HttpMethod.PUT, "notes", meToken, mapOf("targetUserId" to other, "text" to "claims seer"))
+        val saved = call(HttpMethod.PUT, "notes", meToken, mapOf("targetUserId" to other, "text" to "claims seer", "dayNumber" to 1))
         assertThat(saved.statusCode).isEqualTo(HttpStatus.OK)
 
         val list = call(HttpMethod.GET, "notes", meToken).body as List<*>
-        assertThat(list).containsExactly(mapOf("targetUserId" to other, "dayNumber" to 1, "text" to "claims seer"))
+        assertThat(list).containsExactly(mapOf("targetUserId" to other, "dayNumber" to 1, "text" to "claims seer", "dayNumber" to 1))
 
-        val self = call(HttpMethod.PUT, "notes", meToken, mapOf("targetUserId" to me, "text" to "x"))
+        val self = call(HttpMethod.PUT, "notes", meToken, mapOf("targetUserId" to me, "text" to "x", "dayNumber" to 1))
         assertThat(self.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
         assertThat((self.body as Map<*, *>)["code"]).isEqualTo("NOTE_REJECTED")
     }
