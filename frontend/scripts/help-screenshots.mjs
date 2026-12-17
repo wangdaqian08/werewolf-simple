@@ -19,7 +19,7 @@ const EXPECTED = [
   'lobby', 'room-invite', 'room-seats', 'room-start',
   'set-sheriff', 'set-speech-order', 'set-witch-self-save', 'set-no-kill', 'set-guard-skip',
   'set-perks', 'set-win-condition', 'role-select-exclusive',
-  'phase-night', 'phase-sheriff', 'phase-day-reveal', 'phase-vote', 'phase-badge-handover',
+  'phase-night', 'phase-sheriff', 'phase-day-reveal', 'day-notes', 'phase-vote', 'phase-badge-handover',
   'phase-declare-out', 'phase-result',
   'account-wallet', 'role-pick', 'account-perks', 'buy-packs', 'buy-terms', 'account-orders', 'refund-confirm',
 ]
@@ -108,6 +108,15 @@ try {
   await debug('dayScenario("HOST_REVEALED")')
   await inPhase('DAY_DISCUSSION', 'RESULT_REVEALED')
   await shoot('phase-day-reveal')
+  // private notes: tap another player, open the vote block (locked: lure + unlock button)
+  await page.getByTestId('day-slot-3').click()
+  await expect(page.getByTestId('notes-sheet')).toHaveCSS('transform', 'none')
+  await page.getByTestId('note-input').fill('自稱預言家，查了 8 號是好人')
+  await page.getByTestId('insight-toggle').click()
+  await page.getByTestId('insight-unlock').waitFor()
+  await shoot('day-notes', page.getByTestId('notes-sheet'))
+  await page.getByTestId('notes-close').click()
+  await page.getByTestId('notes-sheet').waitFor({ state: 'detached' })
   await debug('nightScenario("WAITING")')
   await inPhase('NIGHT') // NightPhase.vue has no host-only control (no isHost); the host sees the sleep screen
   await shoot('phase-night')

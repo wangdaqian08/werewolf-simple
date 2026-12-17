@@ -161,6 +161,20 @@ describe('HelpView', () => {
     expect(text).toContain('免死、免刀、免毒每人最多一張；免查可以另外再買。')
   })
 
+  it('explains the free day notes and the paid 投票記錄 with its price from facts', async () => {
+    const facts = {
+      ...FACTS,
+      perks: [...FACTS.perks, { perkCode: 'VOTE_INSIGHT', name: '投票记录', priceCredits: 150 }],
+    }
+    const { wrapper } = await mountHelp('/help#perks', facts)
+    expect(wrapper.get('[data-testid="help-price-VOTE_INSIGHT"]').text()).toContain('150')
+    const text = wrapper.text()
+    expect(text).toContain('白天點其他玩家的頭像，記下他的發言重點。免費。')
+    expect(text).toContain('看每位玩家有沒有投你。只算已公布的投票。')
+    expect(text).toContain('解鎖就扣金幣，本局有效。')
+    expect(wrapper.find('img[src$="day-notes.webp"]').exists()).toBe(true)
+  })
+
   it('missing perk hides only its price', async () => {
     const facts = {
       ...FACTS,
