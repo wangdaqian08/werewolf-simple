@@ -18,6 +18,7 @@ import com.werewolf.service.StompPublisher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.time.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -30,6 +31,10 @@ import org.mockito.quality.Strictness
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
 import java.util.*
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 @ExtendWith(MockitoExtension::class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -1764,6 +1769,61 @@ class NightOrchestratorTest {
             .describedAs("the new night's wolf turn must wait for a real action")
             .isTrue()
         orchestrator.cancelNightPhase(gameId)
+    }
+
+
+    /**
+     * REGRESSION: an action that arrives while the role loop sets up its await must not be lost.
+     *
+     * The release used to read pendingActions first and set the queue flag after. The loop
+     * installs its deferred and then takes the flag. When the loop's two steps ran between the
+     * release's two steps, nobody completed the deferred: the action returned 200 and the night hung.
+     *
+     * One night with many turns. In each turn the loop and the test thread leave a barrier
+     * together, just before the loop installs its deferred. A random spin of up to 0.5 ms moves
+     * the loop across the release, so the old order loses a signal within a few turns.
+     */
+    @Test
+    fun `an action that arrives while the loop sets up its await is never lost`() {
+        val turns = 300
+        val wolfHandler = stubHandler(PlayerRole.WEREWOLF, *Array(turns) { NightSubPhase.WEREWOLF_PICK })
+        val orchestrator = makeOrchestrator(listOf(wolfHandler))
+        val shortCfg = RoleDelayConfig(50L, 50L, 10L, 10L, 10L)
+        val r = room().also { it.config = GameConfig(mapOf(PlayerRole.WEREWOLF to shortCfg)) }
+        val context = GameContext(game(), r, listOf(player("u1", 1, PlayerRole.WEREWOLF)))
+        val np = NightPhase(gameId = gameId, dayNumber = 1)
+
+        whenever(contextLoader.load(gameId)).thenReturn(context)
+        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+        whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, 1)).thenReturn(Optional.of(np))
+        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
+        whenever(winConditionChecker.check(any(), any(), any(), any(), any())).thenReturn(null)
+        mockAudioServiceForNightTransition(r, NightSubPhase.WEREWOLF_PICK)
+        mockAudioServiceForDayTransition(r)
+
+        // The loop broadcasts the sub-phase directly before it installs its deferred.
+        val barrier = CyclicBarrier(2)
+        doAnswer {
+            barrier.await(5, TimeUnit.SECONDS)
+            val spinUntil = System.nanoTime() + ThreadLocalRandom.current().nextLong(500_000)
+            while (System.nanoTime() < spinUntil) Thread.onSpinWait()
+        }.whenever(stompPublisher).broadcastGame(eq(gameId), any<DomainEvent.NightSubPhaseChanged>())
+
+        val job = orchestrator.startNightPhase(gameId, newDayNumber = 1)
+        try {
+            repeat(turns) { turn ->
+                try {
+                    barrier.await(5, TimeUnit.SECONDS)
+                } catch (e: TimeoutException) {
+                    throw AssertionError("turn $turn did not start: the action of turn ${turn - 1} was lost", e)
+                }
+                orchestrator.submitAction(gameId)
+            }
+            runBlocking { withTimeoutOrNull(5_000) { job.join() } }
+            assertThat(job.isCompleted).describedAs("the night ends after the last action").isTrue()
+        } finally {
+            orchestrator.cancelNightPhase(gameId)
+        }
     }
 
 

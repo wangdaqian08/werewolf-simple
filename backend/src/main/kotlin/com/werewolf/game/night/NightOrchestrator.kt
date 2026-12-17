@@ -277,18 +277,22 @@ class NightOrchestrator(
     }
 
     private fun releaseActionSignal(gameId: Int) {
+        // Queue the signal first, then look for the deferred. The role loop installs its
+        // deferred and then takes the queued signal, so whichever side runs second sees the
+        // other's write. Looking first lost the signal when the loop installed its deferred
+        // and found no signal between that look and the queueing: the night hung.
+        queuedActionSignals[gameId] = true
         val deferred = pendingActions[gameId]
-        if (deferred != null) {
+        if (deferred == null) {
+            // The role loop has not yet reached its deferred.await (the action arrived between
+            // the subphase DB-write and deferred creation, or during the initial audio-warmup
+            // delay). The next deferred-await for this game consumes the queued signal.
+            log.info("[submitAction] No pending action for game $gameId — queuing signal for next await")
+        } else if (queuedActionSignals.remove(gameId) == true) {
             log.info("[submitAction] Completing pending action for game $gameId")
             deferred.complete(Unit)
-        } else {
-            // The role loop has not yet reached its deferred.await (happens when an
-            // action arrives during the brief window between subphase DB-write and
-            // deferred creation, or during the initial audio-warmup delay). Queue
-            // the signal so the next deferred-await for this game consumes it.
-            log.info("[submitAction] No pending action for game $gameId — queuing signal for next await")
-            queuedActionSignals[gameId] = true
         }
+        // else: the loop took the signal itself and completed the deferred.
     }
 
     /**
