@@ -166,7 +166,7 @@ Rule: only votes every player has already seen, and nothing but the round count 
 | rule | Many threats and allies | Three threats and two allies at most, ties in seat order | `BE/integration/VoteInsightServiceIntegrationTest.kt › threats stop at three and allies at two, ties in seat order` |
 | rule | An abstention | It matches no ally | `BE/integration/VoteInsightServiceIntegrationTest.kt › allies - who voted the same way most often, and an abstention matches no one` |
 | rule | Order of a player's votes | Oldest first | `BE/integration/VoteInsightServiceIntegrationTest.kt › a player's votes come oldest first - sheriff election, then each day` |
-| rule | A tied (PK) day | Only the re-vote shows | OPEN — needs the owner: existing code deletes the first round when the re-vote starts |
+| rule | A tied (PK) day | Only the re-vote shows | ACCEPTED (owner 2026-12-18) — keep as it is: existing code deletes the first round when the re-vote starts |
 
 ## Notes store — `backend/.../service/GameNotesService.kt`
 
@@ -179,10 +179,10 @@ Rule: one note per author, target and day, kept in memory. Only the author reads
 | wrong-caller | The caller is not in the game | 403 | `BE/integration/controller/GameNotesControllerTest.kt › a user outside the game gets 403 on every endpoint` |
 | order | A save for the day that just ended arrives in the night after it | Stored under the day it was written on | `BE/integration/VoteInsightServiceIntegrationTest.kt › a save sent as the day ended and received in the night after is stored under the day it was written on` |
 | wrong-caller | A save for any other day | Rejected: an earlier day cannot be rewritten later | `BE/integration/VoteInsightServiceIntegrationTest.kt › a save for any other day is rejected - an earlier day cannot be rewritten later` |
-| wrong-caller | A save for the current day in the voting phase or after the game | The note is stored | OPEN — needs the owner: the API takes today's note in any phase; the UI offers it only in the day phase |
+| wrong-caller | A save for the current day in the voting phase or after the game | The note is stored | ACCEPTED (owner 2026-12-18) — keep as it is: the API takes today's note in any phase; the UI offers it only in the day phase |
 | two-at-once | Two notes saved at the same moment | Both are kept | `BE/integration/VoteInsightServiceIntegrationTest.kt › two notes saved at the same moment are both kept` |
 | fails | A write fails | Not possible after the checks | N/A — memory only |
 | slow | A slow write | Not possible | N/A — memory only |
 | teardown | The backend restarts | All notes are lost | ACCEPTED (owner 2026-12-17) — memory only; the game is broken by a restart anyway |
-| rule | Many games | Notes are never evicted | OPEN — needs the owner: a few KB per game; marked `shortcut:` in the code |
+| rule | Many games | Notes are never evicted | ACCEPTED (owner 2026-12-18) — keep as it is: a few KB per game; marked `shortcut:` in the code |
 | rule | HTTP contract | A note is saved and read back; a rejected one is 400 with a code | `BE/integration/controller/GameNotesControllerTest.kt › a note is saved and read back, and a note on myself is 400 NOTE_REJECTED` |
