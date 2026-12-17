@@ -657,18 +657,7 @@ function onTap(player: GamePlayer) {
     onBadgeTap(player)
     return
   }
-  if (canNote.value) {
-    if (player.userId !== props.myUserId) openNotes(player.userId)
-    return
-  }
-  if (viewRole.value !== 'ALIVE') return
-  if (!props.dayPhase.canVote) return
-  if (!player.isAlive) return
-  // Prevent selection in both RESULT_HIDDEN and RESULT_REVEALED phases
-  // Players can only select after host starts the voting phase
-  if (props.dayPhase.subPhase === 'RESULT_HIDDEN' || props.dayPhase.subPhase === 'RESULT_REVEALED')
-    return
-  localSelected.value = player.userId
+  if (canNote.value && player.userId !== props.myUserId) openNotes(player.userId)
 }
 </script>
 

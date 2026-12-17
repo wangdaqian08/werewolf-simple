@@ -60,10 +60,12 @@ class VoteInsightService(
                     pricePaid = perk.priceCredits, triggeredAt = LocalDateTime.now(),
                 ),
             )
-        } catch (e: DataIntegrityViolationException) {
-            // a parallel request of the same player already bought it: give this payment back
+        } catch (e: Exception) {
+            // The payment bought nothing: give it back, whatever stopped the row.
             walletService.credit(userId, perk.priceCredits, CreditTxType.REFUND, gameId, note = PERK_VOTE_INSIGHT)
-            return
+            // A parallel request of the same player already bought it: that one stands, this is not an error.
+            if (e is DataIntegrityViolationException) return
+            throw e
         }
         log.info("[perk] vote-insight game={} user={} price={}", gameId, userId, perk.priceCredits)
     }
