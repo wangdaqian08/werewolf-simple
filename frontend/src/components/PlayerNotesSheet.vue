@@ -38,16 +38,20 @@
               >
                 <div v-if="targetVotes.length === 0" class="empty">{{ $t('notes.noVotes') }}</div>
                 <template v-else>
-                  <div class="insight-sum">
-                    {{
-                      $t('notes.votedYouTimes', { n: targetVotes.filter((v) => v.votedMe).length })
-                    }}
+                  <div class="insight-sum" data-testid="insight-sum">
+                    {{ $t('notes.exiledYouTimes', { n: exileHits }) }}
                   </div>
-                  <div v-for="(v, i) in targetVotes" :key="i" class="vote-row">
+                  <div v-if="targetAllies" class="insight-allies" data-testid="insight-allies">
+                    {{ $t('notes.allies', { list: targetAllies }) }}
+                  </div>
+                  <div
+                    v-for="(v, i) in targetVotes"
+                    :key="i"
+                    class="vote-row"
+                    data-testid="insight-vote"
+                  >
                     <span class="vote-ctx">{{ voteLabel(v) }}</span>
-                    <span :class="v.votedMe ? 'vote-hit' : 'vote-miss'">
-                      {{ v.votedMe ? $t('notes.votedYou') : $t('notes.notVotedYou') }}
-                    </span>
+                    <span :class="voteClass(v)">{{ voteText(v) }}</span>
                   </div>
                 </template>
               </div>
@@ -59,14 +63,14 @@
                 data-testid="insight-locked"
               >
                 <div class="blurred" aria-hidden="true">
-                  <div class="insight-sum">{{ $t('notes.votedYouTimes', { n: 8 }) }}</div>
+                  <div class="insight-sum">{{ $t('notes.exiledYouTimes', { n: 8 }) }}</div>
                   <div class="vote-row">
                     <span class="vote-ctx">{{ $t('notes.sheriffVote') }}</span>
                     <span class="vote-hit">{{ $t('notes.votedYou') }}</span>
                   </div>
                   <div class="vote-row">
                     <span class="vote-ctx">{{ $t('notes.exileVote', { n: 8 }) }}</span>
-                    <span class="vote-miss">{{ $t('notes.notVotedYou') }}</span>
+                    <span class="vote-miss">{{ $t('notes.abstained') }}</span>
                   </div>
                 </div>
                 <div class="lure">
@@ -101,6 +105,14 @@
             >
               <div class="day-label">{{ $t('day.pill', { n: n.dayNumber }) }}</div>
               <div class="old-text">{{ n.text }}</div>
+              <!-- what he said that day (my note) next to what he did (his vote); paid -->
+              <div
+                v-if="voteOnDay(n.dayNumber)"
+                class="note-vote"
+                :data-testid="`note-vote-${n.dayNumber}`"
+              >
+                {{ $t('notes.thatDayVote', { vote: voteOnDay(n.dayNumber) }) }}
+              </div>
             </div>
 
             <div>
@@ -124,6 +136,21 @@
 
           <!-- Overview: every note, by player then by day -->
           <template v-else>
+            <div v-if="threats.length > 0" class="threats" data-testid="threats">
+              <div class="threats-title">{{ $t('notes.threats') }}</div>
+              <div
+                v-for="x in threats"
+                :key="x.player.userId"
+                class="threat-row"
+                :data-testid="`threat-${x.player.seatIndex}`"
+                @click="$emit('select', x.player.userId)"
+              >
+                <span>{{
+                  $t('common.seatNick', { n: x.player.seatIndex, name: x.player.nickname })
+                }}</span>
+                <b>{{ $t('notes.threatItem', { n: x.count }) }}</b>
+              </div>
+            </div>
             <div v-if="byPlayer.length === 0" class="empty" data-testid="notes-empty">
               {{ $t('notes.empty') }}
             </div>
@@ -190,6 +217,29 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 const target = computed(() => props.players.find((p) => p.userId === props.targetUserId) ?? null)
 const targetVotes = computed(() => insight.value?.votes?.[props.targetUserId ?? ''] ?? [])
+const exileHits = computed(
+  () => targetVotes.value.filter((v) => v.votedMe && v.context === 'ELIMINATION').length,
+)
+const nameOf = (userId: string) => {
+  const p = props.players.find((x) => x.userId === userId)
+  return p ? t('common.seatNick', { n: p.seatIndex, name: p.nickname }) : ''
+}
+const targetAllies = computed(() =>
+  (insight.value?.allies?.[props.targetUserId ?? ''] ?? [])
+    .map((a) => t('notes.allyItem', { name: nameOf(a.userId), n: a.rounds }))
+    .join(t('common.listSep')),
+)
+const threats = computed(() =>
+  (insight.value?.threats ?? []).flatMap((x) => {
+    const player = props.players.find((p) => p.userId === x.userId)
+    return player ? [{ player, count: x.count }] : []
+  }),
+)
+/** His exile vote on that day, as text; empty when it is locked or he cast none. */
+function voteOnDay(dayNumber: number) {
+  const v = targetVotes.value.find((x) => x.context === 'ELIMINATION' && x.dayNumber === dayNumber)
+  return v ? voteText(v) : ''
+}
 const earlierNotes = computed(() =>
   notes.value
     .filter((n) => n.targetUserId === props.targetUserId && n.dayNumber < props.dayNumber)
@@ -205,6 +255,18 @@ const byPlayer = computed(() =>
     }))
     .filter((g) => g.notes.length > 0),
 )
+
+function voteText(v: InsightVote) {
+  if (v.votedMe) return t('notes.votedYou')
+  return v.targetUserId
+    ? t('notes.votedFor', { name: nameOf(v.targetUserId) })
+    : t('notes.abstained')
+}
+// A sheriff vote for me is support, an exile vote for me is a threat.
+function voteClass(v: InsightVote) {
+  if (!v.votedMe) return 'vote-miss'
+  return v.context === 'ELIMINATION' ? 'vote-hit' : 'vote-support'
+}
 
 function voteLabel(v: InsightVote) {
   return v.context === 'SHERIFF_ELECTION'
@@ -313,12 +375,10 @@ watch(
     }
     if (!isOpen) return
     resetDraft()
-    if (props.targetUserId) {
-      try {
-        insight.value = await gameService.getVoteInsight(props.gameId)
-      } catch {
-        insight.value = null
-      }
+    try {
+      insight.value = await gameService.getVoteInsight(props.gameId)
+    } catch {
+      insight.value = null
     }
   },
 )
@@ -425,7 +485,45 @@ watch(
   font-weight: 700;
 }
 .vote-miss {
-  color: var(--green, #2d6a3f);
+  color: var(--text, #1a140c);
+}
+.vote-support {
+  color: var(--gold, #a07830);
+  font-weight: 700;
+}
+.insight-allies,
+.note-vote {
+  font-size: 13px;
+  color: var(--muted, #8a7a65);
+  padding-bottom: 8px;
+}
+.note-vote {
+  padding: 4px 0 0;
+}
+.threats {
+  background: var(--card, #fff);
+  border: 1px solid var(--border-l, #ddd6c6);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.threats-title {
+  font-family: 'Noto Serif SC', serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--red, #b5251a);
+  margin-bottom: 4px;
+}
+.threat-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-l, #ddd6c6);
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text, #1a140c);
+}
+.threat-row b {
+  color: var(--red, #b5251a);
 }
 .blurred {
   filter: blur(6px);

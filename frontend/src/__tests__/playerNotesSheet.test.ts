@@ -32,18 +32,25 @@ const LOCKED: VoteInsight = {
   price: 150,
   rounds: 2,
   votes: null,
+  allies: null,
+  threats: null,
 }
+// u3: voted me in the sheriff election (support), voted u8 on day 1, abstained on day 2.
 const UNLOCKED: VoteInsight = {
   available: true,
   unlocked: true,
   price: 150,
-  rounds: 2,
+  rounds: 3,
   votes: {
     u3: [
-      { context: 'SHERIFF_ELECTION', dayNumber: 1, votedMe: true },
-      { context: 'ELIMINATION', dayNumber: 1, votedMe: true },
+      { context: 'SHERIFF_ELECTION', dayNumber: 1, targetUserId: 'me', votedMe: true },
+      { context: 'ELIMINATION', dayNumber: 1, targetUserId: 'u8', votedMe: false },
+      { context: 'ELIMINATION', dayNumber: 2, targetUserId: null, votedMe: false },
     ],
+    u8: [{ context: 'ELIMINATION', dayNumber: 1, targetUserId: 'me', votedMe: true }],
   },
+  allies: { u3: [{ userId: 'u8', rounds: 2 }] },
+  threats: [{ userId: 'u8', count: 1 }],
 }
 
 async function open(targetUserId: string | null, dayNumber = 2) {
@@ -165,8 +172,51 @@ describe('PlayerNotesSheet', () => {
 
     expect(gameService.unlockVoteInsight).toHaveBeenCalledWith(7)
     const rows = w.get('[data-testid="insight-rows"]').text()
-    expect(rows).toContain('共投過你 2 次')
     expect(rows).toContain('警長競選')
+  })
+
+  it('unlocked: the full vote path, exile votes on me counted apart from sheriff support', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open('u3', 3)
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+
+    expect(w.get('[data-testid="insight-sum"]').text()).toBe('放逐票投過你 0 次')
+    const votes = w.findAll('[data-testid="insight-vote"]')
+    expect(votes.map((v) => v.text())).toEqual([
+      '警長競選投了你 ●',
+      '第1天 放逐投 8號 Hu',
+      '第2天 放逐棄票',
+    ])
+    expect(votes[0]!.find('.vote-support').exists()).toBe(true)
+    expect(w.get('[data-testid="insight-allies"]').text()).toBe('最常同票：8號 Hu · 2 輪')
+  })
+
+  it('unlocked: my note of a day shows his vote of that day next to it', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open('u3', 3)
+
+    expect(w.get('[data-testid="note-earlier"]').text()).toContain('claims seer')
+    expect(w.get('[data-testid="note-vote-1"]').text()).toBe('當天投票：投 8號 Hu')
+  })
+
+  it('locked: no vote is shown next to a note', async () => {
+    const w = await open('u3', 3)
+    expect(w.find('[data-testid="note-vote-1"]').exists()).toBe(false)
+  })
+
+  it('overview, unlocked: lists who voted to exile me most and opens that player', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = await open(null)
+
+    expect(w.get('[data-testid="threats"]').text()).toContain('最針對你')
+    expect(w.get('[data-testid="threat-8"]').text()).toContain('投你 1 次')
+    await w.get('[data-testid="threat-8"]').trigger('click')
+    expect(w.emitted('select')).toEqual([['u8']])
+  })
+
+  it('overview, locked: no ranking', async () => {
+    const w = await open(null)
+    expect(w.find('[data-testid="threats"]').exists()).toBe(false)
   })
 
   it('too few coins: says so and stays locked', async () => {

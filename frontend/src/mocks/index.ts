@@ -625,9 +625,27 @@ export function setupMocks() {
       ? Object.fromEntries(
           mockGameState.players.map((p, i) => [
             p.userId,
-            [{ context: 'SHERIFF_ELECTION', dayNumber: 1, votedMe: i % 3 === 0 }],
+            [
+              {
+                context: 'ELIMINATION',
+                dayNumber: 1,
+                targetUserId: mockGameState.players[i % 3 === 0 ? 0 : 1]?.userId ?? null,
+                votedMe: i % 3 === 0,
+              },
+            ],
           ]),
         )
+      : null,
+    allies: mockInsightUnlocked
+      ? Object.fromEntries(
+          mockGameState.players.map((p, i, all) => [
+            p.userId,
+            [{ userId: all[(i + 1) % all.length]?.userId ?? p.userId, rounds: 1 }],
+          ]),
+        )
+      : null,
+    threats: mockInsightUnlocked
+      ? mockGameState.players.slice(2, 4).map((p, i) => ({ userId: p.userId, count: 2 - i }))
       : null,
   })
   mock.onGet(/\/game\/[^/]+\/vote-insight$/).reply(() => [200, mockInsight()])

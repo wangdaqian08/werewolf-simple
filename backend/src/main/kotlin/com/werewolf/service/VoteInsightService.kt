@@ -10,19 +10,34 @@ import java.time.LocalDateTime
 /** 投票记录: for one game, shows the buyer who voted for them in the votes that are already public. */
 const val PERK_VOTE_INSIGHT = "VOTE_INSIGHT"
 
-data class InsightVote(val context: VoteContext, val dayNumber: Int, val votedMe: Boolean)
+/** One public vote of a player: [targetUserId] null = abstained. */
+data class InsightVote(val context: VoteContext, val dayNumber: Int, val targetUserId: String?, val votedMe: Boolean)
+
+/** [userId] voted for the same player as the voter in [rounds] public votes. */
+data class InsightAlly(val userId: String, val rounds: Int)
+
+/** [userId] voted to exile the viewer [count] times. */
+data class InsightThreat(val userId: String, val count: Int)
 
 /**
- * [votes] is voterUserId -> their public votes; it is null (never sent) until the caller has paid.
  * [rounds] is how many public votes there are to look at: shown to everyone, it names no voter.
+ * The rest is null (never sent) until the caller has paid:
+ * [votes] voterUserId -> every public vote they cast, oldest first;
+ * [allies] voterUserId -> who voted with them most often (up to [MAX_ALLIES], ties in seat order);
+ * [threats] who voted to exile the caller, most votes first (up to [MAX_THREATS]).
  */
 data class VoteInsightView(
     val available: Boolean,
     val unlocked: Boolean,
     val price: Int?,
     val rounds: Int,
-    val votes: Map<String, List<InsightVote>>?,
+    val votes: Map<String, List<InsightVote>>? = null,
+    val allies: Map<String, List<InsightAlly>>? = null,
+    val threats: List<InsightThreat>? = null,
 )
+
+private const val MAX_ALLIES = 2
+private const val MAX_THREATS = 3
 
 @Service
 class VoteInsightService(
@@ -39,15 +54,21 @@ class VoteInsightService(
 
     fun view(gameId: Int, userId: String): VoteInsightView {
         val game = playerGame(gameId, userId)
-        val perk = perkFor(game)
-            ?: return VoteInsightView(available = false, unlocked = false, price = null, rounds = 0, votes = null)
-        val public = publicVotes(game, userId)
-        val unlocked = owns(gameId, userId)
+        val perk = perkFor(game) ?: return VoteInsightView(available = false, unlocked = false, price = null, rounds = 0)
+        val public = publicVotes(game)
+        val rounds = public.distinctBy { it.voteContext to it.dayNumber }.size
+        if (!owns(gameId, userId)) return VoteInsightView(true, unlocked = false, price = perk.priceCredits, rounds = rounds)
+        val seat = gamePlayerRepository.findByGameId(gameId).associate { it.userId to it.seatIndex }
         return VoteInsightView(
-            available = true, unlocked = unlocked, price = perk.priceCredits,
-            rounds = public.distinctBy { it.voteContext to it.dayNumber }.size,
-            votes = if (!unlocked) null
-            else public.groupBy({ it.voterUserId }) { InsightVote(it.voteContext, it.dayNumber, it.targetUserId == userId) },
+            available = true, unlocked = true, price = perk.priceCredits, rounds = rounds,
+            votes = public.filter { it.voterUserId != userId }
+                .groupBy({ it.voterUserId }) { InsightVote(it.voteContext, it.dayNumber, it.targetUserId, it.targetUserId == userId) },
+            allies = allies(public, seat).filterKeys { it != userId },
+            threats = public.filter { it.voteContext == VoteContext.ELIMINATION && it.targetUserId == userId }
+                .groupingBy { it.voterUserId }.eachCount()
+                .map { InsightThreat(it.key, it.value) }
+                .sortedWith(compareByDescending<InsightThreat> { it.count }.thenBy { seat[it.userId] })
+                .take(MAX_THREATS),
         )
     }
 
@@ -98,21 +119,32 @@ class VoteInsightService(
             (it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED)
     }
 
+    /** Per voter: the players who chose the same target in the most public votes. An abstention matches no one. */
+    private fun allies(public: List<Vote>, seat: Map<String, Int>): Map<String, List<InsightAlly>> {
+        val together = mutableMapOf<Pair<String, String>, Int>()
+        public.filter { it.targetUserId != null }
+            .groupBy { Triple(it.voteContext, it.dayNumber, it.targetUserId) }.values
+            .forEach { same -> same.forEach { a -> same.forEach { b -> if (a !== b) together.merge(a.voterUserId to b.voterUserId, 1, Int::plus) } } }
+        return together.entries.groupBy({ it.key.first }) { InsightAlly(it.key.second, it.value) }
+            .mapValues { (_, list) ->
+                list.sortedWith(compareByDescending<InsightAlly> { it.rounds }.thenBy { seat[it.userId] }).take(MAX_ALLIES)
+            }
+    }
+
     /**
-     * Only votes every player has already seen: the exile votes of earlier days, and the sheriff
-     * election once its result was shown (an election cut short, e.g. by a self-destruct, never
-     * shows its votes). The sheriff election is listed only if someone voted for [me].
+     * Only votes every player has already seen, oldest first: the exile votes of earlier days, and
+     * the sheriff election once its result was shown (an election cut short, e.g. by a
+     * self-destruct, never shows its votes).
      */
-    private fun publicVotes(game: Game, me: String): List<Vote> {
+    private fun publicVotes(game: Game): List<Vote> {
         val gameId = game.gameId ?: error("game has no id")
         val shown = sheriffElectionRepository.findByGameId(gameId).orElse(null)?.subPhase
             .let { it == ElectionSubPhase.RESULT || it == ElectionSubPhase.TIED }
         val sheriff = if (!shown) emptyList()
         else voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.SHERIFF_ELECTION)
-            .takeIf { votes -> votes.any { it.targetUserId == me } }.orEmpty()
         val exile = voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.ELIMINATION)
             .filter { it.dayNumber < game.dayNumber }
-        return (sheriff + exile).filter { it.voterUserId != me }
+        return (sheriff + exile)
             .sortedWith(compareBy({ it.dayNumber }, { it.voteContext != VoteContext.SHERIFF_ELECTION }))
     }
 }

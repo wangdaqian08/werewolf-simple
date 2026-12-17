@@ -91,6 +91,12 @@ class VoteInsightServiceIntegrationTest {
     private fun election(subPhase: ElectionSubPhase, game: Int = gameId) =
         sheriffElectionRepository.save(SheriffElection(gameId = game, subPhase = subPhase))
 
+    private fun setDay(day: Int) {
+        val g = gameRepository.findById(gameId).orElseThrow()
+        g.dayNumber = day
+        gameRepository.save(g)
+    }
+
     private fun fund(amount: Int) = walletService.credit(me, amount, CreditTxType.GAME_REWARD, note = "test-seed")
 
     @Test
@@ -131,8 +137,8 @@ class VoteInsightServiceIntegrationTest {
 
         assertThat(walletService.balance(me)).isEqualTo(10)
         val votes = insight.view(gameId, me).votes ?: error("votes missing")
-        assertThat(votes[a]).containsExactly(com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, true))
-        assertThat(votes[b]).containsExactly(com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, false))
+        assertThat(votes[a]).containsExactly(com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, me, true))
+        assertThat(votes[b]).containsExactly(com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, a, false))
     }
 
     @Test
@@ -148,17 +154,76 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
-    fun `sheriff votes show after the election, only when someone voted for me`() {
+    fun `sheriff votes show once the election result was shown, with who each player voted for`() {
         fund(price)
         insight.unlock(gameId, me)
         election(ElectionSubPhase.RESULT)
         vote(a, b, day = 1, context = VoteContext.SHERIFF_ELECTION)
-        assertThat(insight.view(gameId, me).votes).isEmpty()
+        vote(b, null, day = 1, context = VoteContext.SHERIFF_ELECTION) // abstained
 
-        vote(b, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
         val votes = insight.view(gameId, me).votes ?: error("votes missing")
-        assertThat(votes[b]?.single()?.votedMe).isTrue()
-        assertThat(votes[a]?.single()?.votedMe).isFalse()
+        assertThat(votes[a]).containsExactly(com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, b, false))
+        assertThat(votes[b]).containsExactly(com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, null, false))
+    }
+
+    @Test
+    fun `a player's votes come oldest first - sheriff election, then each day`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        setDay(3)
+        vote(a, me, day = 2)
+        vote(a, b, day = 1)
+        election(ElectionSubPhase.RESULT)
+        vote(a, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+
+        val path = insight.view(gameId, me).votes?.get(a) ?: error("votes missing")
+        assertThat(path.map { Triple(it.context, it.dayNumber, it.targetUserId) }).containsExactly(
+            Triple(VoteContext.SHERIFF_ELECTION, 1, me), Triple(VoteContext.ELIMINATION, 1, b), Triple(VoteContext.ELIMINATION, 2, me),
+        )
+    }
+
+    @Test
+    fun `allies - who voted the same way most often, and an abstention matches no one`() {
+        val c = user("c")
+        gamePlayerRepository.save(GamePlayer(gameId = gameId, userId = c, seatIndex = 3, role = PlayerRole.VILLAGER))
+        fund(price)
+        insight.unlock(gameId, me)
+        setDay(3)
+        // day 1: a, b -> me; c -> a.   day 2: a, b -> c; c abstains; I vote c too.
+        vote(a, me, day = 1); vote(b, me, day = 1); vote(c, a, day = 1)
+        vote(a, c, day = 2); vote(b, c, day = 2); vote(c, null, day = 2); vote(me, c, day = 2)
+
+        val allies = insight.view(gameId, me).allies ?: error("allies missing")
+        assertThat(allies[a]).containsExactly(
+            com.werewolf.service.InsightAlly(b, 2), com.werewolf.service.InsightAlly(me, 1),
+        )
+        assertThat(allies[c]).isNull() // never voted with anyone
+        assertThat(allies).doesNotContainKey(me)
+    }
+
+    @Test
+    fun `threats - who voted to exile me, most first, and a sheriff vote for me is not a threat`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        setDay(4)
+        election(ElectionSubPhase.RESULT)
+        vote(a, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+        vote(b, me, day = 1); vote(b, me, day = 2); vote(a, me, day = 3)
+
+        assertThat(insight.view(gameId, me).threats).containsExactly(
+            com.werewolf.service.InsightThreat(b, 2), com.werewolf.service.InsightThreat(a, 1),
+        )
+    }
+
+    @Test
+    fun `the locked view carries no votes, allies or threats`() {
+        vote(a, me, day = 1); vote(b, me, day = 1)
+
+        val view = insight.view(gameId, me)
+
+        assertThat(view.votes).isNull()
+        assertThat(view.allies).isNull()
+        assertThat(view.threats).isNull()
     }
 
     @Test

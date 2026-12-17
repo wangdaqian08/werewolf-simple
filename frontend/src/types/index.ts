@@ -949,6 +949,8 @@ export interface PlayerNote {
 export interface InsightVote {
   context: 'SHERIFF_ELECTION' | 'ELIMINATION'
   dayNumber: number
+  /** null = abstained */
+  targetUserId: string | null
   votedMe: boolean
 }
 
@@ -960,6 +962,10 @@ export interface VoteInsight {
   /** How many public votes there are to look at; sent to everyone. */
   rounds: number
   votes: Record<string, InsightVote[]> | null
+  /** voterUserId -> who voted with them most often */
+  allies: Record<string, { userId: string; rounds: number }[]> | null
+  /** who voted to exile me, most votes first */
+  threats: { userId: string; count: number }[] | null
 }
 
 export interface DayPhaseState {
