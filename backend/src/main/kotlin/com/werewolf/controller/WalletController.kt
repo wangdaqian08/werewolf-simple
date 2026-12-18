@@ -1,5 +1,6 @@
 package com.werewolf.controller
 
+import com.werewolf.model.CreditTxType
 import com.werewolf.repository.CreditTransactionRepository
 import com.werewolf.repository.PaymentOrderRepository
 import com.werewolf.service.WalletService
@@ -28,7 +29,8 @@ class WalletController(
                 "type" to it.type.name,
                 "amount" to it.amount,
                 "balanceAfter" to it.balanceAfter,
-                "note" to it.note,
+                // an admin grant's note is the admin's id: keep it off the player's screen
+                "note" to if (it.type == CreditTxType.ADMIN_GRANT) null else it.note,
                 "orderNo" to orderNos[it.paymentOrderId],
                 "createdAt" to it.createdAt.toString(),
             )

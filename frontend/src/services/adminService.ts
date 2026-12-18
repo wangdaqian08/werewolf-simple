@@ -3,9 +3,14 @@ import type { AdminPlayer } from '@/types'
 
 /** Admin credit grants. The backend checks admin + PIN on every call. */
 export const adminService = {
+  /** maxGrant (largest single grant) is sent to the admin only. */
+  async status(): Promise<{ admin: boolean; maxGrant?: number }> {
+    const { data } = await http.get<{ admin: boolean; maxGrant?: number }>('/admin/status')
+    return data
+  },
+
   async isAdmin(): Promise<boolean> {
-    const { data } = await http.get<{ admin: boolean }>('/admin/status')
-    return data.admin
+    return (await adminService.status()).admin
   },
 
   async searchPlayers(q: string): Promise<AdminPlayer[]> {

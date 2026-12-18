@@ -12,13 +12,13 @@ import AdminView from '@/views/AdminView.vue'
 import type { AdminPlayer } from '@/types'
 
 const h = vi.hoisted(() => ({
-  isAdmin: vi.fn(),
+  status: vi.fn(),
   searchPlayers: vi.fn(),
   grant: vi.fn(),
 }))
 
 vi.mock('@/services/adminService', () => ({
-  adminService: { isAdmin: h.isAdmin, searchPlayers: h.searchPlayers, grant: h.grant },
+  adminService: { status: h.status, searchPlayers: h.searchPlayers, grant: h.grant },
 }))
 
 const ALICE: AdminPlayer = { userId: 'guest:alice', nickname: 'Alice', balance: 10 }
@@ -60,14 +60,15 @@ async function pickAlice(wrapper: Awaited<ReturnType<typeof mountAdmin>>) {
 
 describe('AdminView', () => {
   beforeEach(() => {
-    h.isAdmin.mockReset().mockResolvedValue(true)
+    // not 600: the limit must come from the backend, not a copy in the view
+    h.status.mockReset().mockResolvedValue({ admin: true, maxGrant: 250 })
     h.searchPlayers.mockReset().mockResolvedValue([ALICE])
     h.grant.mockReset()
   })
   afterEach(() => vi.clearAllMocks())
 
   it('shows only the admin-only note to a non-admin', async () => {
-    h.isAdmin.mockResolvedValue(false)
+    h.status.mockResolvedValue({ admin: false })
     const wrapper = await mountAdmin()
     expect(wrapper.find('[data-testid="admin-not-admin"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="admin-search-input"]').exists()).toBe(false)
@@ -78,6 +79,8 @@ describe('AdminView', () => {
     const wrapper = await mountAdmin()
     await pickAlice(wrapper)
     expect(h.searchPlayers).toHaveBeenCalledWith('ali')
+    expect(wrapper.find('[data-testid="admin-amount-input"]').attributes('max')).toBe('250')
+    expect(wrapper.find('label[for="admin-amount"]').text()).toContain('1–250')
 
     await wrapper.find('[data-testid="admin-amount-input"]').setValue('50')
     await wrapper.find('[data-testid="admin-pin-input"]').setValue('4321')
@@ -107,6 +110,18 @@ describe('AdminView', () => {
     expect(
       (wrapper.find('[data-testid="admin-pin-input"]').element as HTMLInputElement).value,
     ).toBe('')
+  })
+
+  it('shows the backend grant limit in the INVALID_AMOUNT error', async () => {
+    h.grant.mockRejectedValue(apiError(400, 'INVALID_AMOUNT'))
+    const wrapper = await mountAdmin()
+    await pickAlice(wrapper)
+    await wrapper.find('[data-testid="admin-amount-input"]').setValue('5')
+    await wrapper.find('[data-testid="admin-pin-input"]').setValue('4321')
+    await wrapper.find('form.grant-form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="admin-error"]').text()).toContain('1–250')
   })
 
   it('shows "no matching players" for an empty search result', async () => {

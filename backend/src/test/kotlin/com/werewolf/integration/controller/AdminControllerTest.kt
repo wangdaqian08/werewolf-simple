@@ -25,7 +25,7 @@ import org.springframework.test.context.ActiveProfiles
 
 /**
  * /api/admin contract: only the ids in werewolf.admin.user-ids (here a Google
- * id; never a guest) may search players and grant credits; a grant needs the ADMIN_PIN, 1..100 credits and a
+ * id; never a guest) may search players and grant credits; a grant needs the ADMIN_PIN, 1..600 credits and a
  * player that exists, and is journaled as ADMIN_GRANT.
  */
 @AutoConfigureTestRestTemplate
@@ -67,9 +67,9 @@ class AdminControllerTest {
         ) as ResponseEntity<Map<String, Any?>>
 
     @Test
-    fun `status says admin only for the configured id`() {
+    fun `status says admin only for the configured id, and tells the admin the grant limit`() {
         val (otherToken, _) = login("AdminStatusOther")
-        assertThat(get("/api/admin/status", adminToken()).body).isEqualTo(mapOf("admin" to true))
+        assertThat(get("/api/admin/status", adminToken()).body).isEqualTo(mapOf("admin" to true, "maxGrant" to 600))
         assertThat(get("/api/admin/status", otherToken).body).isEqualTo(mapOf("admin" to false))
     }
 
@@ -113,9 +113,10 @@ class AdminControllerTest {
     }
 
     @Test
-    fun `grant credits an existing player and journals ADMIN_GRANT`() {
+    @Suppress("UNCHECKED_CAST")
+    fun `grant credits an existing player and journals ADMIN_GRANT with the admin id`() {
         val token = adminToken()
-        val (_, bobId) = login("AdminGrantBob")
+        val (bobToken, bobId) = login("AdminGrantBob")
 
         val resp = grant(token, bobId, 30)
 
@@ -125,20 +126,25 @@ class AdminControllerTest {
         assertThat(tx.type).isEqualTo(CreditTxType.ADMIN_GRANT)
         assertThat(tx.amount).isEqualTo(30)
         assertThat(tx.balanceAfter).isEqualTo(30)
+        assertThat(tx.note).isEqualTo(ADMIN_ID)
+        // the player's own history must not show who the admin is
+        val recent = (get("/api/wallet", bobToken).body as Map<String, Any?>)["recent"] as List<Map<String, Any?>>
+        assertThat(recent.single()["type"]).isEqualTo("ADMIN_GRANT")
+        assertThat(recent.single()["note"]).isNull()
     }
 
     @Test
-    fun `amount must be 1 to 100 per grant, with no cap on the resulting balance`() {
+    fun `amount must be 1 to 600 per grant, with no cap on the resulting balance`() {
         val token = adminToken()
         val (_, carolId) = login("AdminGrantCarol")
 
-        for (bad in listOf(0, -5, 101)) {
+        for (bad in listOf(0, -5, 601)) {
             val resp = grant(token, carolId, bad)
             assertThat(resp.statusCode).`as`("amount $bad").isEqualTo(HttpStatus.BAD_REQUEST)
             assertThat(resp.body!!["code"]).isEqualTo("INVALID_AMOUNT")
         }
-        assertThat(grant(token, carolId, 100).body!!["balance"]).isEqualTo(100)
-        assertThat(grant(token, carolId, 100).body!!["balance"]).isEqualTo(200)
+        assertThat(grant(token, carolId, 600).body!!["balance"]).isEqualTo(600)
+        assertThat(grant(token, carolId, 600).body!!["balance"]).isEqualTo(1200)
     }
 
     @Test

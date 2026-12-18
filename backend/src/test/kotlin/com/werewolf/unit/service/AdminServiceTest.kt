@@ -29,7 +29,7 @@ class AdminServiceTest {
 
     private val admin = "google:admin"
     private fun props(pin: String = "1234", userIds: List<String> = listOf(admin)) =
-        AdminProperties(pin = pin, userIds = userIds, maxGrant = 100, maxWrongPins = 5, pinLockoutMinutes = 15)
+        AdminProperties(pin = pin, userIds = userIds, maxGrant = 600, maxWrongPins = 5, pinLockoutMinutes = 15)
 
     @Test
     fun `a guest id can never be configured as admin, because anyone can log in as any guest`() {
@@ -53,7 +53,7 @@ class AdminServiceTest {
         fun bind(ids: String): List<String> = Binder(
             MapConfigurationPropertySource(
                 mapOf(
-                    "werewolf.admin.pin" to "", "werewolf.admin.user-ids" to ids, "werewolf.admin.max-grant" to "100",
+                    "werewolf.admin.pin" to "", "werewolf.admin.user-ids" to ids, "werewolf.admin.max-grant" to "600",
                     "werewolf.admin.max-wrong-pins" to "5", "werewolf.admin.pin-lockout-minutes" to "15",
                 ),
             ),
