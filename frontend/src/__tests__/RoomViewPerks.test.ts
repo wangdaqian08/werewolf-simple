@@ -153,6 +153,7 @@ const checked = (w: VueWrapper, code: string) =>
 describe('RoomView perk panel', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     h.getPerksMock.mockReset().mockResolvedValue(CATALOG)
     h.getInventoryMock.mockReset().mockResolvedValue(inv())
     h.buyPerkMock.mockReset().mockResolvedValue(inv())
@@ -260,6 +261,20 @@ describe('RoomView perk panel', () => {
     expect(ids[1]).toBe(ids[0])
     expect(ids[2]).toEqual(expect.any(String))
     expect(ids[2]).not.toBe(ids[0])
+  })
+
+  it('a buy with no answer keeps its id across a reload: the next tap reuses it', async () => {
+    const first = await mountGuest()
+    h.buyPerkMock.mockRejectedValueOnce(networkError()).mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    await first.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    first.unmount() // the page reloads
+
+    const again = await mountGuest()
+    await again.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[1]).toBe(ids[0])
   })
 
   it('a refusal ends the request id: the next buy sends a new one', async () => {

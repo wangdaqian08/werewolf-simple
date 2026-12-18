@@ -439,8 +439,17 @@ function rolePickErrorMessage(err: unknown): string {
 }
 
 // One id per buy. A buy with no answer may have gone through, so its retry sends the same id and
-// the server charges once; any answer ends the buy.
-const buyIds: Record<string, string> = {}
+// the server charges once; any answer ends the buy. Kept in sessionStorage so a reload keeps it.
+const BUY_IDS_KEY = 'perkBuyIds'
+const buyIds: Record<string, string> = readBuyIds()
+function readBuyIds(): Record<string, string> {
+  try {
+    return JSON.parse(sessionStorage.getItem(BUY_IDS_KEY) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+const saveBuyIds = () => sessionStorage.setItem(BUY_IDS_KEY, JSON.stringify(buyIds))
 
 // No answer (network, timeout) or a 5xx (a gateway may have cut a buy that went through).
 const outcomeUnknown = (err: unknown) =>
@@ -455,9 +464,11 @@ async function handleBuyPerk(perkCode: string) {
   // randomUUID exists only on https and localhost; a dev build on a LAN address has no crypto.randomUUID.
   const requestId = (buyIds[perkCode] ??=
     crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+  saveBuyIds()
   try {
     inventory.value = await roomService.buyPerk(roomId, perkCode, requestId)
     delete buyIds[perkCode]
+    saveBuyIds()
     await userStore.refreshWallet()
   } catch (err) {
     if (outcomeUnknown(err)) {
@@ -472,6 +483,7 @@ async function handleBuyPerk(perkCode: string) {
       return
     }
     delete buyIds[perkCode]
+    saveBuyIds()
     perkError.value = (await shortfallMessage(err, perkCode)) ?? perkErrorMessage(err)
   } finally {
     perkBusy.value = false
