@@ -356,6 +356,7 @@ interface PerkActivationRepository : JpaRepository<PerkActivation, Int> {
     fun findUnsettledForEndedGames(): List<PerkActivation>
 
     fun findTop50ByUserIdOrderByCreatedAtDesc(userId: String): List<PerkActivation>
+    fun findByUserIdAndGameIdOrderByCreatedAtDesc(userId: String, gameId: Int): List<PerkActivation>
 
     fun findByRoomId(roomId: Int): List<PerkActivation>
     fun deleteByRoomId(roomId: Int): Long

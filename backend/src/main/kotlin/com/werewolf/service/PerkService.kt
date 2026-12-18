@@ -80,11 +80,13 @@ class PerkService(
     @Transactional(readOnly = true)
     fun priceList() = perkRepository.findByActiveTrue().map { HelpPerk(it.perkCode, it.name, it.priceCredits) }
 
-    /** Caller's own activation history (most recent 50) for the account page. */
+    /** Caller's own activation history: the most recent 50 (account page), or every row of [gameId] (result page). */
     @Transactional(readOnly = true)
-    fun myActivations(userId: String): List<Map<String, Any?>> {
+    fun myActivations(userId: String, gameId: Int? = null): List<Map<String, Any?>> {
         val names = perkRepository.findAll().associate { it.perkCode to it.name }
-        return perkActivationRepository.findTop50ByUserIdOrderByCreatedAtDesc(userId).map {
+        val rows = if (gameId == null) perkActivationRepository.findTop50ByUserIdOrderByCreatedAtDesc(userId)
+            else perkActivationRepository.findByUserIdAndGameIdOrderByCreatedAtDesc(userId, gameId)
+        return rows.map {
             mapOf(
                 "perkCode" to it.perkCode,
                 "perkName" to (names[it.perkCode] ?: it.perkCode),

@@ -1,4 +1,4 @@
-/** ResultView 「本局道具」: my cards bound to this game, from my history on the server. */
+/** ResultView 「本局道具」: my cards bound to this game, read from the server by game id. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -7,11 +7,12 @@ import ResultView from '@/views/ResultView.vue'
 import { useUserStore } from '@/stores/userStore'
 import type { GameState, MyPerkActivation } from '@/types'
 
-const h = vi.hoisted(() => ({ getMyPerks: vi.fn(), getState: vi.fn() }))
+const h = vi.hoisted(() => ({ getGamePerks: vi.fn(), getMyPerks: vi.fn(), getState: vi.fn() }))
 
 vi.mock('@/services/gameService', () => ({ gameService: { getState: h.getState } }))
 vi.mock('@/services/walletService', () => ({
   walletService: {
+    getGamePerks: h.getGamePerks,
     getMyPerks: h.getMyPerks,
     getWallet: vi.fn().mockResolvedValue({ balance: 0, recent: [] }),
   },
@@ -63,29 +64,37 @@ async function mountResult() {
 
 describe('ResultView perk block', () => {
   beforeEach(() => {
+    h.getGamePerks.mockReset()
     h.getMyPerks.mockReset()
     h.getState.mockReset()
   })
 
   it('a failed history read shows no card block', async () => {
-    h.getMyPerks.mockRejectedValue(new Error('network'))
+    h.getGamePerks.mockRejectedValue(new Error('network'))
     const w = await mountResult()
     expect(w.find('[data-testid="result-perks"]').exists()).toBe(false)
     expect(w.find('[data-testid="play-again"]').exists()).toBe(true)
   })
 
   it('no card in this game shows no block', async () => {
-    h.getMyPerks.mockResolvedValue([
-      row({ gameId: 6 }), // another game
+    h.getGamePerks.mockResolvedValue([
       row({ perkCode: 'ROLE_PICK_WOLF', perkName: '點將卡·狼', status: 'CONSUMED' }), // not a card
-      row({ status: 'OWNED', gameId: null }),
+      row({ perkCode: 'VOTE_INSIGHT', perkName: '投票傾向', status: 'CONSUMED' }), // not a card
     ])
     const w = await mountResult()
     expect(w.find('[data-testid="result-perks"]').exists()).toBe(false)
   })
 
+  it("reads this game's cards from the server by game id, not from the newest history", async () => {
+    h.getGamePerks.mockResolvedValue([row({ status: 'CONSUMED' })])
+    const w = await mountResult()
+    expect(h.getGamePerks).toHaveBeenCalledWith(7)
+    expect(h.getMyPerks).not.toHaveBeenCalled()
+    expect(w.findAll('[data-testid="result-perk"]')).toHaveLength(1)
+  })
+
   it('a used card and a returned card show their lines', async () => {
-    h.getMyPerks.mockResolvedValue([
+    h.getGamePerks.mockResolvedValue([
       row({ status: 'CONSUMED' }),
       row({ perkCode: 'NIGHT1_CHECK_IMMUNITY', perkName: '首夜免查', status: 'RETURNED' }),
     ])

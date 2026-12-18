@@ -393,7 +393,11 @@ Links:
 
 ## This game's cards on the result page — `frontend/src/views/ResultView.vue`
 
-Rule: the block lists only my cards bound to this game, from my history on the server: used → 「救了你，已用掉」; anything else → 「沒有用上，下一局還能用」.
+Rule: the block lists only my cards bound to this game, read from the server by game id (`GET /api/perks/my?gameId=N`, the caller's rows only): used → 「救了你，已用掉」; anything else → 「沒有用上，下一局還能用」.
+
+Links:
+
+- Same row shape and shown status as the account history (`PerkService.myActivations`); `walletService.getGamePerks`.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -404,4 +408,6 @@ Rule: the block lists only my cards bound to this game, from my history on the s
 | two-at-once | Two reads at once | Not possible | N/A — one read on mount |
 | wrong-caller | No card in this game | No block | `FE/ResultViewPerks.test.ts › no card in this game shows no block` |
 | rule | Used and returned cards | 「救了你，已用掉」 and 「沒有用上，下一局還能用」 | `FE/ResultViewPerks.test.ts › a used card and a returned card show their lines` |
+| rule | More than 50 newer rows in my history | This game's cards still show: they are read by game id | `FE/ResultViewPerks.test.ts › reads this game's cards from the server by game id, not from the newest history` |
+| rule | The server read by game id | That game's rows, even behind 50 newer ones; never another user's | `BE/integration/controller/PerkControllerTest.kt › GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's` |
 

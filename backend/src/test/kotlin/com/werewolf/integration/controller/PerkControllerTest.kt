@@ -351,6 +351,49 @@ class PerkControllerTest {
     }
 
     @Test
+    fun `GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's`() {
+        val (token, userId) = login("PerkMyGame")
+        val (_, otherId) = login("PerkMyGameOther")
+        val gameId = 940_000 + (System.nanoTime() % 50_000).toInt()
+        // Sentinel ids (no FK). The game's row first, so 51 newer rows push it out of the plain history.
+        perkActivationRepository.save(
+            com.werewolf.model.PerkActivation(
+                roomId = 940_000, gameId = gameId, userId = userId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30,
+                status = PerkActivationStatus.CONSUMED,
+            ),
+        )
+        perkActivationRepository.save(
+            com.werewolf.model.PerkActivation(
+                roomId = 940_000, gameId = gameId, userId = otherId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30,
+            ),
+        )
+        repeat(51) {
+            perkActivationRepository.save(
+                com.werewolf.model.PerkActivation(
+                    roomId = null, userId = userId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 0,
+                    status = PerkActivationStatus.OWNED,
+                ),
+            )
+        }
+
+        fun get(url: String): List<Map<String, Any?>> {
+            val resp = restTemplate.exchange(
+                url, org.springframework.http.HttpMethod.GET, HttpEntity<Nothing>(headers(token)), List::class.java,
+            )
+            assertThat(resp.statusCode).isEqualTo(HttpStatus.OK)
+            @Suppress("UNCHECKED_CAST")
+            return resp.body!! as List<Map<String, Any?>>
+        }
+
+        assertThat(get("/api/perks/my").map { it["gameId"] }).doesNotContain(gameId)
+        val rows = get("/api/perks/my?gameId=$gameId")
+        assertThat(rows).hasSize(1)
+        assertThat(rows.single()["gameId"]).isEqualTo(gameId)
+        assertThat(rows.single()["perkCode"]).isEqualTo(PERK_NIGHT1_IMMUNITY)
+        assertThat(rows.single()["status"]).isEqualTo("CONSUMED")
+    }
+
+    @Test
     fun `GET perks-my without token is rejected with 401 or 403`() {
         val resp = restTemplate.getForEntity("/api/perks/my", Map::class.java)
         assertThat(resp.statusCode).isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN)

@@ -138,7 +138,7 @@ const router = useRouter()
 const gameStore = useGameStore()
 const userStore = useUserStore()
 
-// 本局道具: my cards bound to this game (not 点将卡 / 投票倾向), from my history on the server.
+// 本局道具: my cards bound to this game (not 点将卡 / 投票倾向), read from the server by game id.
 const CARD_CODES = [
   'NIGHT1_IMMUNITY',
   'NIGHT1_KNIFE_IMMUNITY',
@@ -151,9 +151,9 @@ onMounted(async () => {
   const gameId = Number(route.params.gameId)
   if (gameId) {
     walletService
-      .getMyPerks()
+      .getGamePerks(gameId)
       .then((rows) => {
-        myCards.value = rows.filter((r) => r.gameId === gameId && CARD_CODES.includes(r.perkCode))
+        myCards.value = rows.filter((r) => CARD_CODES.includes(r.perkCode))
       })
       .catch(() => {
         /* no block; the rest of the page works */

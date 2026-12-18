@@ -15,7 +15,7 @@ vi.mock('@/services/gameService', () => ({
 }))
 vi.mock('@/services/walletService', () => ({
   walletService: {
-    getMyPerks: vi.fn().mockResolvedValue([]),
+    getGamePerks: vi.fn().mockResolvedValue([]),
     getWallet: vi.fn().mockResolvedValue({ balance: 0, recent: [] }),
   },
 }))

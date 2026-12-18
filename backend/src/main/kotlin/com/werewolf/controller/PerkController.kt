@@ -27,10 +27,11 @@ class PerkController(private val perkService: PerkService, private val rolePickS
     @GetMapping("/api/perks")
     fun catalog(): ResponseEntity<Any> = ResponseEntity.ok(perkService.catalog())
 
+    /** The caller's history; with [gameId], only the caller's rows of that game. */
     @GetMapping("/api/perks/my")
-    fun myActivations(authentication: Authentication): ResponseEntity<Any> {
+    fun myActivations(@RequestParam(required = false) gameId: Int?, authentication: Authentication): ResponseEntity<Any> {
         val userId = authentication.principal as String
-        return ResponseEntity.ok(perkService.myActivations(userId))
+        return ResponseEntity.ok(perkService.myActivations(userId, gameId))
     }
 
     /** The caller's cards: OWNED counts per kind, and the kinds chosen for [roomId] when given. */

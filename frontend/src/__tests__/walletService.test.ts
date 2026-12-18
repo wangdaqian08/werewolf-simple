@@ -60,4 +60,13 @@ describe('walletService', () => {
     expect(mockedHttp.get).toHaveBeenCalledWith('/perks/my')
     expect(result).toEqual(expected)
   })
+
+  it('getGamePerks GETs /perks/my with the game id', async () => {
+    mockedHttp.get.mockResolvedValueOnce({ data: [] })
+
+    const result = await walletService.getGamePerks(7)
+
+    expect(mockedHttp.get).toHaveBeenCalledWith('/perks/my', { params: { gameId: 7 } })
+    expect(result).toEqual([])
+  })
 })
