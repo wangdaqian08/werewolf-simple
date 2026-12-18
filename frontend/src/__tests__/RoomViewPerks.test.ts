@@ -12,6 +12,8 @@ import { useRoomStore } from '@/stores/roomStore'
 import { roomService } from '@/services/roomService'
 import { gameService } from '@/services/gameService'
 import type { Perk, PerkInventory, Room, RoomPlayer } from '@/types'
+import zh from '@/i18n/locales/zh'
+import en from '@/i18n/locales/en'
 
 const h = vi.hoisted(() => {
   const fakeClient = {
@@ -206,12 +208,12 @@ describe('RoomView perk panel', () => {
     expect(sheet.props('inGame')).toBeFalsy()
   })
 
-  it('too few coins, but the server balance now covers the price: the backend message, no 去充值', async () => {
+  it('too few coins, but the server balance now covers the price: the translated text, no 去充值', async () => {
     h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
     const w = await mountGuest()
     await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(w.get('[data-testid="perk-error"]').text()).toBe('Insufficient credits')
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('金幣不足')
     expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
   })
 
@@ -230,13 +232,41 @@ describe('RoomView perk panel', () => {
     expect(w.get(`[data-testid="perk-buy-${KNIFE}"]`).attributes('disabled')).toBeUndefined()
   })
 
-  it('other refusals show no 去充值 button', async () => {
-    h.buyPerkMock.mockRejectedValue(axiosError(400, 'Perks are disabled in this room'))
+  it('other refusals show the translated code and no 去充值 button', async () => {
+    h.buyPerkMock.mockRejectedValue(
+      axiosError(400, 'Perks are disabled in this room', 'PERKS_DISABLED'),
+    )
     const w = await mountGuest()
     await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(w.get('[data-testid="perk-error"]').text()).toBe('Perks are disabled in this room')
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('本房間未開放道具')
     expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
+  })
+
+  it('an unknown or missing code shows 操作失敗, never the backend text', async () => {
+    const w = await mountGuest()
+    for (const code of ['SOMETHING_NEW', undefined]) {
+      h.buyPerkMock.mockRejectedValueOnce(axiosError(400, 'Some English text', code))
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(w.get('[data-testid="perk-error"]').text()).toBe('操作失敗')
+    }
+  })
+
+  it('every perk error code has a zh and an en text', () => {
+    const codes = [
+      'ROOM_NOT_FOUND',
+      'ROOM_NOT_OPEN',
+      'PERKS_DISABLED',
+      'NOT_IN_ROOM',
+      'INSUFFICIENT_CREDITS',
+      'PERK_NOT_FOUND',
+      'PERK_NOT_OWNED',
+      'PERK_CHOICE',
+    ]
+    for (const locale of [zh, en]) {
+      expect(Object.keys(locale.room.perkErrors).sort()).toEqual([...codes].sort())
+    }
   })
 
   it('perks off: 購買 is disabled with the note, and 準備 gets ready without the sheet', async () => {
@@ -333,12 +363,14 @@ describe('RoomView perk panel', () => {
   it('a refused choice shows the message and does not get ready', async () => {
     const w = await mountGuest()
     h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
-    h.choosePerksMock.mockRejectedValue(axiosError(400, 'You do not own this card'))
+    h.choosePerksMock.mockRejectedValue(
+      axiosError(400, 'No NIGHT1_KNIFE_IMMUNITY card to choose', 'PERK_NOT_OWNED'),
+    )
     await w.get('[data-testid="ready-btn"]').trigger('click')
     await flushPromises()
     await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
     await flushPromises()
-    expect(w.get('[data-testid="perk-sheet-error"]').text()).toBe('You do not own this card')
+    expect(w.get('[data-testid="perk-sheet-error"]').text()).toBe('你沒有這張卡')
     expect(w.find('[data-testid="perk-sheet"]').exists()).toBe(true)
     expect(roomService.setReady).not.toHaveBeenCalled()
   })

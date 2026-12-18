@@ -801,6 +801,16 @@ export default {
     notSeated: 'Not seated',
     ofPlayers: '/ {n} players',
     perkBuy: 'Buy',
+    perkErrors: {
+      ROOM_NOT_FOUND: 'Room not found',
+      ROOM_NOT_OPEN: 'The game has started; perks can no longer be bought or chosen',
+      PERKS_DISABLED: 'Perks are disabled in this room',
+      NOT_IN_ROOM: 'You are not in this room',
+      INSUFFICIENT_CREDITS: 'Not enough coins',
+      PERK_NOT_FOUND: 'This perk does not exist',
+      PERK_NOT_OWNED: 'You do not have this card',
+      PERK_CHOICE: 'One first-night card (immunity / knife / poison) per game',
+    },
     perkLoadFailed: 'Could not load your perks. Try again.',
     perkSub: 'An unused perk stays for the next game. Choose which to use when you get ready.',
     perksOffNote:

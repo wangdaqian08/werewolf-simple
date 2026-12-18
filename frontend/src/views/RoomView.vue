@@ -420,12 +420,13 @@ const usingText = computed(() => {
   return names.length ? names.join(' ＋ ') : t('room.perkUsingNone')
 })
 
+// Perk failures carry a stable code; show its translation, never the backend's English text.
 function perkErrorMessage(err: unknown): string {
-  if (axios.isAxiosError(err)) {
-    const msg = (err.response?.data as { error?: string } | undefined)?.error
-    if (msg) return msg
-  }
-  return t('room.actionFailed')
+  const code = axios.isAxiosError(err)
+    ? (err.response?.data as { code?: string } | undefined)?.code
+    : undefined
+  const key = `room.perkErrors.${code}`
+  return code && i18n.global.te(key) ? t(key) : t('room.actionFailed')
 }
 
 // Role-pick failures carry a stable code; show its translation, never the backend's English text.

@@ -269,23 +269,26 @@ Links:
 
 ## Too few coins for a perk — `frontend/src/views/RoomView.vue` (`handleBuyPerk`)
 
-Rule: after a refusal with code `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); any other refusal shows the backend message as before.
+Rule: after a refusal with code `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); any other refusal shows the translation of its code (`room.perkErrors.*`), and 操作失敗 (`room.actionFailed`) for an unknown or missing code. The backend's English text is never shown.
 
 Links:
 
-- Backend: `PerkController` buy sends `code: INSUFFICIENT_CREDITS`.
+- Backend: `PerkController` buy sends `code: INSUFFICIENT_CREDITS`; every refusal of buy and choose has a code.
+- The choose sheet's error (`perk-sheet-error`) uses the same translation; 点将卡 refusals use `rolePick.errors.*` the same way.
 - Same text and button as the 投票傾向 shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
 - The 点将卡 去充值 in the same room opens the same sheet (`RolePickPanel` `topUp` → `buyFor`).
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
 | fails | Refused: too few coins | 「金幣不足，還差 ◈N」 from the server balance; 去充值 opens the sheet for the price | `FE/RoomViewPerks.test.ts › too few coins: says how many are missing from the server balance, and 去充值 opens the sheet for the price` |
-| fails | Refused for another reason | The backend message; no 去充值 | `FE/RoomViewPerks.test.ts › other refusals show no 去充值 button` |
+| fails | Refused for another reason | The translation of the code; no 去充值 | `FE/RoomViewPerks.test.ts › other refusals show the translated code and no 去充值 button` |
+| fails | Refused with an unknown or missing code | 操作失敗, never the backend text | `FE/RoomViewPerks.test.ts › an unknown or missing code shows 操作失敗, never the backend text` |
 | slow | The balance read after the refusal is slow | Cards stay off until the message shows | `FE/RoomViewPerks.test.ts › a slow balance read after a too-few-coins refusal keeps the cards off until the message shows` |
-| order | The balance read after the refusal already covers the price | The backend message; no 去充值 | `FE/RoomViewPerks.test.ts › too few coins, but the server balance now covers the price: the backend message, no 去充值` |
+| order | The balance read after the refusal already covers the price | 「金幣不足」 (the code's translation); no 去充值 | `FE/RoomViewPerks.test.ts › too few coins, but the server balance now covers the price: the translated text, no 去充值` |
 | teardown | The room unmounts during the balance read | Nothing | N/A — the message only sets this view's refs; nothing navigates |
 | two-at-once | A second tap while the first request is on its way | Not possible | N/A — `perkBusy` disables every 購買 button while one request is on its way |
 | wrong-caller | Guest taps 去充值 | The sheet blocks them | `FE/BuyCreditsSheet.test.ts › a guest sees the note and sends no checkout request` |
+| rule | Every code the backend sends | Has a zh and an en text | `FE/RoomViewPerks.test.ts › every perk error code has a zh and an en text` |
 | rule | Backend code for the refusal | `INSUFFICIENT_CREDITS` | `BE/integration/controller/PerkControllerTest.kt › POST buy returns 400 with code INSUFFICIENT_CREDITS when the player has too few credits` |
 
 ## Perk cards (道具) — `backend/.../service/PerkService.kt` (`buy`, `choose`, `releaseForUser`, `onGameStart`), `PerkSettlementService.kt`
@@ -355,7 +358,7 @@ Links:
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
 | fails | Reading the counts on 準備 fails | A message; not ready | `FE/RoomViewPerks.test.ts › the counts fail to load on 準備: a message, and no ready` |
-| fails | Saving the choice fails | A message in the sheet; not ready | `FE/RoomViewPerks.test.ts › a refused choice shows the message and does not get ready` |
+| fails | Saving the choice fails | The code's translation in the sheet; not ready | `FE/RoomViewPerks.test.ts › a refused choice shows the message and does not get ready` |
 | slow | Reading the counts on 準備 is slow | 準備 is off until it answers; one ready | `FE/RoomViewPerks.test.ts › a slow count read on 準備 keeps the button off and sends ready once` |
 | order | A buy answers | The count is read again from the server | `FE/RoomViewPerks.test.ts › after a buy the count comes from the server` |
 | teardown | The game starts while the sheet is open | Nothing | N/A — the room view and its sheet unmount on the route change; a late answer only sets their refs |
