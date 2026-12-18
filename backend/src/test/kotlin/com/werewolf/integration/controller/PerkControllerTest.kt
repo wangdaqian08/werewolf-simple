@@ -18,6 +18,7 @@ import com.werewolf.model.PlayerRole
 import com.werewolf.repository.PerkActivationRepository
 import com.werewolf.repository.PerkRepository
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
+import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
 import com.werewolf.service.WalletService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -102,11 +103,11 @@ class PerkControllerTest {
         )
     }
 
-    private fun buy(token: String, roomId: Int, perkCode: String = PERK_NIGHT1_IMMUNITY, requestId: String? = null) =
+    private fun buy(token: String, roomId: Int, perkCode: String = PERK_NIGHT1_IMMUNITY, requestId: String = "req-${java.util.UUID.randomUUID()}") =
         restTemplate.postForEntity(
             BUY_URL,
             HttpEntity(
-                mapOf("roomId" to roomId, "perkCode" to perkCode) + (requestId?.let { mapOf("requestId" to it) } ?: emptyMap()),
+                mapOf("roomId" to roomId, "perkCode" to perkCode, "requestId" to requestId),
                 headers(token),
             ),
             Map::class.java,
@@ -201,6 +202,66 @@ class PerkControllerTest {
         assertThat(walletService.balance(userId)).isEqualTo(before - price)
         assertThat(body(other)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
         assertThat(walletService.balance(otherId)).isEqualTo(otherBefore - price)
+    }
+
+    @Test
+    fun `POST buy without a valid request id is 400 and charges nothing`() {
+        val (token, userId) = login("PerkNoId")
+        val (roomId, _) = createRoom(token)
+        walletService.credit(userId, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val before = walletService.balance(userId)
+
+        val missing = restTemplate.postForEntity(
+            BUY_URL, HttpEntity(mapOf("roomId" to roomId, "perkCode" to PERK_NIGHT1_IMMUNITY), headers(token)), Map::class.java,
+        )
+        val empty = buy(token, roomId, requestId = "")
+        val tooLong = buy(token, roomId, requestId = "x".repeat(65))
+
+        listOf(missing, empty, tooLong).forEach { assertThat(it.statusCode).isEqualTo(HttpStatus.BAD_REQUEST) }
+        assertThat(body(empty)["code"]).isEqualTo("PERK_REQUEST_INVALID")
+        assertThat(body(tooLong)["code"]).isEqualTo("PERK_REQUEST_INVALID")
+        assertThat(walletService.balance(userId)).isEqualTo(before)
+        assertThat(perkActivationRepository.findByUserIdAndStatus(userId, PerkActivationStatus.OWNED)).isEmpty()
+    }
+
+    @Test
+    fun `POST buy with a used request id for another card is 400 and charges nothing`() {
+        val (token, userId) = login("PerkIdOther")
+        val (roomId, _) = createRoom(token)
+        if (perkRepository.findById(PERK_NIGHT1_KNIFE_IMMUNITY).isEmpty) {
+            perkRepository.save(Perk(perkCode = PERK_NIGHT1_KNIFE_IMMUNITY, name = "Knife", description = "test", priceCredits = 30))
+        }
+        walletService.credit(userId, 200, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val requestId = "req-${System.nanoTime()}"
+        assertThat(buy(token, roomId, PERK_NIGHT1_IMMUNITY, requestId).statusCode).isEqualTo(HttpStatus.OK)
+        val after = walletService.balance(userId)
+
+        val other = buy(token, roomId, PERK_NIGHT1_KNIFE_IMMUNITY, requestId)
+
+        assertThat(other.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
+        assertThat(body(other)["code"]).isEqualTo("PERK_REQUEST_INVALID")
+        assertThat(walletService.balance(userId)).isEqualTo(after)
+    }
+
+    @Test
+    fun `the same card bought again after it was used, with a new request id, is charged again and gives a new card`() {
+        val (token, userId) = login("PerkAgain")
+        val (roomId, _) = createRoom(token)
+        walletService.credit(userId, 200, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val price = perkRepository.findById(PERK_NIGHT1_IMMUNITY).orElseThrow().priceCredits
+        val before = walletService.balance(userId)
+        assertThat(buy(token, roomId, requestId = "req-a-${System.nanoTime()}").statusCode).isEqualTo(HttpStatus.OK)
+        // The card saved its holder in a game: used up.
+        perkActivationRepository.findByUserIdAndStatus(userId, PerkActivationStatus.OWNED).single().let {
+            it.status = PerkActivationStatus.CONSUMED
+            perkActivationRepository.save(it)
+        }
+
+        val again = buy(token, roomId, requestId = "req-b-${System.nanoTime()}")
+
+        assertThat(again.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(body(again)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(userId)).isEqualTo(before - 2 * price)
     }
 
     @Test

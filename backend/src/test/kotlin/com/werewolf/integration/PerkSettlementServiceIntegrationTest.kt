@@ -99,7 +99,7 @@ class PerkSettlementServiceIntegrationTest {
     /** Full purchase path: fund 100, buy (-30) and choose, bind to [gameId] with [role]. */
     private fun activateAndBind(userId: String, roomId: Int, gameId: Int, role: PlayerRole): PerkActivation {
         fund(userId, 100)
-        perkService.buy(userId, roomId, PERK_NIGHT1_IMMUNITY)
+        perkService.buy(userId, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString())
         perkService.choose(userId, roomId, listOf(PERK_NIGHT1_IMMUNITY))
         perkService.onGameStart(
             roomId, gameId,
@@ -126,7 +126,7 @@ class PerkSettlementServiceIntegrationTest {
             val roomId = newRoom(user)
             val gameId = nextGameId()
             fund(user, 100)
-            perkService.buy(user, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+            perkService.buy(user, roomId, PERK_NIGHT1_CHECK_IMMUNITY, java.util.UUID.randomUUID().toString())
             perkService.choose(user, roomId, listOf(PERK_NIGHT1_CHECK_IMMUNITY))
             val players = listOf(
                 GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = holderRole),
@@ -596,7 +596,7 @@ class PerkSettlementServiceIntegrationTest {
         val roomId = newRoom(user)
         val gameId = nextGameId()
         fund(user, 100)
-        perkService.buy(user, roomId, PERK_NIGHT1_IMMUNITY) // -30
+        perkService.buy(user, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString()) // -30
         perkService.choose(user, roomId, listOf(PERK_NIGHT1_IMMUNITY))
         val pick = perkActivationRepository.save(
             PerkActivation(roomId = roomId, userId = user, perkCode = "ROLE_PICK_WOLF", pricePaid = 20),

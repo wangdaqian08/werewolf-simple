@@ -357,7 +357,7 @@ interface PerkActivationRepository : JpaRepository<PerkActivation, Int> {
 
     fun findTop50ByUserIdOrderByCreatedAtDesc(userId: String): List<PerkActivation>
     fun findByUserIdAndGameIdOrderByCreatedAtDesc(userId: String, gameId: Int): List<PerkActivation>
-    fun existsByUserIdAndRequestId(userId: String, requestId: String): Boolean
+    fun findFirstByUserIdAndRequestId(userId: String, requestId: String): PerkActivation?
 
     fun findByRoomId(roomId: Int): List<PerkActivation>
     fun deleteByRoomId(roomId: Int): Long

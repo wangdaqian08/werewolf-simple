@@ -92,7 +92,7 @@ class PerkServiceIntegrationTest {
 
     /** Buy each card, then choose them all for [roomId]. */
     private fun use(userId: String, roomId: Int, vararg codes: String) {
-        codes.forEach { perkService.buy(userId, roomId, it) }
+        codes.forEach { perkService.buy(userId, roomId, it, java.util.UUID.randomUUID().toString()) }
         perkService.choose(userId, roomId, codes.toList())
     }
 
@@ -152,7 +152,7 @@ class PerkServiceIntegrationTest {
         val roomId = newRoom(host)
         fund(host, 100)
 
-        perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString())
 
         assertThat(walletService.balance(host)).isEqualTo(70)
         assertThat(owned(host)).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
@@ -172,9 +172,9 @@ class PerkServiceIntegrationTest {
         val roomId = newRoom(host)
         fund(host, 100)
 
-        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
-        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
-        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY, java.util.UUID.randomUUID().toString())
 
         assertThat(owned(host)).isEqualTo(mapOf(PERK_NIGHT1_POISON_IMMUNITY to 2, PERK_NIGHT1_KNIFE_IMMUNITY to 1))
         assertThat(walletService.balance(host)).isEqualTo(30)
@@ -188,7 +188,7 @@ class PerkServiceIntegrationTest {
         val roomId = newRoom(host)
         fund(host, 10) // perk costs 30
 
-        assertThatThrownBy { perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY) }
+        assertThatThrownBy { perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString()) }
             .isInstanceOf(InsufficientCreditsException::class.java)
         assertThat(walletService.balance(host)).isEqualTo(10)
         assertThat(perkActivationRepository.findAll().filter { it.userId == host }).isEmpty()
@@ -203,7 +203,7 @@ class PerkServiceIntegrationTest {
 
         val pool = Executors.newFixedThreadPool(2)
         val go = CountDownLatch(1)
-        repeat(2) { pool.submit { go.await(); perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY) } }
+        repeat(2) { pool.submit { go.await(); perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString()) } }
         go.countDown()
         pool.shutdown()
         assertThat(pool.awaitTermination(20, TimeUnit.SECONDS)).isTrue()
@@ -236,10 +236,10 @@ class PerkServiceIntegrationTest {
         val host = newUser("h")
         val open = newRoom(host)
         fund(host, 100)
-        perkService.buy(host, open, PERK_NIGHT1_IMMUNITY)
+        perkService.buy(host, open, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString())
         val closed = newRoom(host, perksAllowed = false)
 
-        assertThatThrownBy { perkService.buy(host, closed, PERK_NIGHT1_IMMUNITY) }
+        assertThatThrownBy { perkService.buy(host, closed, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString()) }
             .isInstanceOf(PerksDisabledException::class.java)
         assertThatThrownBy { perkService.choose(host, closed, listOf(PERK_NIGHT1_IMMUNITY)) }
             .isInstanceOf(PerksDisabledException::class.java)
@@ -253,12 +253,12 @@ class PerkServiceIntegrationTest {
         val host = newUser("h")
         val roomId = newRoom(host)
         fund(host, 100)
-        perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString())
         val room = roomRepository.findById(roomId).orElseThrow()
         room.status = RoomStatus.IN_GAME
         roomRepository.save(room)
 
-        assertThatThrownBy { perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY) }
+        assertThatThrownBy { perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString()) }
             .isInstanceOf(RoomNotOpenException::class.java)
         assertThatThrownBy { perkService.choose(host, roomId, listOf(PERK_NIGHT1_IMMUNITY)) }
             .isInstanceOf(RoomNotOpenException::class.java)
@@ -272,7 +272,7 @@ class PerkServiceIntegrationTest {
         val roomId = newRoom(a)
         fund(a, 100)
         listOf("ROLE_PICK_WOLF", com.werewolf.service.PERK_VOTE_INSIGHT).forEach { code ->
-            assertThatThrownBy { perkService.buy(a, roomId, code) }.isInstanceOf(PerkNotFoundException::class.java)
+            assertThatThrownBy { perkService.buy(a, roomId, code, java.util.UUID.randomUUID().toString()) }.isInstanceOf(PerkNotFoundException::class.java)
             assertThatThrownBy { perkService.choose(a, roomId, listOf(code)) }.isInstanceOf(PerkNotFoundException::class.java)
         }
         assertThat(walletService.balance(a)).isEqualTo(100)
@@ -284,7 +284,7 @@ class PerkServiceIntegrationTest {
         val host = newUser("h")
         val roomId = newRoom(host)
         fund(host, 100)
-        perkService.buy(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY, java.util.UUID.randomUUID().toString())
 
         assertThatThrownBy { perkService.choose(host, roomId, listOf(PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY)) }
             .isInstanceOf(PerkNotOwnedException::class.java)
@@ -298,8 +298,8 @@ class PerkServiceIntegrationTest {
         val host = newUser("h")
         val roomId = newRoom(host)
         fund(host, 100)
-        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
-        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
 
         assertThatThrownBy { perkService.choose(host, roomId, listOf(PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)) }
             .isInstanceOf(PerkChoiceException::class.java)
@@ -325,8 +325,8 @@ class PerkServiceIntegrationTest {
         val host = newUser("h")
         val roomId = newRoom(host)
         fund(host, 100)
-        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
-        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
 
         perkService.choose(host, roomId, listOf(PERK_NIGHT1_KNIFE_IMMUNITY))
         perkService.choose(host, roomId, listOf(PERK_NIGHT1_POISON_IMMUNITY))
@@ -346,8 +346,8 @@ class PerkServiceIntegrationTest {
         val host = newUser("h")
         val roomId = newRoom(host)
         fund(host, 100)
-        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
-        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_KNIFE_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
 
         val pool = Executors.newFixedThreadPool(2)
         val go = CountDownLatch(1)
@@ -368,9 +368,9 @@ class PerkServiceIntegrationTest {
         val host = newUser("h")
         val roomId = newRoom(host)
         fund(host, 200)
-        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
-        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY)
-        perkService.buy(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
+        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.buy(host, roomId, PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.buy(host, roomId, PERK_NIGHT1_CHECK_IMMUNITY, java.util.UUID.randomUUID().toString())
         perkService.choose(host, roomId, listOf(PERK_NIGHT1_POISON_IMMUNITY))
 
         val inv = perkService.inventory(host, roomId)

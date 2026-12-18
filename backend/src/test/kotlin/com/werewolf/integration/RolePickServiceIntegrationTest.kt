@@ -91,7 +91,7 @@ class RolePickServiceIntegrationTest {
         val host = newUser("h"); val roomId = newRoom(host); fund(host, 100)
         if (perkRepository.findById(com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY).isEmpty)
             perkRepository.save(Perk(perkCode = com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY, name = "p", description = "t", priceCredits = 20))
-        perkService.buy(host, roomId, com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY)
+        perkService.buy(host, roomId, com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY, java.util.UUID.randomUUID().toString())
         perkService.choose(host, roomId, listOf(com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY))
 
         val view = rolePickService.choose(host, roomId, RolePickChoice.WOLF)

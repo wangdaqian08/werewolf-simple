@@ -123,12 +123,12 @@ class PerkService(
 
     /**
      * Buy one card: the payment and the OWNED row are one transaction. Cards already owned are kept.
-     * The same [requestId] again fails on the unique index before any charge; see [boughtWith].
+     * The same [requestId] again fails on the unique index before any charge; see [cardBoughtWith].
      */
     @Transactional
-    fun buy(userId: String, roomId: Int, perkCode: String, requestId: String? = null) {
+    fun buy(userId: String, roomId: Int, perkCode: String, requestId: String) {
         if (perkCode !in KEPT_PERK_CODES) throw PerkNotFoundException("Unknown perk: $perkCode")
-        if (requestId != null && requestId.length > 64) throw PerkChoiceException("requestId is longer than 64")
+        if (requestId.length !in 1..64) throw PerkRequestInvalidException("requestId must be 1-64 characters")
         openRoomFor(userId, roomId, lock = false)
         val perk = perkRepository.findById(perkCode).orElse(null)?.takeIf { it.active }
             ?: throw PerkNotFoundException("Unknown perk: $perkCode")
@@ -141,10 +141,10 @@ class PerkService(
         log.info("[perk] buy room={} user={} perk={} price={}", roomId, userId, perkCode, perk.priceCredits)
     }
 
-    /** True when this player already bought a card with [requestId] (the retry of a buy whose answer was lost). */
+    /** The card this player already bought with [requestId] (the retry of a buy whose answer was lost), or null. */
     @Transactional(readOnly = true)
-    fun boughtWith(userId: String, requestId: String): Boolean =
-        perkActivationRepository.existsByUserIdAndRequestId(userId, requestId)
+    fun cardBoughtWith(userId: String, requestId: String): String? =
+        perkActivationRepository.findFirstByUserIdAndRequestId(userId, requestId)?.perkCode
 
     /**
      * Replace the caller's choice for [roomId] with [perkCodes] (empty = no card): the cards chosen
@@ -341,5 +341,7 @@ class PerkService(
 class PerkNotFoundException(message: String) : RuntimeException(message)
 class PerkNotOwnedException(message: String) : RuntimeException(message)
 class PerkChoiceException(message: String) : RuntimeException(message)
+/** A buy with no usable request id, or a used id sent for another card. */
+class PerkRequestInvalidException(message: String) : RuntimeException(message)
 class PerksDisabledException(message: String) : RuntimeException(message)
 class InsufficientCreditsException(message: String) : RuntimeException(message)

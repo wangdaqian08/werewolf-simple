@@ -798,6 +798,7 @@ export default {
       PERK_NOT_FOUND: '沒有這種道具',
       PERK_NOT_OWNED: '你沒有這張卡',
       PERK_CHOICE: '免死、免刀、免毒一局只能用一張',
+      PERK_REQUEST_INVALID: '請重新整理頁面後再試',
     },
     perkLoadFailed: '讀取道具失敗，請再試一次',
     perkSub: '沒用上的道具下一局還能用。準備時選這一局用哪張。',

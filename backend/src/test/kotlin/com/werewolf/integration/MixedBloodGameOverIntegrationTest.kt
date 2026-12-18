@@ -178,7 +178,7 @@ class MixedBloodGameOverIntegrationTest {
             assertThat(post(ROLE_PICK_URL, t, mapOf("roomId" to roomId, "choice" to choice.name)).statusCode)
                 .describedAs("$choice card bought").isEqualTo(HttpStatus.OK)
             if (i == immunityFor) {
-                assertThat(post(PERK_BUY_URL, t, mapOf("roomId" to roomId, "perkCode" to immunityCode)).statusCode)
+                assertThat(post(PERK_BUY_URL, t, mapOf("roomId" to roomId, "perkCode" to immunityCode, "requestId" to "buy-$i")).statusCode)
                     .describedAs("首夜免死 bought").isEqualTo(HttpStatus.OK)
                 assertThat(post(PERK_CHOOSE_URL, t, mapOf("roomId" to roomId, "perkCodes" to listOf(immunityCode))).statusCode)
                     .describedAs("首夜免死 chosen").isEqualTo(HttpStatus.OK)

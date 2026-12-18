@@ -811,6 +811,7 @@ export default {
       PERK_NOT_FOUND: 'This perk does not exist',
       PERK_NOT_OWNED: 'You do not have this card',
       PERK_CHOICE: 'One first-night card (immunity / knife / poison) per game',
+      PERK_REQUEST_INVALID: 'Please reload the page and try again',
     },
     perkLoadFailed: 'Could not load your perks. Try again.',
     perkSub: 'An unused perk stays for the next game. Choose which to use when you get ready.',

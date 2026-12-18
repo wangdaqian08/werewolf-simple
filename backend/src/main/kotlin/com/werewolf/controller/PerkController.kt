@@ -4,6 +4,7 @@ import com.werewolf.service.InsufficientCreditsException
 import com.werewolf.service.PerkNotFoundException
 import com.werewolf.service.PerkService
 import com.werewolf.service.PerkChoiceException
+import com.werewolf.service.PerkRequestInvalidException
 import com.werewolf.service.PerkNotOwnedException
 import com.werewolf.service.PerksDisabledException
 import com.werewolf.service.PlayerNotInRoomException
@@ -18,7 +19,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 
-data class PerkActionRequest(val roomId: Int, val perkCode: String, val requestId: String? = null)
+data class PerkActionRequest(val roomId: Int, val perkCode: String, val requestId: String)
 data class PerkChooseRequest(val roomId: Int, val perkCodes: List<String>)
 data class RolePickRequest(val roomId: Int, val choice: RolePickChoice)
 
@@ -48,7 +49,8 @@ class PerkController(private val perkService: PerkService, private val rolePickS
                 perkService.buy(userId, body.roomId, body.perkCode, body.requestId)
             } catch (e: DataIntegrityViolationException) {
                 // The same request id again: that buy went through once already, so answer as for it.
-                if (body.requestId == null || !perkService.boughtWith(userId, body.requestId)) throw e
+                val bought = perkService.cardBoughtWith(userId, body.requestId) ?: throw e
+                if (bought != body.perkCode) throw PerkRequestInvalidException("requestId was used for $bought")
             }
             perkService.inventory(userId, body.roomId)
         }
@@ -85,6 +87,7 @@ class PerkController(private val perkService: PerkService, private val rolePickS
             is PerkNotFoundException -> "PERK_NOT_FOUND"
             is PerkNotOwnedException -> "PERK_NOT_OWNED"
             is PerkChoiceException -> "PERK_CHOICE"
+            is PerkRequestInvalidException -> "PERK_REQUEST_INVALID"
             else -> throw e
         }
         ResponseEntity.badRequest().body(mapOf("error" to e.message, "code" to code))

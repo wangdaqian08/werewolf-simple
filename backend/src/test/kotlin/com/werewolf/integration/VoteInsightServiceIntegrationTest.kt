@@ -264,7 +264,7 @@ class VoteInsightServiceIntegrationTest {
         roomPlayerRepository.save(RoomPlayer(roomId = roomId, userId = me, host = true))
         fund(price)
 
-        assertThatThrownBy { perkService.buy(me, roomId, PERK_VOTE_INSIGHT) }
+        assertThatThrownBy { perkService.buy(me, roomId, PERK_VOTE_INSIGHT, java.util.UUID.randomUUID().toString()) }
             .isInstanceOf(com.werewolf.service.PerkNotFoundException::class.java)
         assertThat(walletService.balance(me)).isEqualTo(price)
     }
