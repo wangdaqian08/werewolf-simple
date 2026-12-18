@@ -105,6 +105,15 @@
         </section>
       </template>
 
+      <section v-if="myCards.length" class="result-perks" data-testid="result-perks">
+        <b class="result-perks-title">{{ $t('result.perks') }}</b>
+        <div v-for="(c, i) in myCards" :key="i" data-testid="result-perk">
+          {{ c.perkName }}：<span :class="c.status === 'CONSUMED' ? 'perk-used' : 'perk-back'">{{
+            $t(c.status === 'CONSUMED' ? 'result.perkUsed' : 'result.perkBack')
+          }}</span>
+        </div>
+      </section>
+
       <button class="btn btn-danger play-again-btn" data-testid="play-again" @click="goLobby">
         {{ $t('result.playAgain') }}
       </button>
@@ -114,12 +123,13 @@
 
 <script lang="ts" setup>
 import { getLocale, t } from '@/i18n'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '@/stores/gameStore'
 import { useUserStore } from '@/stores/userStore'
 import { gameService } from '@/services/gameService'
-import type { GamePlayer } from '@/types'
+import { walletService } from '@/services/walletService'
+import type { GamePlayer, MyPerkActivation } from '@/types'
 import TaskLine from '@/components/TaskLine.vue'
 import { isWolfRole, roleName } from '@/utils/roleDefinitions.ts'
 
@@ -128,9 +138,26 @@ const router = useRouter()
 const gameStore = useGameStore()
 const userStore = useUserStore()
 
+// 本局道具: my cards bound to this game (not 点将卡 / 投票倾向), from my history on the server.
+const CARD_CODES = [
+  'NIGHT1_IMMUNITY',
+  'NIGHT1_KNIFE_IMMUNITY',
+  'NIGHT1_POISON_IMMUNITY',
+  'NIGHT1_CHECK_IMMUNITY',
+]
+const myCards = ref<MyPerkActivation[]>([])
+
 onMounted(async () => {
   const gameId = Number(route.params.gameId)
   if (gameId) {
+    walletService
+      .getMyPerks()
+      .then((rows) => {
+        myCards.value = rows.filter((r) => r.gameId === gameId && CARD_CODES.includes(r.perkCode))
+      })
+      .catch(() => {
+        /* no block; the rest of the page works */
+      })
     const state = await gameService.getState(gameId.toString())
     gameStore.setState(state)
   }
@@ -372,6 +399,35 @@ function goLobby() {
 
 .result-wolves .reveal-wolf .reveal-role {
   color: #ff8a80;
+}
+
+/* ── 本局道具 ─────────────────────────────────────────────────────────── */
+.result-perks {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border-l);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  margin-bottom: 1rem;
+}
+
+.result-perks-title {
+  font-family: 'Noto Serif SC', serif;
+  font-size: 16px;
+}
+
+.perk-used {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.perk-back {
+  color: var(--gold);
+  font-weight: 700;
 }
 
 /* ── Settlement ─────────────────────────────────────────────────────── */

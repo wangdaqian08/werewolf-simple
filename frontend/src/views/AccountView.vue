@@ -87,9 +87,31 @@
           <p v-else-if="!loading" class="empty">{{ $t('account.noTx') }}</p>
         </section>
 
+        <!-- ── My perks: unused cards per kind, from the server ─────────── -->
+        <section class="section" data-testid="account-cards">
+          <h2 class="section-title">{{ $t('account.myCards') }}</h2>
+          <p v-if="cardsError" class="error-msg">{{ $t('account.myCardsFail') }}</p>
+          <template v-else-if="cards">
+            <ul class="rows">
+              <li
+                v-for="c in cards"
+                :key="c.perkCode"
+                class="row"
+                :data-testid="`my-card-${c.perkCode}`"
+              >
+                <div class="row-main">
+                  <span class="row-name">{{ c.name }}</span
+                  ><b>×{{ c.n }}</b>
+                </div>
+              </li>
+            </ul>
+            <p class="empty">{{ $t('account.myCardsHint') }}</p>
+          </template>
+        </section>
+
         <!-- ── Section 2: perk history ─────────────────────────────────── -->
         <section class="section" data-testid="account-perks">
-          <h2 class="section-title">{{ $t('account.perks') }}</h2>
+          <h2 class="section-title">{{ $t('account.perkHistory') }}</h2>
           <p v-if="perksError" class="error-msg">{{ $t('account.perksFail') }}</p>
           <ul v-else-if="perks.length > 0" class="rows">
             <li
@@ -113,7 +135,7 @@
                 </span>
               </div>
               <div class="row-sub">
-                <span>◈{{ perk.pricePaid }}</span>
+                <span v-if="perk.pricePaid > 0">◈{{ perk.pricePaid }}</span>
                 <span class="dates">
                   <span class="nowrap" data-testid="perk-created">{{
                     fmtDate(perk.createdAt)
@@ -254,6 +276,7 @@ import { walletService } from '@/services/walletService'
 import { paymentService, type PaymentOrderStatus } from '@/services/paymentService'
 import { adminService } from '@/services/adminService'
 import { userService } from '@/services/userService'
+import { roomService } from '@/services/roomService'
 import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
 import StatsCard from '@/components/StatsCard.vue'
 import type {
@@ -273,6 +296,8 @@ const loading = ref(false)
 const wallet = ref<Wallet | null>(null)
 const stats = ref<UserStats | null>(null)
 const perks = ref<MyPerkActivation[]>([])
+const cards = ref<{ perkCode: string; name: string; n: number }[] | null>(null)
+const cardsError = ref(false)
 const orders = ref<PaymentOrderSummary[]>([])
 const ordersPage = ref(0)
 const ordersHasMore = ref(false)
@@ -298,10 +323,11 @@ const TX_LABELS: Record<CreditTxType, string> = {
 }
 
 const PERK_STATUS_LABELS: Record<PerkActivationStatus, string> = {
+  OWNED: 'account.perk.OWNED',
   ACTIVE: 'account.perk.ACTIVE',
   CONSUMED: 'account.perk.CONSUMED',
+  RETURNED: 'account.perk.RETURNED',
   REFUNDED: 'account.perk.REFUNDED',
-  VOID: 'account.perk.VOID',
 }
 
 const ORDER_STATUS_LABELS: Record<PaymentOrderSummary['status'], string> = {
@@ -358,6 +384,17 @@ onMounted(async () => {
       })
       .catch(() => {
         perksError.value = true
+      }),
+    Promise.all([roomService.getPerks(), roomService.getPerkInventory()])
+      .then(([catalog, inv]) => {
+        cards.value = catalog.map((p) => ({
+          perkCode: p.perkCode,
+          name: p.name,
+          n: inv.owned[p.perkCode] ?? 0,
+        }))
+      })
+      .catch(() => {
+        cardsError.value = true
       }),
     // A failed stats load just hides the card.
     userService
@@ -698,13 +735,17 @@ async function recheckProcessing(list: PaymentOrderSummary[]) {
   color: var(--gold);
 }
 
-.status-consumed,
-.status-void {
+.status-consumed {
   color: var(--muted);
 }
 
-.status-refunded {
+.status-refunded,
+.status-owned {
   color: var(--green);
+}
+
+.status-returned {
+  color: var(--gold);
 }
 
 .account-card > .guest-note {

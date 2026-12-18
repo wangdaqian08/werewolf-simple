@@ -17,6 +17,7 @@ import type {
   KnownCamp,
   LoginResponse,
   MyPerkActivation,
+  Perk,
   NightPhaseState,
   PaymentOrderSummary,
   PlayerReview,
@@ -1318,21 +1319,21 @@ export const MOCK_WALLET: Wallet = {
   ],
 }
 
-// Covers all four activation statuses so the account e2e spec can assert each badge.
+// Covers every status the account page shows, so the account e2e spec can assert each badge.
 export const MOCK_MY_PERKS: MyPerkActivation[] = [
   {
     perkCode: 'NIGHT1_IMMUNITY',
     perkName: '首夜免死',
     status: 'ACTIVE',
-    pricePaid: 30,
+    pricePaid: 50,
     roomId: 1,
     gameId: 101,
     createdAt: '2026-06-10T20:00:00',
     settledAt: null,
   },
   {
-    perkCode: 'NIGHT1_IMMUNITY',
-    perkName: '首夜免死',
+    perkCode: 'NIGHT1_KNIFE_IMMUNITY',
+    perkName: '首夜免刀',
     status: 'CONSUMED',
     pricePaid: 30,
     roomId: 2,
@@ -1341,24 +1342,63 @@ export const MOCK_MY_PERKS: MyPerkActivation[] = [
     settledAt: '2026-06-09T22:00:00',
   },
   {
-    perkCode: 'NIGHT1_IMMUNITY',
-    perkName: '首夜免死',
-    status: 'VOID',
-    pricePaid: 30,
+    perkCode: 'NIGHT1_POISON_IMMUNITY',
+    perkName: '首夜免毒',
+    status: 'RETURNED',
+    pricePaid: 20,
     roomId: 3,
     gameId: 98,
     createdAt: '2026-06-08T20:00:00',
+    settledAt: '2026-06-08T22:00:00',
+  },
+  {
+    perkCode: 'NIGHT1_POISON_IMMUNITY',
+    perkName: '首夜免毒',
+    status: 'OWNED',
+    pricePaid: 0,
+    roomId: null,
+    gameId: null,
+    createdAt: '2026-06-08T22:00:00',
     settledAt: null,
   },
   {
-    perkCode: 'NIGHT1_IMMUNITY',
-    perkName: '首夜免死',
+    perkCode: 'ROLE_PICK_WOLF',
+    perkName: '点将卡·狼人',
     status: 'REFUNDED',
     pricePaid: 30,
     roomId: 4,
     gameId: 97,
     createdAt: '2026-06-07T20:00:00',
     settledAt: '2026-06-07T22:30:00',
+  },
+]
+
+// GET /perks: the room catalog, strongest first-night card first (V52 descriptions).
+export const MOCK_PERK_CATALOG: Perk[] = [
+  {
+    perkCode: 'NIGHT1_IMMUNITY',
+    name: '首夜免死',
+    description: '第一夜狼人的刀和女巫的毒都杀不死你（与被救无法区分）。没用上的道具留到下一局。',
+    priceCredits: 50,
+  },
+  {
+    perkCode: 'NIGHT1_KNIFE_IMMUNITY',
+    name: '首夜免刀',
+    description: '第一夜狼人的刀杀不死你（与被救无法区分）。没用上的道具留到下一局。',
+    priceCredits: 30,
+  },
+  {
+    perkCode: 'NIGHT1_POISON_IMMUNITY',
+    name: '首夜免毒',
+    description: '第一夜女巫的毒杀不死你。没用上的道具留到下一局。',
+    priceCredits: 20,
+  },
+  {
+    perkCode: 'NIGHT1_CHECK_IMMUNITY',
+    name: '首夜免查',
+    description:
+      '第一夜预言家查验你时，只会看到"无法查验"。拿到狼人也有效。通灵师、石像鬼的查验和机械狼的学习不受影响。没用上的道具留到下一局。',
+    priceCredits: 20,
   },
 ]
 

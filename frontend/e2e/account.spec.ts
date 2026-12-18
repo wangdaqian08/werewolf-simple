@@ -27,15 +27,18 @@ test('account page renders wallet, perk history and payment history', async ({ p
   await expect(page.getByTestId('account-payments')).toBeVisible()
   await expect(page.getByTestId('account-balance')).toContainText('250')
 
-  // Fixture-backed rows: ledger, all four perk statuses, one order.
+  // Fixture-backed rows: ledger, every perk status, one order.
   await expect(page.getByTestId('ledger-row').first()).toBeVisible()
-  await expect(page.getByTestId('perk-row')).toHaveCount(4)
+  await expect(page.getByTestId('perk-row')).toHaveCount(5)
   await expect(page.getByTestId('order-row')).toHaveCount(1)
 
   // Row content assertions (testid-only, no text selectors).
-  // MOCK_MY_PERKS[2] is VOID, MOCK_MY_PERKS[0] is ACTIVE.
-  await expect(page.getByTestId('perk-row').nth(0)).toContainText('啟用中')
-  await expect(page.getByTestId('perk-row').nth(2)).toContainText('未生效')
+  // MOCK_MY_PERKS[0] is ACTIVE, [2] RETURNED, [3] OWNED.
+  await expect(page.getByTestId('perk-row').nth(0)).toContainText('使用中')
+  await expect(page.getByTestId('perk-row').nth(2)).toContainText('沒有用上，保留')
+  await expect(page.getByTestId('perk-row').nth(3)).toContainText('未使用')
+  // 我的道具: counts from the mock inventory.
+  await expect(page.getByTestId('my-card-NIGHT1_POISON_IMMUNITY')).toContainText('×2')
   // The API lists paid orders only, so the mock has no unpaid checkout.
   await expect(page.getByTestId('order-row').first()).toContainText('A$9.99')
   await expect(page.getByTestId('order-row').first()).toContainText('已完成')

@@ -20,7 +20,6 @@ async function mountPanel(
     balance?: number | null
     locked?: boolean
     busy?: boolean
-    immunityPrice?: number | null
   } = {},
 ) {
   const router = createRouter({
@@ -34,7 +33,6 @@ async function mountPanel(
       balance: opts.balance === undefined ? 100 : opts.balance,
       locked: opts.locked ?? false,
       busy: opts.busy ?? false,
-      immunityPrice: opts.immunityPrice ?? null,
     },
     global: { plugins: [router] },
   })
@@ -131,13 +129,6 @@ describe('RolePickPanel', () => {
         .find('[data-testid="role-pick-draw-note"]')
         .exists(),
     ).toBe(false)
-  })
-
-  it('WOLF plus a held immunity perk shows the immunity hint with its price', async () => {
-    const w = await mountPanel({ view: view({ choice: 'WOLF' }), immunityPrice: 30 })
-    expect(w.find('[data-testid="role-pick-immunity-hint"]').text()).toContain('30')
-    const g = await mountPanel({ view: view({ choice: 'GOD' }), immunityPrice: 30 })
-    expect(g.find('[data-testid="role-pick-immunity-hint"]').exists()).toBe(false)
   })
 
   it('renders the top-up link outside the card button; a tap asks to top up with that card price', async () => {

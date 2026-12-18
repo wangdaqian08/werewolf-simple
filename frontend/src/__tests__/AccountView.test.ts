@@ -1,6 +1,6 @@
 /**
  * Component tests for AccountView (/account): the three sections + balance,
- * the four perk status badges, the guest payments gate (note shown, orders
+ * my perk counts, the perk status badges, the guest payments gate (note shown, orders
  * never fetched), back navigation, and the per-section error fallback when
  * the wallet fetch fails.
  */
@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
   isAdminMock: vi.fn(),
   getStatsMock: vi.fn(),
   requestRefundMock: vi.fn(),
+  getPerksMock: vi.fn(),
+  getInventoryMock: vi.fn(),
 }))
 
 vi.mock('@/services/walletService', () => ({
@@ -31,6 +33,9 @@ vi.mock('@/services/paymentService', () => ({
     getOrder: h.getOrderMock,
     requestRefund: h.requestRefundMock,
   },
+}))
+vi.mock('@/services/roomService', () => ({
+  roomService: { getPerks: h.getPerksMock, getPerkInventory: h.getInventoryMock },
 }))
 vi.mock('@/services/userService', () => ({
   userService: { getStats: h.getStatsMock },
@@ -167,6 +172,11 @@ describe('AccountView', () => {
       )
     h.isAdminMock.mockReset().mockResolvedValue(false)
     h.getStatsMock.mockReset().mockResolvedValue(MOCK_USER_STATS)
+    h.getPerksMock.mockReset().mockResolvedValue([
+      { perkCode: 'NIGHT1_IMMUNITY', name: '首夜免死', description: '', priceCredits: 50 },
+      { perkCode: 'NIGHT1_POISON_IMMUNITY', name: '首夜免毒', description: '', priceCredits: 20 },
+    ])
+    h.getInventoryMock.mockReset().mockResolvedValue({ owned: {}, chosen: [] })
   })
   afterEach(() => vi.clearAllMocks())
 
@@ -189,21 +199,50 @@ describe('AccountView', () => {
     expect(order.text()).toContain('已完成')
   })
 
-  it('renders the Chinese label for all four perk statuses', async () => {
+  it('renders the Chinese label for every perk status', async () => {
     h.getMyPerksMock.mockResolvedValue([
+      perk('OWNED'),
       perk('ACTIVE'),
       perk('CONSUMED'),
-      perk('VOID'),
+      perk('RETURNED'),
       perk('REFUNDED'),
     ])
     const { wrapper } = await mountAccount()
     const badges = wrapper.findAll('[data-testid="perk-status"]')
     expect(badges.map((b) => b.text())).toEqual([
-      '啟用中',
+      '未使用',
+      '使用中',
       '已使用',
-      '未生效（結算後退還）',
+      '沒有用上，保留',
       '已退還',
     ])
+  })
+
+  it('my perks: each card with ×N from the server', async () => {
+    h.getInventoryMock.mockResolvedValue({ owned: { NIGHT1_POISON_IMMUNITY: 2 }, chosen: [] })
+    const { wrapper } = await mountAccount()
+    const section = wrapper.get('[data-testid="account-cards"]')
+    expect(section.text()).toContain('我的道具')
+    expect(section.text()).not.toContain('背包')
+    expect(h.getInventoryMock).toHaveBeenCalledWith() // no room: all my cards
+    expect(wrapper.get('[data-testid="my-card-NIGHT1_IMMUNITY"]').text()).toBe('首夜免死×0')
+    expect(wrapper.get('[data-testid="my-card-NIGHT1_POISON_IMMUNITY"]').text()).toBe('首夜免毒×2')
+  })
+
+  it('a failed perk count read shows a message; the rest of the page works', async () => {
+    h.getInventoryMock.mockRejectedValue(new Error('network'))
+    const { wrapper } = await mountAccount()
+    expect(wrapper.get('[data-testid="account-cards"]').text()).toContain('無法加載我的道具')
+    expect(wrapper.find('[data-testid^="my-card-"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="account-balance"]').text()).toContain('250')
+  })
+
+  it('a card that came back costs nothing, so its row shows no price', async () => {
+    h.getMyPerksMock.mockResolvedValue([{ ...perk('OWNED'), pricePaid: 0 }, perk('RETURNED')])
+    const { wrapper } = await mountAccount()
+    const rows = wrapper.findAll('[data-testid="perk-row"]')
+    expect(rows[0]!.text()).not.toContain('◈')
+    expect(rows[1]!.text()).toContain('◈30')
   })
 
   it('guest: shows the payments note and never calls listOrders', async () => {
@@ -510,6 +549,7 @@ describe('AccountView', () => {
     expect(wrapper.find('[data-testid="account-wallet"]').exists()).toBe(false)
     expect(h.getWalletMock).not.toHaveBeenCalled()
     expect(h.getMyPerksMock).not.toHaveBeenCalled()
+    expect(h.getInventoryMock).not.toHaveBeenCalled()
     expect(h.listOrdersMock).not.toHaveBeenCalled()
   })
 })

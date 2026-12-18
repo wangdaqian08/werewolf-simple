@@ -66,13 +66,6 @@
         })
       }}
     </p>
-    <p
-      v-if="view.choice === 'WOLF' && immunityPrice !== null"
-      class="rp-note rp-note-red"
-      data-testid="role-pick-immunity-hint"
-    >
-      {{ $t('rolePick.immunityHint', { price: immunityPrice }) }}
-    </p>
   </section>
 </template>
 
@@ -86,7 +79,6 @@ const props = defineProps<{
   balance: number | null
   locked: boolean
   busy: boolean
-  immunityPrice: number | null
 }>()
 const emit = defineEmits<{
   choose: [choice: RolePickChoice]
@@ -267,9 +259,5 @@ function reason(c: PaidRolePick): string {
 .rp-note-gold {
   background: rgba(160, 120, 48, 0.1);
   color: #6e5220;
-}
-.rp-note-red {
-  background: rgba(181, 37, 26, 0.07);
-  color: var(--red);
 }
 </style>

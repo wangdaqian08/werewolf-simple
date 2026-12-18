@@ -10,7 +10,7 @@ export type Block =
   // function form = needs facts; hidden when facts are missing. `testid` marks a line tests look for.
   | { kind: 'line'; segs: Seg[] | ((f: HelpFacts) => Seg[]); testid?: string }
   | { kind: 'sub'; title: string; price?: string } // price = perk code shown beside the title
-  | { kind: 'seal'; cases: string[]; note?: string }
+  | { kind: 'seal'; cases: string[]; note?: string; title?: string } // title defaults to SEAL_TITLE
   | { kind: 'steps'; steps: Seg[][] }
   | { kind: 'prices'; codes: string[] } // labels from PERK_LABELS, numbers from facts
   | { kind: 'rewards' } // rows from facts.rewards
@@ -25,6 +25,14 @@ export interface HelpSection {
 }
 
 export const SEAL_TITLE = '沒生效，金幣全額退回'
+export const CARD_SEAL_TITLE = '沒用上，卡留到下一局'
+// A first-night card is never refunded in coins: unused, it stays for the next game.
+const cardSeal = (cases: string[]) => ({
+  kind: 'seal' as const,
+  title: CARD_SEAL_TITLE,
+  cases,
+  note: '沒抽中、遊戲取消、開局前離開，也一樣。',
+})
 
 export const PERK_LABELS: Record<string, string> = {
   ROLE_PICK_VILLAGER: '村民',
@@ -166,7 +174,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: 'perks',
     icon: '🎴',
     title: '6 點將卡 · 道具',
-    sub: '花金幣，生效才扣',
+    sub: '點將卡生效才扣；道具沒用上會留著',
     blocks: [
       img('role-pick', '房間裡的點將卡面板：不使用、狼人、神、村民，已選狼人'),
       line('房主開了', k('「道具」'), '，準備前', red('必須選一張'), '點將卡。'),
@@ -182,23 +190,27 @@ export const HELP_SECTIONS: HelpSection[] = [
         cases: ['沒抽中', '遊戲取消', '房間沒開局'],
         note: '自動退回，不用申請。',
       },
+      { kind: 'sub', title: '首夜道具' },
+      line('在房間裡點', k('「購買」'), '，扣金幣，卡留在你的帳戶。'),
+      line('點', k('「準備」'), '時，選這一局用哪張。'),
+      line('免死、免刀、免毒', k('一局只能用一張'), '；免查可以另外加。'),
+      line('幾個人選了同一種卡，', k('開局隨機抽一人用'), '。'),
+      line('別的玩家', red('看不到'), '你有什麼卡、選了什麼。'),
+      line('拿到狼人，卡也有效：免刀擋自刀，免毒擋毒。'),
+      line('房主關了道具：這一局不能用，也不能買，卡會保留。'),
       { kind: 'sub', title: '首夜免死', price: 'NIGHT1_IMMUNITY' },
       line('第一夜被狼人刀或被女巫毒，', k('你不會死'), '。'),
-      {
-        kind: 'seal',
-        cases: ['第一夜沒被刀也沒被毒', '刀被守衛或女巫救了，也沒被毒', '還是死了', '你拿到狼人'],
-      },
+      cardSeal(['第一夜沒被刀也沒被毒', '刀被守衛或女巫救了，也沒被毒', '還是死了']),
       { kind: 'sub', title: '首夜免刀', price: 'NIGHT1_KNIFE_IMMUNITY' },
       line('第一夜被狼人刀，', k('你不會死'), '。'),
-      { kind: 'seal', cases: ['第一夜沒被刀', '被守衛或女巫救了', '還是死了', '你拿到狼人'] },
+      cardSeal(['第一夜沒被刀', '被守衛或女巫救了', '還是死了']),
       { kind: 'sub', title: '首夜免毒', price: 'NIGHT1_POISON_IMMUNITY' },
       line('第一夜被女巫毒，', k('你不會死'), '。'),
-      { kind: 'seal', cases: ['第一夜沒被毒', '還是死了', '你拿到狼人'] },
+      cardSeal(['第一夜沒被毒', '還是死了']),
       { kind: 'sub', title: '首夜免查', price: 'NIGHT1_CHECK_IMMUNITY' },
       line('第一夜預言家查驗你時，只會得到', k('「無法查驗」'), '。'),
       line('拿到狼人也有效。通靈師、石像鬼的查驗和機械狼的學習不受影響。'),
-      { kind: 'seal', cases: ['本局沒有其他玩家拿到預言家'] },
-      line('免死、免刀、免毒每人', k('最多一張'), '；免查可以另外再買。'),
+      cardSeal(['本局沒有其他玩家拿到預言家']),
       { kind: 'sub', title: '投票傾向', price: 'VOTE_INSIGHT' },
       line('看每位玩家', k('每一輪投了誰'), '，還有', k('誰最常和他同票'), '。'),
       line('你的筆記旁邊顯示他', k('當天的投票'), '，對照他說的和做的。'),
@@ -208,8 +220,9 @@ export const HELP_SECTIONS: HelpSection[] = [
       line('或在', k('「筆記與票型」'), '的', k('「最針對你」'), '裡解鎖。買一次，兩處都能看。'),
       line(red('解鎖就扣金幣'), '，', k('本局有效'), '。'),
       { kind: 'seal', cases: ['遊戲取消'] },
-      img('account-perks', '我的帳戶的道具記錄：啟用中、已使用、未生效、已退還'),
-      line('在', k('「我的帳戶 → 道具」'), '看每張卡的結果。'),
+      img('account-perks', '我的帳戶的道具記錄：使用中、已使用、沒有用上，保留、未使用、已退還'),
+      line('在', k('「我的帳戶 → 我的道具」'), '看還有幾張卡。'),
+      line('在', k('「我的帳戶 → 道具記錄」'), '看每張卡的結果。'),
       line(ok('已退還'), ' = 金幣已經回到你的餘額。'),
     ],
   },
@@ -237,7 +250,8 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: '8 退回 · 退款',
     sub: '兩種「退」不一樣',
     blocks: [
-      line(k('金幣退回'), ' = 道具沒生效，', ok('金幣'), '回到餘額。'),
+      line(k('金幣退回'), ' = 點將卡或投票傾向沒生效，', ok('金幣'), '回到餘額。'),
+      line('首夜道具不退金幣：沒用上，卡留到下一局。'),
       line(k('充值退款'), ' = 把', red('錢'), '退回你的付款方式。'),
       { kind: 'sub', title: '金幣退回' },
       line('自動進行，看上面第 6 部分。'),

@@ -172,6 +172,13 @@ test('Start Game enables after host picks a seat and all guests become ready via
     await expect(page.getByRole('button', {name: /開始遊戲|Start Game/i})).toBeEnabled()
 })
 
+// 準備: the mock player owns cards, so the choose sheet opens; confirm its default.
+async function readyUp(page: import('@playwright/test').Page) {
+    await page.getByTestId('ready-btn').click()
+    await page.getByTestId('perk-sheet-confirm').click()
+    await page.getByTestId('perk-sheet').waitFor({state: 'detached'})
+}
+
 // ── Guest waiting room ────────────────────────────────────────────────────────
 
 test('join room does NOT show Start Game button', async ({page}) => {
@@ -244,7 +251,7 @@ test('after clicking Ready, empty slots are no longer selectable', async ({page}
     await joinRoom(page)
     await pickFirstSeat(page)
     await page.getByTestId('role-pick-NONE').click()
-    await page.getByTestId('ready-btn').click()
+    await readyUp(page)
     await expect(page.locator('.player-grid .slot-selectable')).toHaveCount(0)
 })
 
@@ -252,7 +259,7 @@ test('after Undo Ready, empty slots become selectable again', async ({page}) => 
     await joinRoom(page)
     await pickFirstSeat(page)
     await page.getByTestId('role-pick-NONE').click()
-    await page.getByTestId('ready-btn').click()
+    await readyUp(page)
     await page.getByRole('button', {name: /取消準備|Undo Ready/i}).click()
     await expect(page.locator('.player-grid .slot-selectable').first()).toBeVisible()
 })
@@ -263,7 +270,7 @@ test('clicking Ready shows Undo Ready button', async ({page}) => {
     await joinRoom(page)
     await pickFirstSeat(page)
     await page.getByTestId('role-pick-NONE').click()
-    await page.getByTestId('ready-btn').click()
+    await readyUp(page)
     await expect(page.getByRole('button', {name: /取消準備|Undo Ready/i})).toBeVisible()
 })
 
@@ -271,7 +278,7 @@ test('clicking Undo Ready switches back to Ready button', async ({page}) => {
     await joinRoom(page)
     await pickFirstSeat(page)
     await page.getByTestId('role-pick-NONE').click()
-    await page.getByTestId('ready-btn').click()
+    await readyUp(page)
     await page.getByRole('button', {name: /取消準備|Undo Ready/i}).click()
     await expect(page.getByTestId('ready-btn')).toBeVisible()
 })

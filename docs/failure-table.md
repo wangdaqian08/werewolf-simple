@@ -339,7 +339,9 @@ Lifecycle: `RoomView` lives while the room waits; when the game starts it routes
 
 Links:
 
-- Panel title stays 道具 (`account.perks`); rows show `×N` and 購買; the note for a room with perks off is `room.perksDisabled`-like text 「本房間未開放道具…」 and every 購買 is disabled.
+- Panel title stays 道具 (`account.perks`); rows show `×N` and 購買 (`room.perkBuy`); the note for a room with perks off is `room.perksOffNote` 「本房間未開放道具…」 and every 購買 is disabled.
+- The sheet's text is under `perkSheet.*`; the host's confirm button says 開始遊戲 (`room.startGame`).
+- The 点将卡 panel lost its wolf hint (`rolePick.immunityHint`): a wolf's card now works.
 - The 去充值 path is the unit "Too few coins for a perk" above.
 - After ready the panel shows 「本局使用：…」 to the player only.
 
@@ -356,8 +358,31 @@ Links:
 | wrong-caller | No cards | 準備 gets ready without the sheet | `FE/RoomViewPerks.test.ts › no cards: 準備 gets ready without the sheet` |
 | rule | One card | The same sheet, with that card chosen | `FE/RoomViewPerks.test.ts › one card: the same sheet, with that card chosen` |
 | rule | Several cards | The strongest first-night card and 免查 are chosen by default | `FE/RoomViewPerks.test.ts › several cards: the strongest first-night card and 免查 are chosen by default` |
+| rule | Ready again after 取消準備 | The sheet starts from the earlier choice | `FE/RoomViewPerks.test.ts › ready again after 取消準備: the sheet starts from the earlier choice` |
 | rule | After ready | The panel shows this game's cards | `FE/RoomViewPerks.test.ts › after ready the panel shows this game's cards` |
 | rule | Counts | Each row shows ×N from the server, no holder names | `FE/RoomViewPerks.test.ts › each card shows how many I own and no holder` |
+
+## My perks on the account page — `frontend/src/views/AccountView.vue`
+
+Rule: 「我的道具」 shows each card kind with ×N from the server (`GET /api/perks/inventory`, no room); 「道具記錄」 names every status the server sends, and a card that came back at price 0 shows no price.
+
+Links:
+
+- Same counts as the room panel (`perk-count-*`); same words 我的道具 / 道具記錄 on `/help` (section 6) and in the help screenshot `account-perks`.
+- Status names `account.perk.*`: OWNED 未使用, ACTIVE 使用中, CONSUMED 已使用, RETURNED 沒有用上，保留, REFUNDED 已退還; the backend never sends `VOID` (`PerkService.myActivations`).
+- Mock data `MOCK_MY_PERKS`, `MOCK_PERK_CATALOG`; e2e `account.spec.ts`.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The count read fails | A message in the section; the rest of the page works | `FE/AccountView.test.ts › a failed perk count read shows a message; the rest of the page works` |
+| slow | The count read is slow | The section fills in when it answers | N/A — one read on mount; it only sets this view's refs |
+| order | Two answers out of order | Not possible | N/A — one read on mount |
+| teardown | The page is left during the read | Nothing | N/A — the answer only sets this view's refs |
+| two-at-once | Two reads at once | Not possible | N/A — one read on mount |
+| wrong-caller | Not logged in | Nothing is read | `FE/AccountView.test.ts › not logged in: shows the sign-in prompt and fetches nothing` |
+| rule | Counts | Each kind with ×N from the server | `FE/AccountView.test.ts › my perks: each card with ×N from the server` |
+| rule | Status names | Every status the server sends has its Chinese name | `FE/AccountView.test.ts › renders the Chinese label for every perk status` |
+| rule | A card that came back | Its row (price 0) shows no price | `FE/AccountView.test.ts › a card that came back costs nothing, so its row shows no price` |
 
 ## This game's cards on the result page — `frontend/src/views/ResultView.vue`
 

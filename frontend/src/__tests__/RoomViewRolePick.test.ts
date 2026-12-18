@@ -1,8 +1,7 @@
 /**
- * Component tests for RoomView's role-pick panel gate (点将卡): catalog render,
- * activate/withdraw service calls + wallet refresh, FCFS/insufficient error
- * toast, the public shield badge on a holder's seat, and the Ready-button gate
- * while a perk request is in flight.
+ * Component tests for RoomView's role-pick panel gate (点将卡): Ready and Start
+ * stay off until the player chose a card, translated errors, retry on a failed
+ * load, and 去充值 to the buy sheet.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
@@ -11,7 +10,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import RoomView from '@/views/RoomView.vue'
 import { useRoomStore } from '@/stores/roomStore'
 import { roomService } from '@/services/roomService'
-import type { Perk, PerkActivation, Room, RoomPlayer } from '@/types'
+import type { Perk, Room, RoomPlayer } from '@/types'
 
 const h = vi.hoisted(() => {
   const fakeClient = {
@@ -23,8 +22,6 @@ const h = vi.hoisted(() => {
   return {
     fakeClient,
     getPerksMock: vi.fn(),
-    activatePerkMock: vi.fn(),
-    withdrawPerkMock: vi.fn(),
     getWalletMock: vi.fn(),
     getRolePickMock: vi.fn(),
     chooseRolePickMock: vi.fn(),
@@ -47,8 +44,7 @@ vi.mock('@/services/roomService', () => ({
     getPerks: h.getPerksMock,
     getRolePick: h.getRolePickMock,
     chooseRolePick: h.chooseRolePickMock,
-    activatePerk: h.activatePerkMock,
-    withdrawPerk: h.withdrawPerkMock,
+    getPerkInventory: vi.fn().mockResolvedValue({ owned: {}, chosen: [] }),
   },
 }))
 vi.mock('@/services/walletService', () => ({ walletService: { getWallet: h.getWalletMock } }))
@@ -76,9 +72,7 @@ function rp(userId: string, seatIndex: number, opts: Partial<RoomPlayer> = {}): 
   return { userId, nickname: userId, seatIndex, status: 'READY', isHost: false, ...opts }
 }
 
-function room(
-  opts: { perksAllowed?: boolean; activations?: PerkActivation[]; u2Ready?: boolean } = {},
-): Room {
+function room(opts: { perksAllowed?: boolean; u2Ready?: boolean } = {}): Room {
   return {
     roomId: '1',
     roomCode: '123',
@@ -96,7 +90,6 @@ function room(
       rp('u3', 3, { nickname: 'Bob' }),
       rp('u4', 4, { nickname: 'Carol' }),
     ],
-    perkActivations: opts.activations ?? [],
   }
 }
 
@@ -304,65 +297,5 @@ describe('RoomView role-pick gate', () => {
     resolveStale(VIEW_NONE)
     await flushPromises()
     expect(w.find('[data-testid="role-pick-WOLF"]').classes()).toContain('rp-sel')
-  })
-
-  it('the wolf hint shows the price of the held 免毒', async () => {
-    h.getPerksMock.mockResolvedValue([
-      ...CATALOG,
-      { perkCode: 'NIGHT1_KNIFE_IMMUNITY', name: 'Knife', description: 'k', priceCredits: 30 },
-      { perkCode: 'NIGHT1_POISON_IMMUNITY', name: 'Poison', description: 'p', priceCredits: 20 },
-    ])
-    h.getRolePickMock.mockResolvedValue({ ...VIEW_NONE, choice: 'WOLF' })
-    const activations = [{ userId: 'u2', perkCode: 'NIGHT1_POISON_IMMUNITY', perkName: 'Poison' }]
-    const w = await mountRoom('u2', room({ u2Ready: false, activations }))
-    expect(w.get('[data-testid="role-pick-immunity-hint"]').text()).toContain('20◈')
-  })
-
-  it('holding 免刀 and 免查 ticks both cards; the hint price counts only 免刀', async () => {
-    h.getPerksMock.mockResolvedValue([
-      ...CATALOG,
-      { perkCode: 'NIGHT1_KNIFE_IMMUNITY', name: 'Knife', description: 'k', priceCredits: 30 },
-      { perkCode: 'NIGHT1_CHECK_IMMUNITY', name: 'Check', description: 'c', priceCredits: 20 },
-    ])
-    h.getRolePickMock.mockResolvedValue({ ...VIEW_NONE, choice: 'WOLF' })
-    const activations = [
-      { userId: 'u2', perkCode: 'NIGHT1_KNIFE_IMMUNITY', perkName: 'Knife' },
-      { userId: 'u2', perkCode: 'NIGHT1_CHECK_IMMUNITY', perkName: 'Check' },
-    ]
-    const w = await mountRoom('u2', room({ u2Ready: false, activations }))
-    expect(w.find('[data-testid="perk-card-NIGHT1_KNIFE_IMMUNITY"] .perk-check').exists()).toBe(
-      true,
-    )
-    expect(w.find('[data-testid="perk-card-NIGHT1_CHECK_IMMUNITY"] .perk-check').exists()).toBe(
-      true,
-    )
-    const hint = w.get('[data-testid="role-pick-immunity-hint"]').text()
-    expect(hint).toContain('30◈')
-    expect(hint).not.toContain('20◈')
-  })
-
-  it('holding 狼人 card with only 免查 shows no void hint', async () => {
-    h.getPerksMock.mockResolvedValue([
-      ...CATALOG,
-      { perkCode: 'NIGHT1_CHECK_IMMUNITY', name: 'Check', description: 'c', priceCredits: 20 },
-    ])
-    h.getRolePickMock.mockResolvedValue({ ...VIEW_NONE, choice: 'WOLF' })
-    const activations = [{ userId: 'u2', perkCode: 'NIGHT1_CHECK_IMMUNITY', perkName: 'Check' }]
-    const w = await mountRoom('u2', room({ u2Ready: false, activations }))
-    expect(w.find('[data-testid="role-pick-immunity-hint"]').exists()).toBe(false)
-  })
-
-  it('the perk panel header says 免死／免刀／免毒限一張', async () => {
-    const w = await mountRoom('u2', room({ u2Ready: false }))
-    expect(w.get('[data-testid="perk-panel"]').text()).toContain('免死／免刀／免毒限一張')
-  })
-
-  it('refreshes the role-pick view after activating immunity', async () => {
-    h.activatePerkMock.mockResolvedValue(undefined)
-    const w = await mountRoom('u2', room({ u2Ready: false }))
-    h.getRolePickMock.mockClear()
-    await w.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
-    await flushPromises()
-    expect(h.getRolePickMock).toHaveBeenCalledTimes(1)
   })
 })
