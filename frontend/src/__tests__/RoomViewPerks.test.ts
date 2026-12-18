@@ -3,6 +3,8 @@
  * counts from the server, 購買 with the too-few-coins path, the perks-off
  * note, and the sheet that opens on 準備 / 開始遊戲 when the player owns a card.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -254,16 +256,15 @@ describe('RoomView perk panel', () => {
   })
 
   it('every perk error code has a zh and an en text', () => {
-    const codes = [
-      'ROOM_NOT_FOUND',
-      'ROOM_NOT_OPEN',
-      'PERKS_DISABLED',
-      'NOT_IN_ROOM',
-      'INSUFFICIENT_CREDITS',
-      'PERK_NOT_FOUND',
-      'PERK_NOT_OWNED',
-      'PERK_CHOICE',
-    ]
+    // The codes PerkController sends; ROLE_PICK_* only come from the role-pick calls.
+    const src = readFileSync(
+      join(process.cwd(), '../backend/src/main/kotlin/com/werewolf/controller/PerkController.kt'),
+      'utf8',
+    )
+    const codes = [...src.matchAll(/is \w+Exception -> "([A-Z_]+)"/g)]
+      .map((m) => m[1] ?? '')
+      .filter((c) => !c.startsWith('ROLE_PICK_'))
+    expect(codes).toContain('INSUFFICIENT_CREDITS')
     for (const locale of [zh, en]) {
       expect(Object.keys(locale.room.perkErrors).sort()).toEqual([...codes].sort())
     }

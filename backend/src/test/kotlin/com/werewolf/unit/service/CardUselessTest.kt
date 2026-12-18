@@ -3,6 +3,7 @@ package com.werewolf.unit.service
 import com.werewolf.model.PlayerRole
 import com.werewolf.service.KEPT_PERK_CODES
 import com.werewolf.service.PERK_NIGHT1_CHECK_IMMUNITY
+import com.werewolf.service.PERK_NIGHT1_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY
 import com.werewolf.service.cardUseless
@@ -10,8 +11,9 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 /**
- * Guard: every role is classified for every kept card. A new role in [PlayerRole] fails this
- * test until it is added below (decide whether each card can ever help it on night 1).
+ * Guard: every role is classified for every kept card. A new role in [PlayerRole] or a new code in
+ * [KEPT_PERK_CODES] fails this test until it is added below (decide whether each card can ever help
+ * each role on night 1).
  */
 class CardUselessTest {
 
@@ -34,6 +36,14 @@ class CardUselessTest {
         PlayerRole.WOLF_BEAUTY to setOf(PERK_NIGHT1_KNIFE_IMMUNITY), // cannot be knifed
         PlayerRole.MIXED_BLOOD to emptySet(),
     )
+
+    @Test
+    fun `every kept card was classified for every role`() {
+        // A new card fails here: decide for each role in [expected] whether it can ever help, then add it.
+        assertThat(KEPT_PERK_CODES).containsExactlyInAnyOrder(
+            PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY,
+        )
+    }
 
     @Test
     fun `every role is classified for every kept card`() {

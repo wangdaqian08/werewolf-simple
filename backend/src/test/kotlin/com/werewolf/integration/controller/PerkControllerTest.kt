@@ -47,6 +47,7 @@ class PerkControllerTest {
     @Autowired lateinit var walletService: WalletService
     @Autowired lateinit var perkRepository: PerkRepository
     @Autowired lateinit var perkActivationRepository: PerkActivationRepository
+    @Autowired lateinit var jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate
 
     companion object {
         const val PERKS_URL = "/api/perks"
@@ -355,12 +356,17 @@ class PerkControllerTest {
         val (token, userId) = login("PerkMyGame")
         val (_, otherId) = login("PerkMyGameOther")
         val gameId = 940_000 + (System.nanoTime() % 50_000).toInt()
-        // Sentinel ids (no FK). The game's row first, so 51 newer rows push it out of the plain history.
-        perkActivationRepository.save(
+        // Sentinel ids (no FK). The game's row is dated an hour back, so 51 newer rows push it out of
+        // the plain history on any clock (equal timestamps would make the order undefined).
+        val gameRow = perkActivationRepository.save(
             com.werewolf.model.PerkActivation(
                 roomId = 940_000, gameId = gameId, userId = userId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30,
                 status = PerkActivationStatus.CONSUMED,
             ),
+        )
+        jdbcTemplate.update(
+            "UPDATE perk_activations SET created_at = ? WHERE id = ?",
+            java.time.LocalDateTime.now().minusHours(1), gameRow.id,
         )
         perkActivationRepository.save(
             com.werewolf.model.PerkActivation(

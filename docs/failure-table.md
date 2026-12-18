@@ -283,6 +283,7 @@ Links:
 | fails | Refused: too few coins | 「金幣不足，還差 ◈N」 from the server balance; 去充值 opens the sheet for the price | `FE/RoomViewPerks.test.ts › too few coins: says how many are missing from the server balance, and 去充值 opens the sheet for the price` |
 | fails | Refused for another reason | The translation of the code; no 去充值 | `FE/RoomViewPerks.test.ts › other refusals show the translated code and no 去充值 button` |
 | fails | Refused with an unknown or missing code | 操作失敗, never the backend text | `FE/RoomViewPerks.test.ts › an unknown or missing code shows 操作失敗, never the backend text` |
+| fails | Refused: too few coins, and the balance read after it fails | The last balance this page knew decides; if that covers the price, 「金幣不足」 with no 去充值 | ACCEPTED (owner 2026-12-19) — 「金幣不足」 is still true; a missing number is better than 操作失敗, which hides the reason |
 | slow | The balance read after the refusal is slow | Cards stay off until the message shows | `FE/RoomViewPerks.test.ts › a slow balance read after a too-few-coins refusal keeps the cards off until the message shows` |
 | order | The balance read after the refusal already covers the price | 「金幣不足」 (the code's translation); no 去充值 | `FE/RoomViewPerks.test.ts › too few coins, but the server balance now covers the price: the translated text, no 去充值` |
 | teardown | The room unmounts during the balance read | Nothing | N/A — the message only sets this view's refs; nothing navigates |

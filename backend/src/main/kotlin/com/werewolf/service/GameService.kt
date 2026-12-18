@@ -102,9 +102,10 @@ class GameService(
         GameTasks.assign(gamePlayers, room.hasSheriff, Random.Default)
         gamePlayerRepository.saveAll(gamePlayers)
 
-        // The cards are bound above (bindForDeal). onGameStart draws one holder per card kind (the
-        // others become VOID) and refunds role picks that missed. Wolves keep their cards. Cards are
-        // settled at game end by PerkSettlementService: used up if they saved the holder, else given back.
+        // The cards are bound above (bindForDeal). onGameStart makes a card VOID when it can never help
+        // its holder's role (cardUseless), draws one holder per card kind among the rest (the others
+        // become VOID), and refunds role picks that missed. Cards are settled at game end by
+        // PerkSettlementService: used up if they saved the holder, else given back.
         perkService.onGameStart(roomId, gameId, gamePlayers)
 
         room.status = RoomStatus.IN_GAME
