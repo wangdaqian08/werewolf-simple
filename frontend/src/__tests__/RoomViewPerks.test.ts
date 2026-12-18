@@ -279,7 +279,7 @@ describe('RoomView perk panel', () => {
 
   it('damaged stored buy ids are ignored: the buy is sent with a fresh id', async () => {
     for (const bad of ['null', '5', '"x"', `{"${KNIFE}":7}`]) {
-      sessionStorage.setItem('perkBuyIds', bad)
+      sessionStorage.setItem('perkBuyIds:u2', bad) // u2 is mountGuest's player
       h.buyPerkMock.mockClear()
       const w = await mountGuest()
       await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
@@ -326,6 +326,21 @@ describe('RoomView perk panel', () => {
     }
     const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
     expect(new Set(ids).size).toBe(3)
+  })
+
+  it('a pending id belongs to its player: another player on the same tab gets a new id, the first gets theirs back', async () => {
+    const notReady = room({ u2Ready: false })
+    notReady.players[2] = { ...notReady.players[2]!, status: 'NOT_READY' } // u3 can buy too
+    h.buyPerkMock.mockRejectedValueOnce(networkError()).mockResolvedValue(inv({ [KNIFE]: 1 }))
+    for (const user of ['u2', 'u3', 'u2']) {
+      const w = await mountRoom(user, notReady) // a logout and a login in the same tab
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      w.unmount()
+    }
+    const [u2First, u3, u2Again] = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(u3).not.toBe(u2First)
+    expect(u2Again).toBe(u2First)
   })
 
   it('a refusal ends the request id: the next buy sends a new one', async () => {

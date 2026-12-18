@@ -439,8 +439,9 @@ function rolePickErrorMessage(err: unknown): string {
 }
 
 // One id per buy. A buy with no answer may have gone through, so its retry sends the same id and
-// the server charges once; any answer ends the buy. Kept in sessionStorage so a reload keeps it.
-const BUY_IDS_KEY = 'perkBuyIds'
+// the server charges once; any answer ends the buy. Kept in sessionStorage so a reload keeps it,
+// per player, so another login in the same tab never takes or ends it.
+const BUY_IDS_KEY = `perkBuyIds:${userStore.userId}`
 const buyIds: Record<string, string> = readBuyIds()
 // Storage may hold anything or refuse to work; a buy must never depend on it.
 function readBuyIds(): Record<string, string> {
