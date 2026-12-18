@@ -52,7 +52,9 @@
 
         <!-- ── 2. amount + PIN, confirmed by the backend ──────────────── -->
         <form v-if="selected" class="grant-form" @submit.prevent="grant">
-          <label class="label" for="admin-amount">{{ $t('admin.amount', { max: maxGrant }) }}</label>
+          <label class="label" for="admin-amount">{{
+            $t('admin.amount', { max: maxGrant })
+          }}</label>
           <input
             id="admin-amount"
             v-model.number="amount"
@@ -127,7 +129,9 @@ const ERROR_CODES: AdminErrorCode[] = [
 
 function showError(e: unknown) {
   const code = isAxiosError(e) ? e.response?.data?.code : undefined
-  errorText.value = ERROR_CODES.includes(code) ? t(`admin.error.${code}`, { max: maxGrant.value }) : t('admin.error.generic')
+  errorText.value = ERROR_CODES.includes(code)
+    ? t(`admin.error.${code}`, { max: maxGrant.value })
+    : t('admin.error.generic')
 }
 
 async function search() {
