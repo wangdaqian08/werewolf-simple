@@ -10,7 +10,7 @@ export const adminService = {
   },
 
   async isAdmin(): Promise<boolean> {
-    return (await this.status()).admin
+    return (await adminService.status()).admin
   },
 
   async searchPlayers(q: string): Promise<AdminPlayer[]> {
