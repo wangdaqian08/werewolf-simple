@@ -44,13 +44,14 @@ describe('roomService perk endpoints', () => {
     expect(result).toEqual(catalog)
   })
 
-  it('buyPerk POSTs /room/perk/buy with numeric roomId and returns my cards', async () => {
+  it('buyPerk POSTs /room/perk/buy with numeric roomId and the request id, and returns my cards', async () => {
     const cards = { owned: { NIGHT1_IMMUNITY: 1 }, chosen: [] }
     mockedHttp.post.mockResolvedValueOnce({ data: cards })
-    expect(await roomService.buyPerk('42', 'NIGHT1_IMMUNITY')).toEqual(cards)
+    expect(await roomService.buyPerk('42', 'NIGHT1_IMMUNITY', 'req-1')).toEqual(cards)
     expect(mockedHttp.post).toHaveBeenCalledWith('/room/perk/buy', {
       roomId: 42,
       perkCode: 'NIGHT1_IMMUNITY',
+      requestId: 'req-1',
     })
   })
 

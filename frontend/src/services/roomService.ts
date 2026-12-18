@@ -76,10 +76,11 @@ export const roomService = {
   },
 
   /** Buys one card (charged now); returns my cards after the buy. */
-  async buyPerk(roomId: string, perkCode: string): Promise<PerkInventory> {
+  async buyPerk(roomId: string, perkCode: string, requestId: string): Promise<PerkInventory> {
     const { data } = await http.post<PerkInventory>('/room/perk/buy', {
       roomId: Number(roomId),
       perkCode,
+      requestId,
     })
     return data
   },

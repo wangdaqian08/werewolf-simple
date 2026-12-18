@@ -144,6 +144,9 @@ function axiosError(status: number, error?: string, code?: string) {
   })
 }
 
+// No answer at all (network down, timeout): axios gives no response.
+const networkError = () => Object.assign(new Error('Network Error'), { isAxiosError: true })
+
 const checked = (w: VueWrapper, code: string) =>
   w.get(`[data-testid="perk-opt-${code}"]`).attributes('aria-checked')
 
@@ -190,7 +193,7 @@ describe('RoomView perk panel', () => {
     h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 3 }))
     await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE)
+    expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE, expect.any(String))
     expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×3')
     expect(h.getWalletMock).toHaveBeenCalled() // balance chip refreshed
   })
@@ -217,6 +220,46 @@ describe('RoomView perk panel', () => {
     await flushPromises()
     expect(w.get('[data-testid="perk-error"]').text()).toBe('金幣不足')
     expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
+  })
+
+  it('too few coins, and the balance read fails: says so, with no number and no 去充值', async () => {
+    h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
+    h.getWalletMock.mockResolvedValue({ balance: 10, recent: [] }) // read on mount, then out of date
+    const w = await mountGuest()
+    h.getWalletMock.mockRejectedValue(new Error('offline'))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('金幣不足（暫時無法讀取餘額）')
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
+  })
+
+  it('a buy with no answer reads the cards again and asks to retry', async () => {
+    const w = await mountGuest()
+    h.getWalletMock.mockClear()
+    h.buyPerkMock.mockRejectedValue(networkError())
+    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 })) // the buy went through; its answer was lost
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
+    expect(h.getWalletMock).toHaveBeenCalled()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('網路不穩，請重試')
+  })
+
+  it('a retry after a buy with no answer sends the same request id; a new buy after an answer sends a new one', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+      .mockResolvedValueOnce(inv({ [KNIFE]: 2 }))
+    for (let i = 0; i < 3; i++) {
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+    }
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[0]).toEqual(expect.any(String))
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).toEqual(expect.any(String))
+    expect(ids[2]).not.toBe(ids[0])
   })
 
   it('a slow balance read after a too-few-coins refusal keeps the cards off until the message shows', async () => {

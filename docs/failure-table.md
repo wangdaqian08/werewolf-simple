@@ -69,6 +69,7 @@ Links:
 |---|---|---|---|
 | fails | The view request fails | A buyer keeps the unlocked view | `FE/playerNotesSheet.test.ts › a failed vote-view load keeps the view I already have` |
 | fails | Unlock is refused: too few coins | 「金幣不足，還差 ◈N」 from the balance the server has now, and the block stays locked | `FE/playerNotesSheet.test.ts › too few coins: says how many are missing from the server balance and stays locked` |
+| fails | Refused for too few coins, and the balance read after it fails | 「金幣不足（暫時無法讀取餘額）」: no number from a balance kept in the browser, no 去充值 | `FE/playerNotesSheet.test.ts › too few coins, and the balance read fails: says so, with no number and no 去充值` |
 | fails | Too few coins | A 去充值 button opens the buy sheet for the price, in game mode | `FE/playerNotesSheet.test.ts › too few coins: 去充值 opens the buy sheet for the price, in game mode` |
 | fails | Refused for another reason | No 去充值 | `FE/playerNotesSheet.test.ts › other unlock failures show no 去充值` |
 | order | Refused for too few coins, but the balance read after it already covers the price (a top-up landed) | 「解鎖失敗，請再試一次」, no 去充值 | `FE/playerNotesSheet.test.ts › too few coins, but the server balance now covers the price: asks to try again, no 去充值` |
@@ -269,7 +270,7 @@ Links:
 
 ## Too few coins for a perk — `frontend/src/views/RoomView.vue` (`handleBuyPerk`)
 
-Rule: after a refusal with code `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); any other refusal shows the translation of its code (`room.perkErrors.*`), and 操作失敗 (`room.actionFailed`) for an unknown or missing code. The backend's English text is never shown.
+Rule: after a refusal with code `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); if that balance read fails, say so with no number (「金幣不足（暫時無法讀取餘額）」). Any other refusal shows the translation of its code (`room.perkErrors.*`), and 操作失敗 (`room.actionFailed`) for an unknown or missing code. With no answer or a 5xx answer, the outcome is unknown: read the cards and the balance again and ask to retry; each buy carries a request id, and a retry after an unknown outcome reuses it (owner 2026-12-19). The backend's English text is never shown.
 
 Links:
 
@@ -283,7 +284,9 @@ Links:
 | fails | Refused: too few coins | 「金幣不足，還差 ◈N」 from the server balance; 去充值 opens the sheet for the price | `FE/RoomViewPerks.test.ts › too few coins: says how many are missing from the server balance, and 去充值 opens the sheet for the price` |
 | fails | Refused for another reason | The translation of the code; no 去充值 | `FE/RoomViewPerks.test.ts › other refusals show the translated code and no 去充值 button` |
 | fails | Refused with an unknown or missing code | 操作失敗, never the backend text | `FE/RoomViewPerks.test.ts › an unknown or missing code shows 操作失敗, never the backend text` |
-| fails | Refused: too few coins, and the balance read after it fails | The last balance this page knew decides; if that covers the price, 「金幣不足」 with no 去充值 | ACCEPTED (owner 2026-12-19) — 「金幣不足」 is still true; a missing number is better than 操作失敗, which hides the reason |
+| fails | Refused: too few coins, and the balance read after it fails | 「金幣不足（暫時無法讀取餘額）」: no number from a balance kept in the browser, no 去充值 (owner 2026-12-19) | `FE/RoomViewPerks.test.ts › too few coins, and the balance read fails: says so, with no number and no 去充值` |
+| fails | No answer, or a 5xx answer (network, timeout, a gateway cut): the buy may have gone through | Read the cards and the balance again, so the counts are true; 「網路不穩，請重試」; the next tap of the same card sends the same request id | `FE/RoomViewPerks.test.ts › a buy with no answer reads the cards again and asks to retry` |
+| two-at-once | Retry after a buy with no answer | The same request id is sent again, so the server charges once | `FE/RoomViewPerks.test.ts › a retry after a buy with no answer sends the same request id; a new buy after an answer sends a new one` |
 | slow | The balance read after the refusal is slow | Cards stay off until the message shows | `FE/RoomViewPerks.test.ts › a slow balance read after a too-few-coins refusal keeps the cards off until the message shows` |
 | order | The balance read after the refusal already covers the price | 「金幣不足」 (the code's translation); no 去充值 | `FE/RoomViewPerks.test.ts › too few coins, but the server balance now covers the price: the translated text, no 去充值` |
 | teardown | The room unmounts during the balance read | Nothing | N/A — the message only sets this view's refs; nothing navigates |
@@ -321,7 +324,10 @@ Links:
 | two-at-once | Several players chose the same card | One is drawn at random and protected; the others are not, and get the card back at game end | `BE/integration/PerkServiceIntegrationTest.kt › several players chose the same card - one is drawn, the others get it back at game end` |
 | two-at-once | Settlement runs twice | The card comes back once | `BE/integration/PerkServiceIntegrationTest.kt › settlement twice gives the card back once` |
 | two-at-once | The witch and a villager chose 免毒 | The villager always holds it; the witch's card is `VOID` and comes back at game end | `BE/integration/PerkServiceIntegrationTest.kt › the witch and a villager chose 免毒 - the villager always holds it, the witch's card is VOID and comes back` |
-| two-at-once | Two buys at the same moment | Two charges, two cards | `BE/integration/PerkServiceIntegrationTest.kt › two buys at the same moment give two cards and two charges` |
+| two-at-once | The same buy sent again (same request id, the first answer was lost) | One card, one charge; the second answer is the inventory | `BE/integration/controller/PerkControllerTest.kt › POST buy sent twice with one request id charges once and answers the inventory both times` |
+| two-at-once | The same request id at the same moment | One card, one charge (unique index on user and request id) | `BE/integration/PerkServiceIntegrationTest.kt › two buys with one request id at the same moment give one card and one charge` |
+| wrong-caller | Another player sends the same request id | Their own buy goes through; the id is per player | `BE/integration/controller/PerkControllerTest.kt › POST buy sent twice with one request id charges once and answers the inventory both times` |
+| two-at-once | Two buys at the same moment (different request ids) | Two charges, two cards | `BE/integration/PerkServiceIntegrationTest.kt › two buys at the same moment give two cards and two charges` |
 | two-at-once | Two choices at the same moment by one player | At most one first-night card is chosen | `BE/integration/PerkServiceIntegrationTest.kt › two choices at the same moment leave at most one first-night card chosen` |
 | wrong-caller | Two first-night cards in one choice | Refused | `BE/integration/PerkServiceIntegrationTest.kt › choosing two first-night cards is refused` |
 | wrong-caller | Buy or choose in a room with perks off | Refused; nothing is charged | `BE/integration/PerkServiceIntegrationTest.kt › a room with perks off refuses buy and choose` |

@@ -13,11 +13,12 @@ import com.werewolf.service.RolePickUnavailableException
 import com.werewolf.service.RoomNotFoundException
 import com.werewolf.service.RoomNotOpenException
 import com.werewolf.model.RolePickChoice
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 
-data class PerkActionRequest(val roomId: Int, val perkCode: String)
+data class PerkActionRequest(val roomId: Int, val perkCode: String, val requestId: String? = null)
 data class PerkChooseRequest(val roomId: Int, val perkCodes: List<String>)
 data class RolePickRequest(val roomId: Int, val choice: RolePickChoice)
 
@@ -43,7 +44,12 @@ class PerkController(private val perkService: PerkService, private val rolePickS
     fun buy(@RequestBody body: PerkActionRequest, authentication: Authentication): ResponseEntity<Any> =
         coded {
             val userId = authentication.principal as String
-            perkService.buy(userId, body.roomId, body.perkCode)
+            try {
+                perkService.buy(userId, body.roomId, body.perkCode, body.requestId)
+            } catch (e: DataIntegrityViolationException) {
+                // The same request id again: that buy went through once already, so answer as for it.
+                if (body.requestId == null || !perkService.boughtWith(userId, body.requestId)) throw e
+            }
             perkService.inventory(userId, body.roomId)
         }
 

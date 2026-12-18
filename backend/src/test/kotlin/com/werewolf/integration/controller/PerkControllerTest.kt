@@ -102,9 +102,14 @@ class PerkControllerTest {
         )
     }
 
-    private fun buy(token: String, roomId: Int, perkCode: String = PERK_NIGHT1_IMMUNITY) =
+    private fun buy(token: String, roomId: Int, perkCode: String = PERK_NIGHT1_IMMUNITY, requestId: String? = null) =
         restTemplate.postForEntity(
-            BUY_URL, HttpEntity(mapOf("roomId" to roomId, "perkCode" to perkCode), headers(token)), Map::class.java,
+            BUY_URL,
+            HttpEntity(
+                mapOf("roomId" to roomId, "perkCode" to perkCode) + (requestId?.let { mapOf("requestId" to it) } ?: emptyMap()),
+                headers(token),
+            ),
+            Map::class.java,
         )
 
     private fun choose(token: String, roomId: Int, vararg perkCodes: String) =
@@ -173,6 +178,29 @@ class PerkControllerTest {
         assertThat(body(resp)["error"] as String).contains("Insufficient")
         // The client shows its own text for this code.
         assertThat(body(resp)["code"]).isEqualTo("INSUFFICIENT_CREDITS")
+    }
+
+    @Test
+    fun `POST buy sent twice with one request id charges once and answers the inventory both times`() {
+        val (token, userId) = login("PerkIdem")
+        val (roomId, roomCode) = createRoom(token)
+        val (otherToken, otherId) = login("PerkIdemOther")
+        join(otherToken, roomCode)
+        walletService.credit(userId, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
+        walletService.credit(otherId, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val price = perkRepository.findById(PERK_NIGHT1_IMMUNITY).orElseThrow().priceCredits
+        val (before, otherBefore) = walletService.balance(userId) to walletService.balance(otherId)
+        val requestId = "req-${System.nanoTime()}"
+
+        val first = buy(token, roomId, requestId = requestId)
+        val again = buy(token, roomId, requestId = requestId) // the first answer was lost; the client sends it again
+        val other = buy(otherToken, roomId, requestId = requestId) // another player's id is their own
+
+        listOf(first, again, other).forEach { assertThat(it.statusCode).isEqualTo(HttpStatus.OK) }
+        assertThat(body(again)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(userId)).isEqualTo(before - price)
+        assertThat(body(other)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(otherId)).isEqualTo(otherBefore - price)
     }
 
     @Test

@@ -438,15 +438,40 @@ function rolePickErrorMessage(err: unknown): string {
   return code && i18n.global.te(key) ? t(key) : t('room.actionFailed')
 }
 
+// One id per buy. A buy with no answer may have gone through, so its retry sends the same id and
+// the server charges once; any answer ends the buy.
+const buyIds: Record<string, string> = {}
+
+// No answer (network, timeout) or a 5xx (a gateway may have cut a buy that went through).
+const outcomeUnknown = (err: unknown) =>
+  !axios.isAxiosError(err) || !err.response || err.response.status >= 500
+
 async function handleBuyPerk(perkCode: string) {
   if (!roomStore.room) return
+  const roomId = roomStore.room.roomId
   perkError.value = ''
   perkTopUp.value = null
   perkBusy.value = true
+  // randomUUID exists only on https and localhost; a dev build on a LAN address has no crypto.randomUUID.
+  const requestId = (buyIds[perkCode] ??=
+    crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
   try {
-    inventory.value = await roomService.buyPerk(roomStore.room.roomId, perkCode)
+    inventory.value = await roomService.buyPerk(roomId, perkCode, requestId)
+    delete buyIds[perkCode]
     await userStore.refreshWallet()
   } catch (err) {
+    if (outcomeUnknown(err)) {
+      perkError.value = t('room.perkRetry')
+      await Promise.all([
+        roomService.getPerkInventory(roomId).then(
+          (v) => (inventory.value = v),
+          () => {},
+        ),
+        userStore.refreshWallet(),
+      ])
+      return
+    }
+    delete buyIds[perkCode]
     perkError.value = (await shortfallMessage(err, perkCode)) ?? perkErrorMessage(err)
   } finally {
     perkBusy.value = false
@@ -505,7 +530,7 @@ async function shortfallMessage(err: unknown, perkCode: string): Promise<string 
     ? (err.response?.data as { code?: string } | undefined)?.code
     : undefined
   if (code !== 'INSUFFICIENT_CREDITS') return null
-  await userStore.refreshWallet()
+  if (!(await userStore.refreshWallet())) return t('buy.shortUnknown')
   const price = perks.value.find((p) => p.perkCode === perkCode)?.priceCredits
   if (price === undefined || userStore.credits === null || price <= userStore.credits) return null
   perkTopUp.value = price

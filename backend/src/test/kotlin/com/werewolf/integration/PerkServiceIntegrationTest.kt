@@ -213,6 +213,24 @@ class PerkServiceIntegrationTest {
     }
 
     @Test
+    fun `two buys with one request id at the same moment give one card and one charge`() {
+        ensurePerk()
+        val host = newUser("h")
+        val roomId = newRoom(host)
+        fund(host, 100)
+
+        val pool = Executors.newFixedThreadPool(2)
+        val go = CountDownLatch(1)
+        repeat(2) { pool.submit { go.await(); perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, "same-id") } }
+        go.countDown()
+        pool.shutdown()
+        assertThat(pool.awaitTermination(20, TimeUnit.SECONDS)).isTrue()
+
+        assertThat(owned(host)).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(host)).isEqualTo(70)
+    }
+
+    @Test
     fun `a room with perks off refuses buy and choose`() {
         ensurePerk()
         val host = newUser("h")

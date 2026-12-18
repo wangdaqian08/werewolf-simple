@@ -131,6 +131,7 @@ export default {
     open: '+ Buy coins',
     retry: 'Retry',
     short: 'Not enough coins: ◈{n} short',
+    shortUnknown: 'Not enough coins (balance unavailable right now)',
     title: 'Buy coins',
     topUp: 'Top up',
   },
@@ -816,6 +817,7 @@ export default {
     perksOffNote:
       'Perks are off in this room: you cannot use or buy them this game. Your perks are kept.',
     perkUsing: 'This game: {cards}',
+    perkRetry: 'Connection problem, please try again',
     perkUsingHint: 'Undo ready to change',
     perkUsingNone: 'No perk',
     playersReady: '{ready} / {total} players ready',

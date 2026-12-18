@@ -121,21 +121,30 @@ class PerkService(
         else -> PerkActivationStatus.RETURNED
     }
 
-    /** Buy one card: the payment and the OWNED row are one transaction. Cards already owned are kept. */
+    /**
+     * Buy one card: the payment and the OWNED row are one transaction. Cards already owned are kept.
+     * The same [requestId] again fails on the unique index before any charge; see [boughtWith].
+     */
     @Transactional
-    fun buy(userId: String, roomId: Int, perkCode: String) {
+    fun buy(userId: String, roomId: Int, perkCode: String, requestId: String? = null) {
         if (perkCode !in KEPT_PERK_CODES) throw PerkNotFoundException("Unknown perk: $perkCode")
+        if (requestId != null && requestId.length > 64) throw PerkChoiceException("requestId is longer than 64")
         openRoomFor(userId, roomId, lock = false)
         val perk = perkRepository.findById(perkCode).orElse(null)?.takeIf { it.active }
             ?: throw PerkNotFoundException("Unknown perk: $perkCode")
         val card = perkActivationRepository.save(
             PerkActivation(roomId = null, userId = userId, perkCode = perkCode, pricePaid = perk.priceCredits,
-                status = PerkActivationStatus.OWNED),
+                status = PerkActivationStatus.OWNED, requestId = requestId),
         )
         walletService.debit(userId, perk.priceCredits, CreditTxType.PERK_SPEND, perkActivationId = card.id, note = perkCode)
             ?: throw InsufficientCreditsException("Insufficient credits")
         log.info("[perk] buy room={} user={} perk={} price={}", roomId, userId, perkCode, perk.priceCredits)
     }
+
+    /** True when this player already bought a card with [requestId] (the retry of a buy whose answer was lost). */
+    @Transactional(readOnly = true)
+    fun boughtWith(userId: String, requestId: String): Boolean =
+        perkActivationRepository.existsByUserIdAndRequestId(userId, requestId)
 
     /**
      * Replace the caller's choice for [roomId] with [perkCodes] (empty = no card): the cards chosen

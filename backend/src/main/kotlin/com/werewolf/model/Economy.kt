@@ -85,7 +85,11 @@ class Perk(
 )
 
 @Entity
-@Table(name = "perk_activations")
+@Table(
+    name = "perk_activations",
+    // Same as V53 (tests build the schema from the entities).
+    uniqueConstraints = [UniqueConstraint(name = "ux_perk_buy_request", columnNames = ["user_id", "request_id"])],
+)
 class PerkActivation(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -111,6 +115,10 @@ class PerkActivation(
 
     @Column(name = "price_paid", nullable = false)
     val pricePaid: Int,
+
+    // The client's id for one buy: a retry with the same id is not charged again (unique per user).
+    @Column(name = "request_id", length = 64)
+    val requestId: String? = null,
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @CreationTimestamp

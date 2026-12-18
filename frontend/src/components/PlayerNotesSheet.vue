@@ -429,7 +429,7 @@ async function onUnlock() {
 // A too-few-coins refusal: how many are missing, from the balance the server has now.
 async function shortfall(): Promise<string | null> {
   const price = insight.value?.price
-  await userStore.refreshWallet()
+  if (!(await userStore.refreshWallet())) return t('buy.shortUnknown')
   if (price == null || userStore.credits === null || price <= userStore.credits) return null
   topUpPrice.value = price
   return t('buy.short', { n: price - userStore.credits })
