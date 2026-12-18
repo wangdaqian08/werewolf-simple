@@ -218,7 +218,7 @@ export function setupMocks() {
   mock.onPost('/admin/grant').reply((config) => {
     const { userId, amount, pin } = JSON.parse(config.data ?? '{}')
     if (pin !== '1234') return [403, { error: 'Wrong PIN', code: 'WRONG_PIN' }]
-    if (!Number.isInteger(amount) || amount < 1 || amount > 100)
+    if (!Number.isInteger(amount) || amount < 1 || amount > 600)
       return [400, { error: 'Bad amount', code: 'INVALID_AMOUNT' }]
     const player = mockAdminPlayers.find((p) => p.userId === userId)
     if (!player) return [404, { error: 'Player not found', code: 'PLAYER_NOT_FOUND' }]

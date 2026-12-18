@@ -21,7 +21,7 @@ async function loginAndOpenAdmin(page: import('@playwright/test').Page) {
   await expect(page).toHaveURL(/\/admin$/)
 }
 
-test('admin finds a player and grants credits; the new balance comes back', async ({ page }) => {
+test('admin finds a player and grants the 600 maximum; the new balance comes back', async ({ page }) => {
   await loginAndOpenAdmin(page)
   await page.getByTestId('admin-search-input').fill('ali')
   await page.getByTestId('admin-search-btn').click()
@@ -29,13 +29,13 @@ test('admin finds a player and grants credits; the new balance comes back', asyn
   await expect(page.getByTestId('admin-player-guest:alina')).toBeVisible()
 
   await page.getByTestId('admin-player-guest:alice').click()
-  await page.getByTestId('admin-amount-input').fill('50')
+  await page.getByTestId('admin-amount-input').fill('600')
   await page.getByTestId('admin-pin-input').fill('1234')
   await page.getByTestId('admin-grant-btn').click()
 
   await expect(page.getByTestId('admin-success')).toContainText('Alice')
-  await expect(page.getByTestId('admin-success')).toContainText('90')
-  await expect(page.getByTestId('admin-player-guest:alice')).toContainText('90')
+  await expect(page.getByTestId('admin-success')).toContainText('640')
+  await expect(page.getByTestId('admin-player-guest:alice')).toContainText('640')
 })
 
 test('a wrong PIN is refused with a message', async ({ page }) => {
