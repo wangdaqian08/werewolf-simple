@@ -25,7 +25,7 @@ import org.springframework.test.context.ActiveProfiles
 
 /**
  * /api/admin contract: only the ids in werewolf.admin.user-ids (here a Google
- * id; never a guest) may search players and grant credits; a grant needs the ADMIN_PIN, 1..100 credits and a
+ * id; never a guest) may search players and grant credits; a grant needs the ADMIN_PIN, 1..600 credits and a
  * player that exists, and is journaled as ADMIN_GRANT.
  */
 @AutoConfigureTestRestTemplate
@@ -128,17 +128,17 @@ class AdminControllerTest {
     }
 
     @Test
-    fun `amount must be 1 to 100 per grant, with no cap on the resulting balance`() {
+    fun `amount must be 1 to 600 per grant, with no cap on the resulting balance`() {
         val token = adminToken()
         val (_, carolId) = login("AdminGrantCarol")
 
-        for (bad in listOf(0, -5, 101)) {
+        for (bad in listOf(0, -5, 601)) {
             val resp = grant(token, carolId, bad)
             assertThat(resp.statusCode).`as`("amount $bad").isEqualTo(HttpStatus.BAD_REQUEST)
             assertThat(resp.body!!["code"]).isEqualTo("INVALID_AMOUNT")
         }
-        assertThat(grant(token, carolId, 100).body!!["balance"]).isEqualTo(100)
-        assertThat(grant(token, carolId, 100).body!!["balance"]).isEqualTo(200)
+        assertThat(grant(token, carolId, 600).body!!["balance"]).isEqualTo(600)
+        assertThat(grant(token, carolId, 600).body!!["balance"]).isEqualTo(1200)
     }
 
     @Test

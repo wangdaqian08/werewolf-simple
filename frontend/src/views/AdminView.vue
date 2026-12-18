@@ -60,7 +60,7 @@
             type="number"
             inputmode="numeric"
             min="1"
-            max="100"
+            max="600"
             data-testid="admin-amount-input"
           />
           <label class="label" for="admin-pin">{{ $t('admin.pin') }}</label>

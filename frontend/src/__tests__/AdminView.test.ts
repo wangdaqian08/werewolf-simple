@@ -78,6 +78,8 @@ describe('AdminView', () => {
     const wrapper = await mountAdmin()
     await pickAlice(wrapper)
     expect(h.searchPlayers).toHaveBeenCalledWith('ali')
+    // copies werewolf.admin.max-grant in application.yml
+    expect(wrapper.find('[data-testid="admin-amount-input"]').attributes('max')).toBe('600')
 
     await wrapper.find('[data-testid="admin-amount-input"]').setValue('50')
     await wrapper.find('[data-testid="admin-pin-input"]').setValue('4321')

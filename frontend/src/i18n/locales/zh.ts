@@ -94,10 +94,10 @@ export default {
     title: '行動菜單',
   },
   admin: {
-    amount: '金幣（每次 1–100）',
+    amount: '金幣（每次 1–600）',
     choose: '選擇玩家',
     error: {
-      INVALID_AMOUNT: '每次只能發放 1–100 金幣',
+      INVALID_AMOUNT: '每次只能發放 1–600 金幣',
       NOT_ADMIN: '僅管理員可操作',
       PIN_LOCKED: '密碼錯誤次數過多，請 15 分鐘後再試',
       PIN_NOT_CONFIGURED: '服務器未設置管理員密碼，暫時無法發放',
