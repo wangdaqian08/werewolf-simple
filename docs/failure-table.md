@@ -63,11 +63,16 @@ Links:
 - The locked block is one component, `InsightLock.vue`, used on the player page and in the overview. Unlocking in either place unlocks both, and refreshes the coin balance.
 - The 付費專享 tag is on every paid part, locked or not: the vote block header, the vote next to a note, the ranking heading.
 - The price is never written in text: it comes from the view (`price`) and, on `/help`, from `/api/help/facts`.
+- The shortfall error sits below the lock overlay (inside it, a long line was cut off), with 去充值 → `BuyCreditsSheet` (in game mode). Same text and button as the room perk refusal (`buy.short`, `buy.topUp`).
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
 | fails | The view request fails | A buyer keeps the unlocked view | `FE/playerNotesSheet.test.ts › a failed vote-view load keeps the view I already have` |
-| fails | Unlock is refused: too few coins | A message, and the block stays locked | `FE/playerNotesSheet.test.ts › too few coins: says so and stays locked` |
+| fails | Unlock is refused: too few coins | 「金幣不足，還差 ◈N」 from the balance the server has now, and the block stays locked | `FE/playerNotesSheet.test.ts › too few coins: says how many are missing from the server balance and stays locked` |
+| fails | Too few coins | A 去充值 button opens the buy sheet for the price, in game mode | `FE/playerNotesSheet.test.ts › too few coins: 去充值 opens the buy sheet for the price, in game mode` |
+| fails | Refused for another reason | No 去充值 | `FE/playerNotesSheet.test.ts › other unlock failures show no 去充值` |
+| order | Refused for too few coins, but the balance read after it already covers the price (a top-up landed) | 「解鎖失敗，請再試一次」, no 去充值 | `FE/playerNotesSheet.test.ts › too few coins, but the server balance now covers the price: asks to try again, no 去充值` |
+| rule | Back from a top-up | The usual two taps unlock and show the view; no gate on a balance kept in the browser | `FE/playerNotesSheet.test.ts › back from a top-up: the usual two taps unlock and show the view at once` |
 | fails | Unlock is refused for another reason | A message, and the block stays locked | `FE/playerNotesSheet.test.ts › unlock refused for another reason: a message, and still locked` |
 | fails | The answer to a paid unlock is lost | A message now; the next open shows what the backend has | `FE/playerNotesSheet.test.ts › an unlock whose answer was lost: opening again shows what the backend has` |
 | slow | The view is slow | The notes work; the block appears when it arrives | `FE/playerNotesSheet.test.ts › the vote view is slow: the notes work, and the block appears when it arrives` |
@@ -186,3 +191,99 @@ Rule: one note per author, target and day, kept in memory. Only the author reads
 | teardown | The backend restarts | All notes are lost | ACCEPTED (owner 2026-12-17) — memory only; the game is broken by a restart anyway |
 | rule | Many games | Notes are never evicted | ACCEPTED (owner 2026-12-18) — keep as it is: a few KB per game; marked `shortcut:` in the code |
 | rule | HTTP contract | A note is saved and read back; a rejected one is 400 with a code | `BE/integration/controller/GameNotesControllerTest.kt › a note is saved and read back, and a note on myself is 400 NOTE_REJECTED` |
+
+## Buy sheet — `frontend/src/components/BuyCreditsSheet.vue`
+
+Rule: one tap on a pack sends at most one checkout request, and the page leaves for Stripe only with a URL the backend returned while the sheet is still open. A guest sees the sheet but never sends a checkout request.
+
+Lifecycle that matters: the sheet is opened from the lobby, the account page, the room (点将卡 and 道具) and the game (投票傾向 inside `PlayerNotesSheet`). `GameView` rebuilds `DayPhase` (and so the notes sheet) on every day sub-phase change, so the buy sheet can be destroyed while a checkout request is in flight.
+
+Links:
+
+- Entries: lobby `buy-credits-toggle`, account (new), `RolePickPanel` `role-pick-topup-*` (now opens the sheet, not `/account`), room perk error (new), `InsightLock` error (new). Prototype: `design/topup-entry-prototype.html`.
+- Guest block: same text as today (`lobby.guestBuy`); backend refuses too (`PaymentService` `guest:` check).
+- Names: 「充值」「去充值」「充值金幣」 in `zh.ts` and `en.ts`; `/help` section 7 (`helpContent.ts`, `buy-packs.webp`, `buy-terms.webp` via `scripts/help-screenshots.mjs`).
+- The old inline lobby sheet is replaced by this component; the test ids `buy-credits-toggle`, `buy-sheet`, `buy-value`, `buy-terms-line` are kept (`e2e/payment/payment-flow.spec.ts`, `scripts/help-screenshots.mjs`).
+- Callers: `LobbyView` and `AccountView` (＋ 充值, `buy.open`), `RoomView` (点将卡 `topUp` event and the perk refusal), `PlayerNotesSheet` (in game mode). The perk refusal has its own unit below.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Products fail to load | A message and a retry; no pack buttons | `FE/BuyCreditsSheet.test.ts › products that fail to load show a message and a retry` |
+| fails | Checkout call fails | A message; the sheet stays open and the packs can be tapped again | `FE/BuyCreditsSheet.test.ts › a failed checkout shows a message and enables the packs again` |
+| slow | Checkout is slow | Packs are disabled while it waits | `FE/BuyCreditsSheet.test.ts › packs are disabled while a checkout is in flight` |
+| order | Products of an earlier open arrive after a new open | The newest answer is shown | N/A — each open mounts a new sheet with its own list; an earlier sheet's answer lands on that unmounted sheet |
+| teardown | Sheet closed or destroyed while checkout is in flight | The page does not leave for Stripe | `FE/BuyCreditsSheet.test.ts › a checkout that answers after the sheet closed does not leave the page` |
+| two-at-once | Double tap on a pack | One checkout request | `FE/BuyCreditsSheet.test.ts › a double tap sends one checkout request` |
+| wrong-caller | Guest opens the sheet | The guest note, no packs, no checkout request | `FE/BuyCreditsSheet.test.ts › a guest sees the note and sends no checkout request` |
+| wrong-caller | Guest in the lobby | Sees ＋ 充值; the sheet blocks them | `FE/LobbyViewCredits.test.ts › a guest sees the ＋ 充值 button; the sheet shows the guest note and no packs` |
+| wrong-caller | Guest calls checkout directly | 403 | `BE/integration/PaymentCheckoutIntegrationTest.kt › guest checkout is 403` |
+| rule | Opened for a shortfall | Shows the balance and 「還差 ◈N」 | `FE/BuyCreditsSheet.test.ts › opened for a price it shows how much is missing` |
+| rule | In a game | Says the seat is kept and to tap 返回遊戲 after paying | `FE/BuyCreditsSheet.test.ts › in a game it says the seat is kept and how to come back` |
+| rule | Account page | ＋ 充值 next to the balance opens the sheet, for a guest too | `FE/AccountView.test.ts › the ＋ 充值 button next to the balance opens the buy sheet, for a guest too` |
+| rule | Room 点将卡 | 去充值 under a card opens the sheet for that card's price, not `/account` | `FE/RolePickPanel.test.ts › renders the top-up link outside the card button; a tap asks to top up with that card price` |
+| rule | Balance shown in the sheet | Read from the server (`refreshWallet`) each time the sheet opens, not kept from an earlier screen | `FE/BuyCreditsSheet.test.ts › each open reads the balance from the server` |
+
+## Leaving a room or game for Stripe — `frontend/src/composables/useNavigationGuard.ts` (one-shot bypass)
+
+Rule: the leave-page warning is skipped only for the one navigation to the Stripe URL the backend returned; any other unload still warns. Nothing about the trip is saved in the browser: where to return and the balance come from the backend afterwards.
+
+Lifecycle that matters: `RoomView` and `GameView` call `useNavigationGuard`, which adds a `beforeunload` warning while the view is mounted; a plain `window.location.href` to Stripe would show "Leave site?". The bypass is turned on right before that assignment, after the checkout URL arrived.
+
+Links:
+
+- Callers: `BuyCreditsSheet.vue` (room and game). The lobby and account pages have no guard.
+- Game state while away: the seat is kept (no disconnect kick); the speech countdown is not touched (owner 2026-12-18); voting waits for the absent player unless the host declares them out (`VotingPhase` reveal needs all votes).
+- Warning text in the buy sheet (game only).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Checkout fails, so no navigation happens | The bypass is never turned on; the warning stays | `FE/BuyCreditsSheet.test.ts › a failed checkout leaves the leave-page warning on` |
+| slow | Delay between the bypass and the navigation | Not possible | N/A — the bypass is set in the same tick as the navigation; nothing is awaited between them |
+| order | A second unload after the Stripe one (Stripe did not load, then the player closes the tab) | The bypass is used once; the second unload warns | `FE/useNavigationGuard.test.ts › the Stripe bypass is used once and the warning comes back` |
+| teardown | The view unmounts with the bypass on | The listener and the bypass go away with it | `FE/useNavigationGuard.test.ts › unmount removes the bypass with the listener` |
+| two-at-once | Two tabs | Not possible | N/A — each page has its own guard; two tabs share no state |
+| wrong-caller | A refresh or tab close while in the room or game | Still warns | `FE/useNavigationGuard.test.ts › a normal unload still warns` |
+| wrong-caller | A bypass set on a page with no guard (lobby checkout that never navigated) | Does not carry over to the next room or game | `FE/useNavigationGuard.test.ts › a bypass left by a page with no guard does not carry over` |
+
+## Pay result: the way back — `frontend/src/views/PayResultView.vue`
+
+Rule: the main button goes to the room or game the backend says I am in now (`getActiveRoom`), else to the lobby; the balance shown is read from the backend; this page spends nothing and unlocks nothing (owner 2026-12-18: no auto-unlock).
+
+Links:
+
+- `roomService.getActiveRoom()` (same source as the lobby 「重新加入」 button); `RoomView` forwards to the game when the room has an active game.
+- After the return, 投票傾向 is unlocked the existing way (two taps); the backend charges from the wallet in the database (`VoteInsightService.unlock`), so a fresh top-up is enough.
+- Names: 「返回房間」「返回遊戲」 in both locales.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Active-room lookup fails | Only 「返回大廳」 | `FE/PayResultView.test.ts › a failed active-room lookup offers the lobby only` |
+| slow | Active-room lookup is slow | 「返回大廳」 shows at once; the return button appears when the answer comes | `FE/PayResultView.test.ts › the lobby button does not wait for the active-room lookup` |
+| order | The game ended while the player was paying | The lookup returns no room; only 「返回大廳」 | `FE/PayResultView.test.ts › no active room offers the lobby only` |
+| teardown | The player leaves the page before the lookup answers | No navigation and no error from the late answer | N/A — the late answer only sets a ref of the unmounted page; nothing navigates on its own |
+| two-at-once | Page reloaded | Same buttons; no money request | N/A — the page only reads (order, wallet, active room); a reload repeats the reads |
+| rule | In a room | 「返回房間 {code}」 goes to the room; 返回大廳 stays as the second button | `FE/PayResultView.test.ts › in a room: the main button goes back to the room; the lobby button stays` |
+| rule | In a game | 「返回遊戲」 goes to the game | `FE/PayResultView.test.ts › in a game: the main button goes back to the game` |
+| wrong-caller | Cancelled payment | Same return button; balance unchanged | `FE/PayResultView.test.ts › a cancelled payment offers the same way back` |
+| rule | Unlock after a top-up | The first unlock was refused for too few credits; after the top-up the next unlock charges once and shows the view | `BE/integration/VoteInsightServiceIntegrationTest.kt › after a top-up the next unlock charges and unlocks` |
+
+## Too few coins for a perk — `frontend/src/views/RoomView.vue` (`handleActivatePerk`)
+
+Rule: after a refusal with code `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); any other refusal shows the backend message as before.
+
+Links:
+
+- Backend: `PerkController` activate now sends `code: INSUFFICIENT_CREDITS` (it sent only the English text before).
+- Same text and button as the 投票傾向 shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
+- The 点将卡 去充值 in the same room opens the same sheet (`RolePickPanel` `topUp` → `buyFor`).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Refused: too few coins | 「金幣不足，還差 ◈N」 from the server balance; 去充值 opens the sheet for the price | `FE/RoomViewPerks.test.ts › too few coins: says how many are missing from the server balance, and 去充值 opens the sheet for the price` |
+| fails | Refused for another reason | The backend message; no 去充值 | `FE/RoomViewPerks.test.ts › other refusals show no 去充值 button` |
+| slow | The balance read after the refusal is slow | Cards stay off until the message shows | `FE/RoomViewPerks.test.ts › a slow balance read after a too-few-coins refusal keeps the cards off until the message shows` |
+| order | The balance read after the refusal already covers the price | The backend message; no 去充值 | `FE/RoomViewPerks.test.ts › too few coins, but the server balance now covers the price: the backend message, no 去充值` |
+| teardown | The room unmounts during the balance read | Nothing | N/A — the message only sets this view's refs; nothing navigates |
+| two-at-once | A second tap while the first request is on its way | Not possible | N/A — `perkBusy` disables every card while one request is on its way |
+| wrong-caller | Guest taps 去充值 | The sheet blocks them | `FE/BuyCreditsSheet.test.ts › a guest sees the note and sends no checkout request` |
+| rule | Backend code for the refusal | `INSUFFICIENT_CREDITS` | `BE/integration/controller/PerkControllerTest.kt › POST activate returns 400 with code INSUFFICIENT_CREDITS when the player has too few credits` |

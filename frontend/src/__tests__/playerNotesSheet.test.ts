@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import PlayerNotesSheet from '@/components/PlayerNotesSheet.vue'
 import { gameService } from '@/services/gameService'
+import { walletService } from '@/services/walletService'
 import { useUserStore } from '@/stores/userStore'
 import zh from '@/i18n/locales/zh'
 import type { GamePlayer, VoteInsight } from '@/types'
@@ -59,7 +60,7 @@ async function open(targetUserId: string | null, dayNumber = 2) {
     props: { gameId: 7, open: false, targetUserId, players, dayNumber },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })],
-      stubs: { Teleport: true, Transition: false },
+      stubs: { Teleport: true, Transition: false, BuyCreditsSheet: true },
     },
   })
   await flushPromises()
@@ -68,8 +69,19 @@ async function open(targetUserId: string | null, dayNumber = 2) {
   return wrapper
 }
 
+/** A signed-in player whose wallet on the server holds [balance]. */
+function signIn(balance: number) {
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  localStorage.setItem('jwt', `${btoa('{}')}.${btoa(JSON.stringify({ exp }))}.sig`)
+  localStorage.setItem('userId', 'google:me')
+  localStorage.setItem('nickname', 'Me')
+  setActivePinia(createPinia())
+  vi.mocked(walletService.getWallet).mockResolvedValue({ balance, recent: [] })
+}
+
 describe('PlayerNotesSheet', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.mocked(gameService.getNotes).mockResolvedValue([
@@ -617,7 +629,8 @@ describe('PlayerNotesSheet', () => {
     expect(direct.find('[data-testid="notes-back"]').exists()).toBe(false)
   })
 
-  it('too few coins: says so and stays locked', async () => {
+  it('too few coins: says how many are missing from the server balance and stays locked', async () => {
+    signIn(5)
     vi.mocked(gameService.unlockVoteInsight).mockRejectedValue({
       response: { data: { code: 'INSUFFICIENT_CREDITS' } },
     })
@@ -627,8 +640,79 @@ describe('PlayerNotesSheet', () => {
     await w.get('[data-testid="insight-unlock"]').trigger('click')
     await flushPromises()
 
-    expect(w.get('[data-testid="insight-error"]').text()).toBe('金幣不足')
+    expect(w.get('[data-testid="insight-error"]').text()).toBe('金幣不足，還差 ◈145')
     expect(w.find('[data-testid="insight-rows"]').exists()).toBe(false)
+  })
+
+  it('too few coins: 去充值 opens the buy sheet for the price, in game mode', async () => {
+    signIn(5)
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue({
+      response: { data: { code: 'INSUFFICIENT_CREDITS' } },
+    })
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+    expect(w.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
+
+    await w.get('[data-testid="insight-topup"]').trigger('click')
+    const sheet = w.findComponent({ name: 'BuyCreditsSheet' })
+    expect(sheet.props('need')).toBe(150)
+    expect(sheet.props('inGame')).toBe(true)
+    sheet.vm.$emit('close')
+    await flushPromises()
+    expect(w.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
+  })
+
+  it('too few coins, but the server balance now covers the price: asks to try again, no 去充值', async () => {
+    signIn(500)
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue({
+      response: { data: { code: 'INSUFFICIENT_CREDITS' } },
+    })
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="insight-error"]').text()).toBe('解鎖失敗，請再試一次')
+    expect(w.find('[data-testid="insight-topup"]').exists()).toBe(false)
+  })
+
+  it('other unlock failures show no 去充值', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue(new Error('network'))
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="insight-topup"]').exists()).toBe(false)
+  })
+
+  it('back from a top-up: the usual two taps unlock and show the view at once', async () => {
+    signIn(5)
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValueOnce({
+      response: { data: { code: 'INSUFFICIENT_CREDITS' } },
+    })
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+
+    // Paid on Stripe; the backend now has the coins and charges on the next unlock.
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    await w.setProps({ open: false })
+    await w.setProps({ open: true })
+    await flushPromises()
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    expect(w.find('[data-testid="insight-error"]').exists()).toBe(false)
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+
+    expect(gameService.unlockVoteInsight).toHaveBeenCalledTimes(2)
+    expect(w.find('[data-testid="insight-rows"]').exists()).toBe(true)
   })
 
   it('hides the vote block when the room has perks off', async () => {

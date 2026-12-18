@@ -116,15 +116,17 @@ async function mountRoom(myUserId: string, r: Room = room()) {
   })
   await router.push('/room/1')
   await router.isReady()
-  const wrapper = mount(RoomView, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(RoomView, {
+    global: { plugins: [pinia, router], stubs: { BuyCreditsSheet: true } },
+  })
   await flushPromises()
   return wrapper
 }
 
-function axiosError(status: number, error?: string) {
+function axiosError(status: number, error?: string, code?: string) {
   return Object.assign(new Error('request failed'), {
     isAxiosError: true,
-    response: { status, data: error ? { error } : {} },
+    response: { status, data: error ? { error, ...(code ? { code } : {}) } : {} },
   })
 }
 
@@ -176,6 +178,64 @@ describe('RoomView perk panel', () => {
     const err = wrapper.find('[data-testid="perk-error"]')
     expect(err.exists()).toBe(true)
     expect(err.text()).toContain('Perk already taken by another player')
+  })
+
+  it('too few coins: says how many are missing from the server balance, and 去充值 opens the sheet for the price', async () => {
+    h.activatePerkMock.mockRejectedValue(
+      axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'),
+    )
+    const wrapper = await mountRoom('u-host') // the balance shown on mount is 100
+    h.getWalletMock.mockResolvedValue({ balance: 5, recent: [] }) // the server knows better
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="perk-error"]').text()).toBe('金幣不足，還差 ◈25')
+    expect(wrapper.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
+
+    await wrapper.get('[data-testid="perk-topup"]').trigger('click')
+    const sheet = wrapper.findComponent({ name: 'BuyCreditsSheet' })
+    expect(sheet.props('need')).toBe(30)
+    expect(sheet.props('inGame')).toBeFalsy()
+  })
+
+  it('too few coins, but the server balance now covers the price: the backend message, no 去充值', async () => {
+    h.activatePerkMock.mockRejectedValue(
+      axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'),
+    )
+    const wrapper = await mountRoom('u-host')
+    h.getWalletMock.mockResolvedValue({ balance: 100, recent: [] })
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="perk-error"]').text()).toBe('Insufficient credits')
+    expect(wrapper.find('[data-testid="perk-topup"]').exists()).toBe(false)
+  })
+
+  it('a slow balance read after a too-few-coins refusal keeps the cards off until the message shows', async () => {
+    h.activatePerkMock.mockRejectedValue(
+      axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'),
+    )
+    const wrapper = await mountRoom('u-host')
+    let answer!: (w: { balance: number; recent: [] }) => void
+    h.getWalletMock.mockReturnValue(new Promise((r) => (answer = r)))
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+    await flushPromises()
+    expect(
+      wrapper.get('[data-testid="perk-card-NIGHT1_IMMUNITY"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(wrapper.find('[data-testid="perk-error"]').exists()).toBe(false)
+    answer({ balance: 5, recent: [] })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="perk-error"]').text()).toBe('金幣不足，還差 ◈25')
+    expect(
+      wrapper.get('[data-testid="perk-card-NIGHT1_IMMUNITY"]').attributes('disabled'),
+    ).toBeUndefined()
+  })
+
+  it('other refusals show no 去充值 button', async () => {
+    h.activatePerkMock.mockRejectedValue(axiosError(400, 'Perk already taken by another player'))
+    const wrapper = await mountRoom('u-host')
+    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="perk-topup"]').exists()).toBe(false)
   })
 
   it('falls back to a generic error message when the response carries no error field', async () => {

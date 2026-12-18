@@ -57,8 +57,8 @@
           />
           <div v-if="userStore.credits !== null" class="credits-chip" data-testid="credits-chip">
             {{ $t('lobby.credits', { n: userStore.credits }) }}
-            <button class="buy-link" data-testid="buy-credits-toggle" @click="showBuy = !showBuy">
-              {{ $t('lobby.buy') }}
+            <button class="btn-topup" data-testid="buy-credits-toggle" @click="showBuy = true">
+              {{ $t('buy.open') }}
             </button>
             <div
               v-if="userStore.credits < 0"
@@ -74,52 +74,7 @@
         </button>
       </div>
 
-      <!-- Buy credits sheet (Stripe Checkout). Guests can't buy — their
-           identity is forgeable; earned credits only. -->
-      <div v-if="userStore.isLoggedIn && showBuy" class="buy-sheet" data-testid="buy-sheet">
-        <p v-if="userStore.isGuest" class="buy-guest-note">
-          {{ $t('lobby.guestBuy') }}
-        </p>
-        <template v-else>
-          <button
-            v-for="p in products"
-            :key="p.productKey"
-            class="buy-row"
-            :data-testid="`buy-${p.productKey}`"
-            :disabled="buying"
-            @click="handleBuy(p.productKey)"
-          >
-            <span class="buy-name">{{ p.name }}</span>
-            <span class="buy-credits"
-              >◈ {{ p.credits
-              }}<template v-if="p.bonusCredits"> +{{ p.bonusCredits }}</template></span
-            >
-            <span class="buy-price">{{ formatMoney(p.priceCents, p.currency) }}</span>
-          </button>
-          <i18n-t
-            keypath="lobby.purchaseTerms"
-            tag="p"
-            class="buy-terms"
-            data-testid="buy-terms-line"
-          >
-            <template #terms>
-              <a href="/terms.html" target="_blank" rel="noopener" data-testid="buy-terms-link">{{
-                $t('lobby.termsLink')
-              }}</a>
-            </template>
-            <template #refunds>
-              <a
-                href="/refunds.html"
-                target="_blank"
-                rel="noopener"
-                data-testid="buy-refunds-link"
-                >{{ $t('lobby.refundsLink') }}</a
-              >
-            </template>
-          </i18n-t>
-          <p v-if="buyError" class="error-msg">{{ buyError }}</p>
-        </template>
-      </div>
+      <BuyCreditsSheet v-if="userStore.isLoggedIn && showBuy" @close="showBuy = false" />
 
       <!-- OAuth buttons (only when not logged in) ───────────────────────── -->
       <div v-if="!userStore.isLoggedIn && hasAnyOAuth" class="oauth-section">
@@ -327,10 +282,9 @@ import { useRoomStore } from '@/stores/roomStore'
 import { roomService } from '@/services/roomService'
 import { clearResume, peekResume } from '@/services/sessionResume'
 import { userService } from '@/services/userService'
-import { paymentService, type CreditProduct } from '@/services/paymentService'
-import { formatMoney } from '@/utils/money'
 import { buildGoogleAuthUrl, generateOAuthState } from '@/utils/oauth'
 import type { JoinRoomRequest, ProvidersResponse, Room } from '@/types'
+import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
 import InstallToHomeScreenPrompt from '@/components/InstallToHomeScreenPrompt.vue'
 import Leaderboard from '@/components/Leaderboard.vue'
 
@@ -356,38 +310,7 @@ const avatarFailed = ref(false)
 // backend lookup) so closing/backgrounding the app isn't a dead end.
 const activeRoom = ref<Room | null>(null)
 
-// Buy-credits sheet
 const showBuy = ref(false)
-const products = ref<CreditProduct[]>([])
-const buying = ref(false)
-const buyError = ref('')
-
-watch(showBuy, async (open) => {
-  if (open && products.value.length === 0 && !userStore.isGuest) {
-    try {
-      products.value = await paymentService.getProducts()
-    } catch {
-      buyError.value = t('lobby.loadProductsFail')
-    }
-  }
-})
-
-async function handleBuy(productKey: string) {
-  buyError.value = ''
-  buying.value = true
-  try {
-    // Redirect to Stripe Checkout (hosted page); we return to /pay/result.
-    window.location.href = await paymentService.createCheckout(productKey)
-  } catch (e: unknown) {
-    if (axios.isAxiosError(e)) {
-      buyError.value =
-        (e.response?.data as { error?: string } | undefined)?.error ?? t('lobby.payUnavailable')
-    } else {
-      buyError.value = t('lobby.payUnavailable')
-    }
-    buying.value = false
-  }
-}
 
 // Per-room nickname override input. Pre-filled with the OAuth-provided
 // nickname so it looks normal; only treated as an override when the user
@@ -727,39 +650,21 @@ function signInWithWechat() {
   color: var(--red);
 }
 
-.buy-link {
-  background: transparent;
-  border: none;
-  color: var(--gold);
-  font-size: 0.75rem;
-  cursor: pointer;
-  padding: 0 0.375rem;
-  min-height: 44px;
-  min-width: 44px;
-  text-decoration: underline;
+.btn-topup {
+  border: 0;
+  background: var(--gold);
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 16px;
   font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+  min-height: 40px;
+  margin-left: 0.5rem;
+  cursor: pointer;
 }
 
-/* ── Buy credits sheet ──────────────────────────────────────────────── */
-.buy-sheet {
-  background: var(--card);
-  border: 1px solid var(--border-l);
-  border-radius: 0.75rem;
-  padding: 0.75rem;
-  margin-bottom: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.buy-terms {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.buy-terms a,
 .lobby-legal a {
   color: var(--muted);
   text-decoration: underline;
@@ -770,53 +675,6 @@ function signInWithWechat() {
   font-size: 12px;
   color: var(--muted);
   text-align: center;
-}
-
-.buy-guest-note {
-  font-size: 0.75rem;
-  color: var(--muted);
-  margin: 0;
-  text-align: center;
-}
-
-.buy-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: var(--paper);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  font-family: inherit;
-  font-size: 0.875rem;
-  color: var(--text);
-  cursor: pointer;
-  min-height: 44px;
-}
-
-.buy-row:hover:not(:disabled) {
-  border-color: var(--gold);
-}
-
-.buy-row:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.buy-name {
-  flex: 1;
-  text-align: left;
-}
-
-.buy-credits {
-  color: var(--gold);
-  font-weight: 600;
-}
-
-.buy-price {
-  color: var(--muted);
-  min-width: 3.5rem;
-  text-align: right;
 }
 
 .logout-link {

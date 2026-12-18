@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型 · 充值入口</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#ede8df;--paper:#f5f0e8;--card:#fff;--border:#ccc2b0;--border-l:#ddd6c6;--text:#1a140c;--muted:#8a7a65;--red:#b5251a;--gold:#a07830;--green:#2d6a3f}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Noto Sans SC',sans-serif;color:var(--text);background:#d9d2c4;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
+button{font:inherit;color:inherit;cursor:pointer}
+.serif{font-family:'Noto Serif SC',serif}
+
+/* prototype-only controls and labels, not part of the game UI */
+.proto{width:min(417px,100%);background:#fff8;border:1px dashed var(--muted);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.proto b{width:100%;font-weight:500}
+.proto button{border:1px solid var(--border);background:var(--paper);border-radius:999px;padding:4px 12px;font-size:13px}
+.proto button.on{background:var(--text);color:#fff;border-color:var(--text)}
+.explain{width:min(417px,100%);background:#fffbe9;border:1px solid #e6d9a8;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.6}
+.explain li{margin-left:18px}
+.new{outline:2px dashed #2f7de1;outline-offset:3px;border-radius:8px}
+body.nomark .new{outline:none}
+
+.phone{width:min(417px,100%);height:740px;background:var(--bg);border-radius:18px;position:relative;overflow:hidden;box-shadow:0 8px 30px #0003;display:flex;flex-direction:column}
+.scroll{flex:1;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border:1px solid var(--border-l);border-radius:14px;padding:14px}
+.panel{background:#f3ece0;border:1px solid var(--border-l);border-radius:14px;padding:12px}
+.muted{color:var(--muted)}
+.title{font-size:34px;color:var(--red);text-align:center}
+.back{border:0;background:none;color:var(--muted);font-size:15px;align-self:flex-start;padding:4px 0}
+
+/* buttons */
+.btn-primary{width:100%;border:0;background:var(--red);color:#fff;border-radius:10px;padding:13px;font-size:17px;font-weight:700}
+.btn-secondary{width:100%;border:1px solid var(--border);background:var(--paper);color:var(--muted);border-radius:10px;padding:12px;font-size:16px;font-weight:500}
+.btn-topup{border:0;background:var(--gold);color:#fff;border-radius:999px;padding:8px 16px;font-size:15px;font-weight:700;white-space:nowrap;min-height:40px}
+.link{background:none;border:0;color:var(--gold);text-decoration:underline;font-size:15px;padding:0}
+
+/* lobby */
+.ident{display:flex;gap:12px;align-items:center}
+.ava{width:46px;height:46px;border-radius:50%;border:1px solid var(--border);display:grid;place-items:center;font-family:'Noto Serif SC',serif;color:var(--gold);font-size:20px;flex:none}
+.ident .nm{font-size:18px}
+.chip-row{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+.coins{color:var(--gold);font-size:16px;font-weight:700}
+.logout{margin-left:auto;align-self:flex-start;color:var(--muted);text-decoration:underline;font-size:14px;background:none;border:0}
+.input{border:1px solid var(--border);border-radius:10px;background:var(--card);padding:12px;color:var(--muted);font-size:16px}
+
+/* account */
+.bal{font-family:'Noto Serif SC',serif;font-size:36px;color:var(--gold)}
+.bal-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ledger{background:var(--paper);border:1px solid var(--border-l);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;font-size:15px}
+.guest-note{font-size:14px;color:var(--muted);background:var(--paper);border-radius:10px;padding:10px 12px;line-height:1.5}
+
+/* room */
+.rp-head{display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--gold)}
+.rp-sub{font-size:12px;color:var(--muted);margin:4px 0 8px}
+.rp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rp-card{background:var(--card);border:1px solid var(--border-l);border-radius:10px;padding:8px 10px;font-size:13px}
+.rp-card.off{opacity:.55}
+.rp-card b{font-size:16px;display:flex;justify-content:space-between}
+.rp-card b small{color:var(--gold);font-size:13px}
+.rp-topup{display:inline-block;margin-top:4px;font-size:13px}
+.perk{background:var(--card);border:1px solid var(--border-l);border-radius:10px;padding:9px 12px;font-size:13px;width:100%;text-align:left}
+.perk b{font-size:15px;display:block}
+.short{display:flex;align-items:center;gap:10px;justify-content:space-between;background:#fbeeeb;border:1px solid #efcfc9;border-radius:10px;padding:8px 10px;color:var(--red);font-size:14px}
+.short.plain{background:none;border:0;padding:4px 0;justify-content:flex-start}
+
+/* game */
+.dim{position:absolute;inset:0;background:#1a140c55;}
+.gsheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:18px 18px 0 0;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
+.ins{background:var(--card);border:1px solid var(--border-l);border-radius:12px;padding:12px;position:relative}
+.ins-h{display:flex;gap:8px;align-items:center;font-weight:700}
+.ins-h .tag{font-size:11px;background:#fdf3dc;color:var(--gold);border-radius:4px;padding:1px 6px}
+.blur{filter:blur(6px);user-select:none;margin:10px 0;font-size:14px;line-height:2}
+.lure{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:-70px;position:relative}
+.lure p{font-family:'Noto Serif SC',serif;font-size:17px;font-weight:700}
+.btn-gold{border:0;background:var(--gold);color:#fff;border-radius:999px;padding:10px 24px;font-size:16px;font-weight:700}
+textarea{width:100%;min-height:70px;border:1px solid var(--border);border-radius:10px;background:var(--card);padding:10px;font:inherit;font-size:15px;resize:none}
+
+/* buy sheet */
+.mask{position:absolute;inset:0;background:#1a140c66;opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:18px 18px 0 0;transform:translateY(100%);transition:transform .25s ease;z-index:6;padding:16px 16px 22px;display:flex;flex-direction:column;gap:10px}
+.buying .mask{opacity:1;pointer-events:auto}
+.buying .sheet{transform:none}
+.sheet h2{font-size:20px;display:flex;justify-content:space-between;align-items:center}
+.sheet h2 button{border:0;background:none;font-size:22px;color:var(--muted);width:44px;height:44px;margin:-10px -10px -10px 0}
+.need{font-size:14px;color:var(--muted)}
+.need b{color:var(--red)}
+.pack{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:16px;width:100%}
+.pack .pn{flex:1;text-align:left}
+.pack .pc{color:var(--gold);font-weight:700}
+.pack .pp{min-width:76px;text-align:right;color:var(--muted)}
+.pack.best{border-color:var(--gold);background:#fbf5e6}
+.warn{font-size:13px;background:#fff6e0;border:1px solid #ecd9a6;border-radius:10px;padding:8px 10px;line-height:1.5}
+.terms{font-size:12px;color:var(--muted);text-align:center}
+.terms u{color:var(--muted)}
+.toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);background:var(--text);color:#fff;font-size:13px;padding:7px 14px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;z-index:9}
+.toast.show{opacity:1}
+
+/* pay result */
+.pay{margin:auto 16px;background:var(--paper);border:1px solid var(--border);border-radius:16px;padding:28px 20px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.pay h1{font-size:30px;color:var(--green)}
+.pay .new{width:100%}
+.pay .earn{font-family:'Noto Serif SC',serif;font-size:28px;color:var(--gold)}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <b>畫面</b>
+  <button data-screen="lobby">1 大廳</button><button data-screen="account">2 我的賬戶</button><button data-screen="room">3 房間</button><button data-screen="game">4 遊戲中</button><button data-screen="pay">5 付款結果</button>
+  <b>版本 · 身份</b>
+  <button data-ver="old">現在</button><button data-ver="new">新設計</button>
+  <span>｜</span>
+  <button data-who="google">Google 用戶</button><button data-who="guest">訪客</button>
+  <span>｜</span>
+  <button id="markBtn" class="on">藍框 = 改動</button>
+  <b id="optLabel"></b>
+  <span id="opts" style="display:contents"></span>
+</div>
+<div class="explain" id="explain"></div>
+
+<div class="phone" id="phone">
+  <div class="scroll" id="screen"></div>
+  <div class="mask" id="mask"></div>
+  <div class="sheet" id="sheet"></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+// prototype state only — real prices come from /payment/products
+const S = { screen: 'lobby', ver: 'new', who: 'google', room: true, mark: true, perkShort: false, insShort: false, confirm: false }
+const BAL = { lobby: 250, account: 250, room: 5, game: 5 }
+const PACKS = [
+  { n: '超值包', c: 150, b: 15, p: 'A$4.99' },
+  { n: '豪華包', c: 350, b: 50, p: 'A$9.99', best: true },
+]
+const $ = (id) => document.getElementById(id)
+const google = () => S.who === 'google'
+const isNew = () => S.ver === 'new'
+const N = (html) => (isNew() ? `<div class="new">${html}</div>` : '')
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 1600) }
+
+function openBuy(need) {
+  const warn = S.screen === 'game'
+    ? `<div class="warn new">將前往 Stripe 付款，你的座位會保留。<br>付款後點「返回遊戲」。</div>` : ''
+  const needLine = need ? `<div class="need">餘額 ◈${BAL[S.screen]}，還差 <b>◈${need - BAL[S.screen]}</b></div>`
+    : `<div class="need">餘額 ◈${BAL[S.screen] ?? 250}</div>`
+  const body = !google()
+    ? `<p class="guest-note new">訪客賬號無法充值，請使用 Google 登錄。</p>`
+    : `${warn}
+    ${PACKS.map((p) => `<button class="pack ${p.best ? 'best' : ''}" onclick="toast('跳到 Stripe 付款頁（原型）')">
+       <span class="pn">${p.n}</span><span class="pc">◈ ${p.c} +${p.b}</span><span class="pp">${p.p}</span></button>`).join('')}
+    <p class="terms">Prices in AUD. Purchases are subject to our <u>Terms</u> and <u>Refund Policy</u>.</p>`
+  $('sheet').innerHTML = `
+    <h2 class="serif">充值金幣<button onclick="closeBuy()" aria-label="關閉">✕</button></h2>
+    ${needLine}${body}`
+  $('phone').classList.add('buying')
+}
+function closeBuy() { $('phone').classList.remove('buying') }
+$('mask').onclick = closeBuy
+
+// ── screens ────────────────────────────────────────────────────────────────
+function lobby() {
+  const buy = isNew()
+    ? `<div class="new"><button class="btn-topup" onclick="openBuy()">＋ 充值</button></div>`
+    : `<button class="link" onclick="toast('在下方展開金幣包')">充值</button>`
+  return `
+    <div style="display:flex;gap:8px"><span class="card" style="padding:8px 14px">☰</span><span class="card" style="padding:8px 14px">?</span></div>
+    <h1 class="title serif">狼人殺</h1>
+    <div class="card ident">
+      <div class="ava">Y</div>
+      <div style="flex:1">
+        <div class="muted" style="font-size:13px">本場暱稱</div>
+        <div class="nm serif">You</div>
+        <div class="chip-row"><span class="coins">◈ 250 金幣</span>${buy}</div>
+      </div>
+      <button class="logout">登出</button>
+    </div>
+    <button class="btn-primary">創建房間</button>
+    <div class="muted" style="text-align:center">或</div>
+    <div class="input">房間號</div>`
+}
+
+function account() {
+  const btn = isNew() ? N(`<button class="btn-topup" onclick="openBuy()">＋ 充值</button>`) : ''
+  const guest = ''
+  return `
+    <button class="back">← 返回</button>
+    <h1 class="title serif" style="font-size:30px">我的賬戶</h1>
+    <div class="card" style="display:flex;flex-direction:column;gap:10px">
+      <div class="serif" style="font-size:18px">金幣</div>
+      <div class="bal-row"><span class="bal">◈ 250</span>${btn}</div>
+      ${guest}
+      <div class="ledger"><span>充值</span><span style="color:var(--green);font-weight:700">+100</span></div>
+      <div class="ledger"><span>道具購買</span><span style="color:var(--red);font-weight:700">−30</span></div>
+    </div>
+    <div class="card"><div class="serif" style="font-size:18px">充值記錄</div><p class="muted" style="font-size:14px;margin-top:8px">豪華包 · A$9.99 · 已完成</p></div>`
+}
+
+function room() {
+  const cards = [['🐺 狼人', 30, '狼人 / 狼王 / 機械狼'], ['✨ 神', 25, '預言家 女巫 獵人…'], ['🌾 村民', 10, '平民']]
+  const topLink = (price) => {
+    if (!isNew()) return `<button class="link rp-topup" style="color:var(--red)" onclick="toast('打開「我的賬戶」——那裡不能買')">去充值</button>`
+    return `<button class="link rp-topup new" style="color:var(--red)" onclick="openBuy(${price})">去充值</button>`
+  }
+  const perkErr = !S.perkShort ? ''
+    : !isNew() ? `<p style="color:var(--red);font-size:14px">Insufficient credits</p>`
+    : N(`<div class="short"><span>金幣不足，還差 ◈25</span><button class="btn-topup" onclick="openBuy(30)">去充值</button></div>`)
+  return `
+    <div class="muted" style="font-size:13px">房間 123 · 9 人局 · 你還沒入座</div>
+    <div class="panel">
+      <div class="rp-head"><span>點將卡 · 準備前必選</span><span>餘額 ◈5</span></div>
+      <div class="rp-sub">選一個陣營。抽中才扣金幣；沒抽中、遊戲取消都會把金幣退回。</div>
+      <div class="rp-grid">
+        <div class="rp-card"><b>不使用 <small>免費</small></b><span class="muted">隨機發牌</span></div>
+        ${cards.map(([n, p, d]) => `<div><div class="rp-card off"><b>${n} <small>◈${p}</small></b><span class="muted">${d}<br>餘額不足</span></div>${topLink(p)}</div>`).join('')}
+      </div>
+    </div>
+    <div class="panel" style="display:flex;flex-direction:column;gap:8px">
+      <div class="rp-head" style="font-weight:500"><span>道具 · 免死／免刀／免毒限一張</span><span>◈ 5</span></div>
+      <button class="perk" onclick="S.perkShort=true;render()"><b>首夜免刀 · ◈30</b>第一夜狼人的刀殺不死你。（點我試試）</button>
+      <button class="perk" onclick="S.perkShort=true;render()"><b>首夜免毒 · ◈20</b>第一夜女巫的毒殺不死你。</button>
+      ${perkErr}
+    </div>`
+}
+
+function game() {
+  let err = ''
+  if (S.insShort) {
+    if (!isNew()) err = `<p style="color:var(--red);font-size:14px;height:10px;overflow:hidden;text-align:center">金幣不足</p>`
+    else err = N(`<div class="short"><span>金幣不足，還差 ◈145</span><button class="btn-topup" onclick="openBuy(150)">去充值</button></div>`)
+  }
+  const label = S.confirm ? '確認花 150◈ 解鎖' : '150◈ 解鎖本局'
+  return `
+    <div class="dim"></div>
+    <div class="gsheet">
+      <div style="display:flex;justify-content:space-between"><b class="serif" style="font-size:20px">3號 Bob</b><span class="muted" style="font-size:22px">✕</span></div>
+      <div class="ins">
+        <div class="ins-h">🗳 他的投票傾向 <span class="tag">付費專享</span><span style="color:var(--gold);font-size:13px">🔒 150◈</span></div>
+        <div class="blur">被你放逐 8 次<br>警長投票 · 投了你<br>第 8 天放逐 · 棄票</div>
+        <div class="lure">
+          <p>他是否言行一致，對我有威脅？</p>
+          <span class="muted" style="font-size:13px">已有 1 輪投票記錄</span>
+          <button class="btn-gold" onclick="if(!S.confirm){S.confirm=true}else{S.confirm=false;S.insShort=true};render()">${label}</button>
+        </div>
+        <div style="margin-top:10px">${err}</div>
+      </div>
+      <div style="color:var(--red);font-weight:700;font-size:14px">第1天 · 今天</div>
+      <textarea placeholder="記下他的發言重點…"></textarea>
+    </div>`
+}
+
+function pay() {
+  const where = S.room === 'game' ? '返回遊戲' : '返回房間 123'
+  const buttons = isNew() && S.room
+    ? N(`<div style="display:flex;flex-direction:column;gap:10px;width:100%"><button class="btn-primary">${where}</button><button class="btn-secondary">返回大廳</button></div>`)
+    : `<button class="btn-primary">返回大廳</button>`
+  return `
+    <div class="pay">
+      <h1 class="serif">支付成功</h1>
+      <div class="earn">+165 金幣</div>
+      <div class="muted">餘額：◈ 170</div>
+      ${buttons}
+    </div>`
+}
+
+// ── explanations + per-screen options ──────────────────────────────────────
+const EXPLAIN = {
+  lobby: ['「充值」從小文字鏈接改成金色按鈕，放在餘額旁，高 40px。', '點了以後從底部彈出「充值金幣」面板（和其他畫面同一個）。面板每次打開都向服務器重新讀取餘額。', '訪客也看到按鈕。打開面板後不列金幣包，只顯示「訪客賬號無法充值，請使用 Google 登錄。」（和現在大廳的攔法一樣），到不了 Stripe。'],
+  account: ['金幣卡片的餘額右邊加「＋ 充值」，點了彈出同一個面板。', '訪客也看到按鈕，在面板裡被攔下（同大廳）。'],
+  room: ['點將卡的「去充值」不再跳到「我的賬戶」，改為在房間裡彈出面板，並顯示「還差多少」。', '道具面板錢不夠：中文提示「金幣不足，還差 ◈25」+「去充值」按鈕（原來是英文 Insufficient credits）。', '訪客：「去充值」照樣顯示，在面板裡被攔下（同大廳）。', '付款後回來的路見畫面 5。'],
+  game: ['點兩次解鎖觸發「金幣不足」。這行字完整顯示（原來被切掉一半），旁邊是「去充值」。', '面板說明：會暫時離開這局，座位保留；付款後返回遊戲，再點「解鎖」（和現在一樣點兩次）。不自動解鎖，金幣由你決定怎麼用。', '解鎖時由服務器查數據庫裡的餘額扣款。夠就扣，並馬上顯示投票傾向。', '發言倒數不受影響：不自動暫停。', '訪客：照樣顯示，在面板裡被攔下。'],
+  pay: ['付款成功／取消後，如果你在一個房間或遊戲裡，主按鈕改為「返回房間 / 返回遊戲」，「返回大廳」變次要。', '「返回房間 / 返回遊戲」由服務器查你現在所在的房間或遊戲（數據庫），不靠瀏覽器記錄。', '餘額也從服務器讀取。不自動解鎖任何東西。', '沒有房間時和現在一樣。取消頁用同樣的按鈕，不解鎖、不扣錢。'],
+}
+function opts() {
+  const o = $('opts'), l = $('optLabel')
+  if (S.screen === 'game') {
+    l.textContent = '解鎖'
+    o.innerHTML = `<button onclick="S.insShort=false;S.confirm=false;render()">重置</button>`
+  } else if (S.screen === 'pay') {
+    l.textContent = '付款時你在'
+    o.innerHTML = `<button data-room="room">房間裡</button><button data-room="game">遊戲中</button><button data-room="">沒有房間</button>`
+  } else if (S.screen === 'room') {
+    l.textContent = '道具'
+    o.innerHTML = `<button onclick="S.perkShort=false;render()">重置錯誤</button>`
+  } else { l.textContent = ''; o.innerHTML = '' }
+}
+
+function render() {
+  closeBuy()
+  opts()
+  $('screen').innerHTML = { lobby, account, room, game, pay }[S.screen]()
+  $('explain').innerHTML = isNew()
+    ? `<ul>${EXPLAIN[S.screen].map((t) => `<li>${t}</li>`).join('')}</ul>`
+    : '現在的樣子（對照用）。切到「新設計」看改動。'
+  document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('on', b.dataset.screen === S.screen))
+  document.querySelectorAll('[data-ver]').forEach((b) => b.classList.toggle('on', b.dataset.ver === S.ver))
+  document.querySelectorAll('[data-who]').forEach((b) => b.classList.toggle('on', b.dataset.who === S.who))
+  document.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('on', b.dataset.room === String(S.room || '')))
+}
+
+document.body.addEventListener('click', (e) => {
+  const b = e.target.closest('.proto button'); if (!b) return
+  const d = b.dataset
+  if (d.screen) { S.screen = d.screen; S.perkShort = S.insShort = S.confirm = false }
+  if (d.ver) S.ver = d.ver
+  if (d.who) S.who = d.who
+  if ('room' in d) S.room = d.room === '' ? false : d.room
+  if (b.id === 'markBtn') { S.mark = !S.mark; document.body.classList.toggle('nomark', !S.mark); b.classList.toggle('on', S.mark) }
+  render()
+})
+S.room = 'room'
+render()
+</script>
+</body>
+</html>

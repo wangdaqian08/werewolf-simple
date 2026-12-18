@@ -53,7 +53,7 @@ class PerkController(private val perkService: PerkService, private val rolePickS
         } catch (e: PerkTakenException) {
             ResponseEntity.badRequest().body(mapOf("success" to false, "error" to e.message))
         } catch (e: InsufficientCreditsException) {
-            ResponseEntity.badRequest().body(mapOf("success" to false, "error" to e.message))
+            ResponseEntity.badRequest().body(mapOf("success" to false, "error" to e.message, "code" to "INSUFFICIENT_CREDITS"))
         }
     }
 

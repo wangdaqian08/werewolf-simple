@@ -30,9 +30,29 @@
         <p class="pay-sub">{{ $t('pay.timeout') }}</p>
       </template>
 
-      <button class="btn btn-primary back-lobby-btn" data-testid="pay-back" @click="goLobby">
-        {{ $t('pay.backLobby') }}
-      </button>
+      <div class="pay-buttons">
+        <!-- Where the player is now, from the backend: nothing about the trip is kept in the browser. -->
+        <button
+          v-if="activeRoom"
+          class="btn btn-primary"
+          data-testid="pay-return"
+          @click="goBack(activeRoom)"
+        >
+          {{
+            activeRoom.activeGameId
+              ? $t('pay.backGame')
+              : $t('pay.backRoom', { code: activeRoom.roomCode })
+          }}
+        </button>
+        <button
+          class="btn"
+          :class="activeRoom ? 'btn-secondary' : 'btn-primary'"
+          data-testid="pay-back"
+          @click="goLobby"
+        >
+          {{ $t('pay.backLobby') }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -41,7 +61,9 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { paymentService } from '@/services/paymentService'
+import { roomService } from '@/services/roomService'
 import { useUserStore } from '@/stores/userStore'
+import type { Room } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -51,6 +73,7 @@ type Phase = 'pending' | 'success' | 'cancel' | 'final' | 'timeout'
 const phase = ref<Phase>('pending')
 const credits = ref(0)
 const finalStatus = ref('')
+const activeRoom = ref<Room | null>(null)
 
 let stopped = false
 
@@ -81,6 +104,10 @@ async function pollOrder(orderNo: string) {
 }
 
 onMounted(() => {
+  roomService
+    .getActiveRoom()
+    .then((r) => (activeRoom.value = r))
+    .catch(() => {}) // no way back offered; the lobby button still works
   const status = route.query.status as string | undefined
   const orderNo = route.query.orderNo as string | undefined
   if (status === 'cancel' || !orderNo) {
@@ -96,6 +123,11 @@ onUnmounted(() => {
 
 function goLobby() {
   router.push({ name: 'lobby' })
+}
+
+function goBack(room: Room) {
+  if (room.activeGameId) router.push({ name: 'game', params: { gameId: room.activeGameId } })
+  else router.push({ name: 'room', params: { roomId: room.roomId } })
 }
 </script>
 
@@ -144,7 +176,13 @@ function goLobby() {
   margin: 0 0 1.5rem;
 }
 
-.back-lobby-btn {
+.pay-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pay-buttons .btn {
   width: 100%;
 }
 </style>

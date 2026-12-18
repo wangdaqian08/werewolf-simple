@@ -118,7 +118,9 @@ async function mountRoom(myUserId: string, r: Room = room()) {
   })
   await router.push('/room/1')
   await router.isReady()
-  const wrapper = mount(RoomView, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(RoomView, {
+    global: { plugins: [pinia, router], stubs: { BuyCreditsSheet: true } },
+  })
   await flushPromises()
   return wrapper
 }
@@ -140,7 +142,9 @@ async function mountRoomNoWait(myUserId: string, r: Room) {
   })
   await router.push('/room/1')
   await router.isReady()
-  const wrapper = mount(RoomView, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(RoomView, {
+    global: { plugins: [pinia, router], stubs: { BuyCreditsSheet: true } },
+  })
   await Promise.resolve()
   return wrapper
 }
@@ -226,6 +230,17 @@ describe('RoomView role-pick gate', () => {
     const text = w.find('[data-testid="role-pick-error"]').text()
     expect(text).toBe('金幣不足')
     expect(text).not.toContain('Insufficient')
+  })
+
+  it('去充值 under a card opens the buy sheet for that card price, in the room', async () => {
+    const w = await mountRoom('u2', room({ u2Ready: false }))
+    w.findComponent({ name: 'RolePickPanel' }).vm.$emit('topUp', 30)
+    await flushPromises()
+    const sheet = w.findComponent({ name: 'BuyCreditsSheet' })
+    expect(sheet.props('need')).toBe(30)
+    sheet.vm.$emit('close')
+    await flushPromises()
+    expect(w.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
   })
 
   it('never shows the raw backend text for an unknown error code', async () => {
