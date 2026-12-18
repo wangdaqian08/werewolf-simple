@@ -788,12 +788,12 @@ class PerkServiceIntegrationTest {
     }
 
     @Test
-    fun `onGameStart stamps check immunity when another player is the seer`() {
+    fun `onGameStart does not stamp check immunity even with a seer - only a blocked check does`() {
         val v = dealCheck(PlayerRole.VILLAGER, listOf(PlayerRole.SEER, PlayerRole.WEREWOLF))
-        assertThat(v.triggeredAt).isNotNull()
+        assertThat(v.triggeredAt).isNull()
         assertThat(v.status).isEqualTo(PerkActivationStatus.ACTIVE)
         val w = dealCheck(PlayerRole.WEREWOLF, listOf(PlayerRole.SEER))
-        assertThat(w.triggeredAt).isNotNull()
+        assertThat(w.triggeredAt).isNull()
         assertThat(w.status).isEqualTo(PerkActivationStatus.ACTIVE)
     }
 

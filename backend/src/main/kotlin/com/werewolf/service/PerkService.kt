@@ -192,12 +192,6 @@ class PerkService(
         perkActivationRepository.findByGameId(gameId)
             .filter { isRolePickCode(it.perkCode) && it.status == PerkActivationStatus.ACTIVE && it.triggeredAt == null }
             .forEach { refundBound(it) }
-        // 免查 is never VOID (wolves keep it): it counts when another player holds the seer role.
-        if (players.any { it.role == PlayerRole.SEER }) {
-            perkActivationRepository.markTriggered(
-                gameId, PERK_NIGHT1_CHECK_IMMUNITY, players.filter { it.role != PlayerRole.SEER }.map { it.userId },
-            )
-        }
         perkActivationRepository.findByGameId(gameId)
             .filter { it.status == PerkActivationStatus.ACTIVE && it.perkCode in KEPT_PERK_CODES }
             .groupBy { it.perkCode }.values.filter { it.size > 1 }
@@ -241,6 +235,12 @@ class PerkService(
         perkActivationRepository.findByGameId(gameId)
             .filter { it.perkCode == PERK_NIGHT1_CHECK_IMMUNITY && it.status == PerkActivationStatus.ACTIVE }
             .mapTo(mutableSetOf()) { it.userId }
+
+    /** The night-1 seer check on [userId] was blocked: their 免查 is used up at game end. Idempotent, ACTIVE only. */
+    @Transactional
+    fun markCheckImmunityTriggered(gameId: Int, userId: String) {
+        perkActivationRepository.markTriggered(gameId, PERK_NIGHT1_CHECK_IMMUNITY, listOf(userId))
+    }
 
     /** Idempotent: only flips triggered_at from NULL, only for ACTIVE holders. */
     @Transactional

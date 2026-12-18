@@ -62,6 +62,8 @@ class SeerHandler(
                 nightPhase.seerCheckedUserId = target
                 nightPhase.seerResultIsWerewolf = isWerewolf
                 nightPhaseRepository.save(nightPhase)
+                // Only a blocked check uses the card up (after the save: the mark clears the persistence context).
+                if (blocked) perkService.markCheckImmunityTriggered(context.gameId, target)
                 // [race] The HTTP write timestamp: this log line is the anchor for the
                 // NightOrchestrator's [race] read/save logs. If a coroutine's
                 // `read-before-save` for day N sub-phase SEER_RESULT logs seerChecked=null

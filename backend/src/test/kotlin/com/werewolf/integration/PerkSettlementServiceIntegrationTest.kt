@@ -1,5 +1,9 @@
 package com.werewolf.integration
 
+import com.werewolf.game.GameContext
+import com.werewolf.game.action.GameActionRequest
+import com.werewolf.game.action.GameActionResult
+import com.werewolf.game.role.SeerHandler
 import com.werewolf.model.*
 import com.werewolf.repository.*
 import com.werewolf.service.PERK_NIGHT1_CHECK_IMMUNITY
@@ -31,6 +35,7 @@ class PerkSettlementServiceIntegrationTest {
 
     @Autowired lateinit var perkService: PerkService
     @Autowired lateinit var perkSettlementService: PerkSettlementService
+    @Autowired lateinit var seerHandler: SeerHandler
     @Autowired lateinit var rewardSettlementService: RewardSettlementService
     @Autowired lateinit var walletService: WalletService
     @Autowired lateinit var gameRepository: GameRepository
@@ -109,54 +114,98 @@ class PerkSettlementServiceIntegrationTest {
         creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(userId)
             .filter { it.type == CreditTxType.REFUND }
 
-    private fun checkImmunityGame(otherRole: PlayerRole, holderRole: PlayerRole = PlayerRole.VILLAGER): Pair<Int, String> {
+    /** A game with the 免查 [holder], a SEER [seer] and a villager [other]. */
+    private data class CheckGame(val gameId: Int, val holder: String, val seer: String, val other: String, val players: List<GamePlayer>)
+
+    private fun checkImmunityGame(seerRole: PlayerRole, holderRole: PlayerRole = PlayerRole.VILLAGER): CheckGame {
         val orig = perkRepository.findById(PERK_NIGHT1_CHECK_IMMUNITY).orElse(null)
         perkRepository.save(Perk(perkCode = PERK_NIGHT1_CHECK_IMMUNITY, name = "check", description = "t", priceCredits = 20))
         try {
-            val user = newUser("k"); val other = newUser("s")
+            val user = newUser("k"); val seer = newUser("s"); val other = newUser("o")
             val roomId = newRoom(user)
             val gameId = nextGameId()
             fund(user, 100)
             perkService.buy(user, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
             perkService.choose(user, roomId, listOf(PERK_NIGHT1_CHECK_IMMUNITY))
-            perkService.onGameStart(
-                roomId, gameId,
-                listOf(
-                    GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = holderRole),
-                    GamePlayer(gameId = gameId, userId = other, seatIndex = 1, role = otherRole),
-                ),
+            val players = listOf(
+                GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = holderRole),
+                GamePlayer(gameId = gameId, userId = seer, seatIndex = 1, role = seerRole),
+                GamePlayer(gameId = gameId, userId = other, seatIndex = 2, role = PlayerRole.VILLAGER),
             )
-            return gameId to user
+            perkService.onGameStart(roomId, gameId, players)
+            return CheckGame(gameId, user, seer, other, players)
         } finally {
             if (orig != null) perkRepository.save(orig) else perkRepository.deleteById(PERK_NIGHT1_CHECK_IMMUNITY)
         }
     }
 
+    /** The real seer handler checks [target] on night [day]. */
+    private fun seerChecks(g: CheckGame, target: String, day: Int = 1) {
+        val game = Game(roomId = 1, hostUserId = g.holder).also {
+            val f = Game::class.java.getDeclaredField("gameId"); f.isAccessible = true; f.set(it, g.gameId)
+            it.phase = GamePhase.NIGHT
+        }
+        val night = NightPhase(gameId = g.gameId, dayNumber = day).also { it.subPhase = NightSubPhase.SEER_PICK }
+        val ctx = GameContext(game, Room(roomCode = "ABCD", hostUserId = g.holder, totalPlayers = 6), g.players, nightPhase = night)
+        val r = seerHandler.handle(
+            GameActionRequest(gameId = g.gameId, actorUserId = g.seer, actionType = ActionType.SEER_CHECK, targetUserId = target), ctx,
+        )
+        assertThat(r).isInstanceOf(GameActionResult.Success::class.java)
+    }
+
+    private fun cardOf(g: CheckGame) = perkActivationRepository.findByGameId(g.gameId).single { it.userId == g.holder }
+
     @Test
-    fun `check immunity with a seer is CONSUMED, without one RETURNED, cancelled RETURNED`() {
-        val (g1, u1) = checkImmunityGame(PlayerRole.SEER)
-        perkSettlementService.settleForGame(g1, cancelled = false)
-        assertThat(perkActivationRepository.findByGameId(g1).single { it.userId == u1 }.status).isEqualTo(PerkActivationStatus.CONSUMED)
-        assertThat(walletService.balance(u1)).isEqualTo(80)
-
-        val (g2, u2) = checkImmunityGame(PlayerRole.WITCH)
-        perkSettlementService.settleForGame(g2, cancelled = false)
-        assertThat(perkActivationRepository.findByGameId(g2).single { it.userId == u2 }.status).isEqualTo(PerkActivationStatus.RETURNED)
-        assertThat(walletService.balance(u2)).isEqualTo(80)
-        assertThat(ownedCards(u2)).hasSize(1)
-
-        val (g3, u3) = checkImmunityGame(PlayerRole.SEER)
-        perkSettlementService.settleForGame(g3, cancelled = true)
-        assertThat(perkActivationRepository.findByGameId(g3).single { it.userId == u3 }.status).isEqualTo(PerkActivationStatus.RETURNED)
-        assertThat(walletService.balance(u3)).isEqualTo(80)
+    fun `check immunity comes back when the seer checks someone else on night 1`() {
+        val g = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g, g.other)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(g.holder)).isEqualTo(80)
+        assertThat(ownedCards(g.holder)).hasSize(1)
     }
 
     @Test
-    fun `check immunity held by a wolf with a seer in the game is charged, not VOID`() {
-        val (g, u) = checkImmunityGame(PlayerRole.SEER, holderRole = PlayerRole.WEREWOLF)
-        perkSettlementService.settleForGame(g, cancelled = false)
-        assertThat(perkActivationRepository.findByGameId(g).single { it.userId == u }.status).isEqualTo(PerkActivationStatus.CONSUMED)
-        assertThat(walletService.balance(u)).isEqualTo(80)
+    fun `check immunity comes back when the seer checks its holder only on night 2`() {
+        val g = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g, g.holder, day = 2)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(ownedCards(g.holder)).hasSize(1)
+    }
+
+    @Test
+    fun `check immunity is used up when the seer checks its holder on night 1`() {
+        val g = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g, g.holder)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(g.holder)).isEqualTo(80)
+        assertThat(ownedCards(g.holder)).isEmpty()
+    }
+
+    @Test
+    fun `check immunity without a seer, or in a cancelled game, comes back`() {
+        val g2 = checkImmunityGame(PlayerRole.WITCH)
+        perkSettlementService.settleForGame(g2.gameId, cancelled = false)
+        assertThat(cardOf(g2).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(g2.holder)).isEqualTo(80)
+        assertThat(ownedCards(g2.holder)).hasSize(1)
+
+        val g3 = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g3, g3.holder)
+        perkSettlementService.settleForGame(g3.gameId, cancelled = true)
+        assertThat(cardOf(g3).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(g3.holder)).isEqualTo(80)
+    }
+
+    @Test
+    fun `check immunity held by a wolf is used up when the seer checks it on night 1, not VOID`() {
+        val g = checkImmunityGame(PlayerRole.SEER, holderRole = PlayerRole.WEREWOLF)
+        seerChecks(g, g.holder)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(g.holder)).isEqualTo(80)
     }
 
     @Test

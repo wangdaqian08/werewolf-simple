@@ -429,6 +429,7 @@ class RoleHandlerTest {
             assertThat(ctx.nightPhase!!.seerCheckedUserId).isEqualTo("u2")
             assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isNull()
             assertThat((result as GameActionResult.Success).events).containsExactly(DomainEvent.SeerResult(gameId, "u2", null))
+            verify(perkService).markCheckImmunityTriggered(gameId, "u2")
         }
 
         @Test
@@ -453,6 +454,7 @@ class RoleHandlerTest {
 
             assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isTrue()
             assertThat((result as GameActionResult.Success).events).containsExactly(DomainEvent.SeerResult(gameId, "u2", true))
+            verify(perkService, never()).markCheckImmunityTriggered(any(), any())
         }
 
         @Test
@@ -464,6 +466,7 @@ class RoleHandlerTest {
             handler.handle(req("seer", ActionType.SEER_CHECK, "u2"), ctx)
 
             assertThat(ctx.nightPhase!!.seerResultIsWerewolf).isTrue()
+            verify(perkService, never()).markCheckImmunityTriggered(any(), any())
         }
 
         @Test

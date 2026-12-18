@@ -210,7 +210,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       { kind: 'sub', title: '首夜免查', price: 'NIGHT1_CHECK_IMMUNITY' },
       line('第一夜預言家查驗你時，只會得到', k('「無法查驗」'), '。'),
       line('拿到狼人也有效。通靈師、石像鬼的查驗和機械狼的學習不受影響。'),
-      cardSeal(['本局沒有其他玩家拿到預言家']),
+      cardSeal(['第一夜預言家沒有查驗你']),
       { kind: 'sub', title: '投票傾向', price: 'VOTE_INSIGHT' },
       line('看每位玩家', k('每一輪投了誰'), '，還有', k('誰最常和他同票'), '。'),
       line('你的筆記旁邊顯示他', k('當天的投票'), '，對照他說的和做的。'),

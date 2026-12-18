@@ -157,7 +157,8 @@ describe('HelpView', () => {
     expect(wrapper.get('[data-testid="help-price-NIGHT1_CHECK_IMMUNITY"]').text()).toContain('20')
     const text = wrapper.text()
     expect(text).toContain('只會得到「無法查驗」')
-    expect(text).toContain('本局沒有其他玩家拿到預言家')
+    expect(text).toContain('第一夜預言家沒有查驗你')
+    expect(text).not.toContain('本局沒有其他玩家拿到預言家')
     expect(text).toContain('免死、免刀、免毒一局只能用一張；免查可以另外加。')
   })
 

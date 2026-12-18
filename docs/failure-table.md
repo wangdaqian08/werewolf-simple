@@ -301,6 +301,7 @@ Links:
 - The room view and the room broadcast no longer name who holds a card (`perkActivations`, `PERK_UPDATE` and the seat badge are removed).
 - Text: perk descriptions in `V52` and `E2ePerkSeeder` (no more 「分配为狼人…退还」); `/help` section on perks; account status names `OWNED`/`RETURNED`.
 - Endpoints: `POST /api/room/perk/buy`, `POST /api/room/perk/choose`, `GET /api/perks/inventory`; `activate` and `withdraw` are removed.
+- 免查 "saved" its holder only when the night-1 seer check on them was blocked: `SeerHandler` marks the card at that moment (owner 2026-12-19); the deal never marks it. `/help` seal case 「第一夜預言家沒有查驗你」.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -324,6 +325,11 @@ Links:
 | wrong-caller | A 点将卡 or 投票倾向 code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick and vote-insight codes` |
 | rule | The card saved its holder | Used up; one card less | `BE/integration/PerkServiceIntegrationTest.kt › a card that saved its holder is used up` |
 | rule | The card had no effect | It comes back after the game; no coins | `BE/integration/PerkServiceIntegrationTest.kt › a card that had no effect comes back after the game, with no coins` |
+| rule | 免查: the seer checks someone else on night 1 | The card comes back after the game; no coins | `BE/integration/PerkSettlementServiceIntegrationTest.kt › check immunity comes back when the seer checks someone else on night 1` |
+| rule | 免查: the seer checks its holder only on night 2 | The card comes back after the game | `BE/integration/PerkSettlementServiceIntegrationTest.kt › check immunity comes back when the seer checks its holder only on night 2` |
+| rule | 免查: the seer checks its holder on night 1 | Used up; one card less | `BE/integration/PerkSettlementServiceIntegrationTest.kt › check immunity is used up when the seer checks its holder on night 1` |
+| rule | 免查: who marks the card | Only the blocked night-1 check; a seer in the game is not enough | `BE/unit/role/RoleHandlerTest.kt › seer check on night 1 of a check-immunity holder gives no result` |
+| rule | 免查: the deal with a seer in the game | The card is not marked | `BE/integration/PerkServiceIntegrationTest.kt › onGameStart does not stamp check immunity even with a seer - only a blocked check does` |
 | rule | The holder is a wolf | The card stays live at the deal | `BE/integration/PerkServiceIntegrationTest.kt › a wolf's card stays live at the deal` |
 | rule | A wolf with 免刀 is knifed by the pack on night 1 | Survives; the card is used up | `BE/integration/NightImmunityIntegrationTest.kt › a wolf holding knife immunity survives a self-knife on night 1` |
 | rule | The game review after settlement | A card that lost the draw never shows as protecting its holder | `BE/integration/GameReviewIntegrationTest.kt › a 免毒 holder who lost the draw, knifed and poisoned, shows a POISON death after settlement` |
