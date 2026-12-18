@@ -262,6 +262,36 @@ describe('RoomView perk panel', () => {
     expect(ids[2]).not.toBe(ids[0])
   })
 
+  it('a refusal ends the request id: the next buy sends a new one', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock
+      .mockRejectedValueOnce(axiosError(400, 'Perks are disabled in this room', 'PERKS_DISABLED'))
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    for (let i = 0; i < 2; i++) {
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+    }
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[1]).toEqual(expect.any(String))
+    expect(ids[1]).not.toBe(ids[0])
+  })
+
+  it('a 5xx answer is an unknown outcome: reads the cards again, asks to retry, and the retry reuses the id', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock
+      .mockRejectedValueOnce(axiosError(502, 'Bad Gateway'))
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 })) // the buy went through behind the gateway
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('網路不穩，請重試')
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[1]).toBe(ids[0])
+  })
+
   it('a slow balance read after a too-few-coins refusal keeps the cards off until the message shows', async () => {
     h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
     const w = await mountGuest()
