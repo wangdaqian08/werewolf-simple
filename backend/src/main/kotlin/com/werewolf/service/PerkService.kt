@@ -23,6 +23,19 @@ val NIGHT1_PERK_CODES = setOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, 
 /** Cards a player keeps until one saves them (bought once, chosen per game). Strongest first: the client's default. */
 val KEPT_PERK_CODES = listOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY)
 
+/**
+ * The one role each card can never help on night 1 (owner 2026-12-19): 狼美人 cannot be knifed
+ * (WerewolfHandler), the witch cannot poison herself (WitchHandler), the seer cannot check himself
+ * (SeerHandler). Such a holder stays out of the draw. 免死 has none: half of it still helps.
+ */
+private val USELESS_CARD_ROLE = mapOf(
+    PERK_NIGHT1_KNIFE_IMMUNITY to PlayerRole.WOLF_BEAUTY,
+    PERK_NIGHT1_POISON_IMMUNITY to PlayerRole.WITCH,
+    PERK_NIGHT1_CHECK_IMMUNITY to PlayerRole.SEER,
+)
+
+fun cardUseless(code: String, role: PlayerRole): Boolean = USELESS_CARD_ROLE[code] == role
+
 /** [owned]: OWNED cards per kind. [chosen]: the kinds chosen for the asked room. */
 data class PerkInventory(val owned: Map<String, Int>, val chosen: List<String>)
 
@@ -168,9 +181,11 @@ class PerkService(
     }
 
     /**
-     * Bind every live activation in [roomId] to the started game. Where several
-     * players chose the same card, one is drawn ([random]) and the others become
-     * VOID: they protect no one and settlement gives them back at game end.
+     * Bind every live activation in [roomId] to the started game. A card that can
+     * never help its holder's role ([cardUseless]) becomes VOID, even when it is the
+     * only one. Where several other players chose the same card, one is drawn
+     * ([random]) and the others become VOID: they protect no one and settlement
+     * gives them back at game end.
      * Wolves keep their cards. A role pick that missed is refunded here, at the deal.
      *
      * Race-proof: every step is a conditional bulk UPDATE (no entity
@@ -195,13 +210,15 @@ class PerkService(
         perkActivationRepository.findByGameId(gameId)
             .filter { isRolePickCode(it.perkCode) && it.status == PerkActivationStatus.ACTIVE && it.triggeredAt == null }
             .forEach { refundBound(it) }
+        val roleOf = players.associate { it.userId to it.role }
         perkActivationRepository.findByGameId(gameId)
             .filter { it.status == PerkActivationStatus.ACTIVE && it.perkCode in KEPT_PERK_CODES }
-            .groupBy { it.perkCode }.values.filter { it.size > 1 }
+            .groupBy { it.perkCode }.values
             .forEach { holders ->
-                holders.shuffled(random).drop(1).forEach { lost ->
+                val (useless, inDraw) = holders.partition { a -> roleOf[a.userId]?.let { cardUseless(a.perkCode, it) } == true }
+                (useless + inDraw.shuffled(random).drop(1)).forEach { lost ->
                     perkActivationRepository.voidIfActive(lost.id ?: error("card has no id"))
-                    log.info("[perk] draw lost game={} user={} perk={}", gameId, lost.userId, lost.perkCode)
+                    log.info("[perk] draw lost game={} user={} perk={} useless={}", gameId, lost.userId, lost.perkCode, lost in useless)
                 }
             }
     }

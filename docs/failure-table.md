@@ -295,7 +295,7 @@ Links:
 
 Rule: a card is paid once, when it is bought, and stays the player's until it saves them. Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and 投票倾向 keep their coin refunds.
 
-Lifecycle: one row per card in `perk_activations`. `OWNED` (no room) → `choose` makes it `ACTIVE` in a room → the game start binds it; when several players chose the same card, one is drawn and the others become `VOID` (shown as in use until the game ends) → game end: `CONSUMED` if it saved the holder, else `RETURNED` plus a new `OWNED` row (price 0). A `VOID` card stays `VOID` (only `settled_at` is set), so the game review never counts it as a save; the account shows it as in use until settled, then as returned. A choice made again, a leave, a kick or the stale-room sweep puts an unbound card back to `OWNED`.
+Lifecycle: one row per card in `perk_activations`. `OWNED` (no room) → `choose` makes it `ACTIVE` in a room → the game start binds it; a card that can never help its holder's role (`cardUseless`: 狼美人's 免刀, the witch's 免毒, the seer's 免查) becomes `VOID` even when it is the only one; when several other players chose the same card, one is drawn and the others become `VOID` (shown as in use until the game ends) → game end: `CONSUMED` if it saved the holder, else `RETURNED` plus a new `OWNED` row (price 0). A `VOID` card stays `VOID` (only `settled_at` is set), so the game review never counts it as a save; the account shows it as in use until settled, then as returned. A choice made again, a leave, a kick or the stale-room sweep puts an unbound card back to `OWNED`.
 
 Links:
 
@@ -304,6 +304,7 @@ Links:
 - The room view and the room broadcast no longer name who holds a card (`perkActivations`, `PERK_UPDATE` and the seat badge are removed).
 - Text: perk descriptions in `V52` and `E2ePerkSeeder` (no more 「分配为狼人…退还」); `/help` section on perks; account status names `OWNED`/`RETURNED`.
 - Endpoints: `POST /api/room/perk/buy`, `POST /api/room/perk/choose`, `GET /api/perks/inventory`; `activate` and `withdraw` are removed.
+- Draw by role (owner 2026-12-19): the rule lives in `cardUseless` next to `KEPT_PERK_CODES`; `/help` line 「對你的身份沒用的卡…不參加抽籤，卡會保留。」; prototype `design/perk-backpack-prototype.html` result notes. No board-level rule (no witch or no seer in the game) and no exclusion for 免死.
 - 免查 "saved" its holder only when the night-1 seer check on them was blocked: `SeerHandler` marks the card at that moment (owner 2026-12-19); the deal never marks it. `/help` seal case 「第一夜預言家沒有查驗你」.
 
 | Kind | Case | Required behaviour | Proof |
@@ -318,6 +319,7 @@ Links:
 | teardown | The game is cancelled | The card comes back; no coins | `BE/integration/PerkServiceIntegrationTest.kt › a cancelled game gives the chosen card back and pays no coins` |
 | two-at-once | Several players chose the same card | One is drawn at random and protected; the others are not, and get the card back at game end | `BE/integration/PerkServiceIntegrationTest.kt › several players chose the same card - one is drawn, the others get it back at game end` |
 | two-at-once | Settlement runs twice | The card comes back once | `BE/integration/PerkServiceIntegrationTest.kt › settlement twice gives the card back once` |
+| two-at-once | The witch and a villager chose 免毒 | The villager always holds it; the witch's card is `VOID` and comes back at game end | `BE/integration/PerkServiceIntegrationTest.kt › the witch and a villager chose 免毒 - the villager always holds it, the witch's card is VOID and comes back` |
 | two-at-once | Two buys at the same moment | Two charges, two cards | `BE/integration/PerkServiceIntegrationTest.kt › two buys at the same moment give two cards and two charges` |
 | two-at-once | Two choices at the same moment by one player | At most one first-night card is chosen | `BE/integration/PerkServiceIntegrationTest.kt › two choices at the same moment leave at most one first-night card chosen` |
 | wrong-caller | Two first-night cards in one choice | Refused | `BE/integration/PerkServiceIntegrationTest.kt › choosing two first-night cards is refused` |
@@ -333,6 +335,10 @@ Links:
 | rule | 免查: the seer checks its holder on night 1 | Used up; one card less | `BE/integration/PerkSettlementServiceIntegrationTest.kt › check immunity is used up when the seer checks its holder on night 1` |
 | rule | 免查: who marks the card | Only the blocked night-1 check; a seer in the game is not enough | `BE/unit/role/RoleHandlerTest.kt › seer check on night 1 of a check-immunity holder gives no result` |
 | rule | 免查: the deal with a seer in the game | The card is not marked | `BE/integration/PerkServiceIntegrationTest.kt › onGameStart does not stamp check immunity even with a seer - only a blocked check does` |
+| rule | Only the seer chose 免查 | `VOID`, shown as in use, comes back; no check is blocked | `BE/integration/PerkServiceIntegrationTest.kt › only the seer chose 免查 - VOID, it comes back, and the seer's check is unaffected` |
+| rule | 狼美人 alone with 免刀 | `VOID` | `BE/integration/PerkServiceIntegrationTest.kt › 狼美人 alone with 免刀 - VOID` |
+| rule | 免死 on the witch | Stays in the draw (half of it still helps) | `BE/integration/PerkServiceIntegrationTest.kt › 免死 on the witch stays in the draw` |
+| rule | Every role × every card is classified | A new role fails the guard until it is classified | `BE/unit/service/CardUselessTest.kt › every role is classified for every kept card` |
 | rule | The holder is a wolf | The card stays live at the deal | `BE/integration/PerkServiceIntegrationTest.kt › a wolf's card stays live at the deal` |
 | rule | A wolf with 免刀 is knifed by the pack on night 1 | Survives; the card is used up | `BE/integration/NightImmunityIntegrationTest.kt › a wolf holding knife immunity survives a self-knife on night 1` |
 | rule | The game review after settlement | A card that lost the draw never shows as protecting its holder | `BE/integration/GameReviewIntegrationTest.kt › a 免毒 holder who lost the draw, knifed and poisoned, shows a POISON death after settlement` |

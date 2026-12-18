@@ -168,6 +168,9 @@ describe('HelpView', () => {
     expect(text).toContain('在房間裡點「購買」，扣金幣，卡留在你的帳戶。')
     expect(text).toContain('點「準備」時，選這一局用哪張。')
     expect(text).toContain('幾個人選了同一種卡，開局隨機抽一人用。')
+    expect(text).toContain(
+      '對你的身份沒用的卡（女巫的免毒、預言家的免查、狼美人的免刀）不參加抽籤，卡會保留。',
+    )
     expect(text).toContain('別的玩家看不到你有什麼卡、選了什麼。')
     expect(text).toContain('拿到狼人，卡也有效：免刀擋自刀，免毒擋毒。')
     expect(text).not.toContain('你拿到狼人')

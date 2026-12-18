@@ -456,6 +456,69 @@ class PerkServiceIntegrationTest {
         users.forEach { assertThat(walletService.balance(it)).isEqualTo(70) }
     }
 
+    // ── Draw by role: a card that can never help its holder's role stays out of the draw (owner 2026-12-19) ──
+
+    private fun statusOf(gameId: Int, userId: String) =
+        perkActivationRepository.findByGameId(gameId).single { it.userId == userId }.status
+
+    @Test
+    fun `the witch and a villager chose 免毒 - the villager always holds it, the witch's card is VOID and comes back`() {
+        ensureFirstNightPerks()
+        (1..8).forEach { n ->
+            val witch = newUser("wi"); val villager = newUser("vi")
+            val roomId = newRoom(witch); join(roomId, villager)
+            listOf(witch, villager).forEach { fund(it, 100); use(it, roomId, PERK_NIGHT1_POISON_IMMUNITY) }
+            val gameId = 970_000 + seq * 20 + n
+            start(roomId, gameId, witch to PlayerRole.WITCH, villager to PlayerRole.VILLAGER, random = Random(n))
+
+            assertThat(statusOf(gameId, villager)).isEqualTo(PerkActivationStatus.ACTIVE)
+            assertThat(statusOf(gameId, witch)).isEqualTo(PerkActivationStatus.VOID)
+            assertThat(perkService.night1Immunity(gameId).poison).containsExactly(villager)
+
+            perkSettlementService.settleForGame(gameId, cancelled = false)
+            assertThat(owned(witch)).isEqualTo(mapOf(PERK_NIGHT1_POISON_IMMUNITY to 1))
+            assertThat(walletService.balance(witch)).isEqualTo(80)
+        }
+    }
+
+    @Test
+    fun `only the seer chose 免查 - VOID, it comes back, and the seer's check is unaffected`() {
+        val card = dealCheck(PlayerRole.SEER, listOf(PlayerRole.WEREWOLF))
+        val gameId = card.gameId ?: error("not bound")
+        assertThat(card.status).isEqualTo(PerkActivationStatus.VOID)
+        assertThat(perkService.night1CheckImmune(gameId)).isEmpty()
+        assertThat(perkService.myActivations(card.userId, gameId).single()["status"]).isEqualTo("ACTIVE")
+
+        perkSettlementService.settleForGame(gameId, cancelled = false)
+        assertThat(statusOf(gameId, card.userId)).isEqualTo(PerkActivationStatus.VOID)
+        assertThat(owned(card.userId)).isEqualTo(mapOf(PERK_NIGHT1_CHECK_IMMUNITY to 1))
+        assertThat(walletService.balance(card.userId)).isEqualTo(80)
+    }
+
+    @Test
+    fun `狼美人 alone with 免刀 - VOID`() {
+        ensureFirstNightPerks()
+        val beauty = newUser("wb")
+        val roomId = newRoom(beauty)
+        fund(beauty, 100); use(beauty, roomId, PERK_NIGHT1_KNIFE_IMMUNITY)
+        val gameId = 975_000 + seq
+        start(roomId, gameId, beauty to PlayerRole.WOLF_BEAUTY)
+        assertThat(statusOf(gameId, beauty)).isEqualTo(PerkActivationStatus.VOID)
+        assertThat(perkService.night1Immunity(gameId).knife).isEmpty()
+    }
+
+    @Test
+    fun `免死 on the witch stays in the draw`() {
+        ensureFirstNightPerks()
+        val witch = newUser("wi")
+        val roomId = newRoom(witch)
+        fund(witch, 100); use(witch, roomId, PERK_NIGHT1_IMMUNITY)
+        val gameId = 976_000 + seq
+        start(roomId, gameId, witch to PlayerRole.WITCH)
+        assertThat(statusOf(gameId, witch)).isEqualTo(PerkActivationStatus.ACTIVE)
+        assertThat(perkService.night1Immunity(gameId).knife).containsExactly(witch)
+    }
+
     @Test
     fun `the draw picks each player with some seed`() {
         ensureFirstNightPerks()
