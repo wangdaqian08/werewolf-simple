@@ -328,6 +328,7 @@ Links:
 | rule | A wolf with 免刀 is knifed by the pack on night 1 | Survives; the card is used up | `BE/integration/NightImmunityIntegrationTest.kt › a wolf holding knife immunity survives a self-knife on night 1` |
 | rule | The game review after settlement | A card that lost the draw never shows as protecting its holder | `BE/integration/GameReviewIntegrationTest.kt › a 免毒 holder who lost the draw, knifed and poisoned, shows a POISON death after settlement` |
 | rule | 点将卡 「凍結」 amount | Counts role picks only; a chosen card's coins never come back | `BE/integration/RolePickServiceIntegrationTest.kt › a chosen perk card is not counted as frozen - its coins never come back` |
+| rule | Switching 点将卡 while holding one | 餘額不足 only when balance + 凍結 is below the price (the server gives the held card's coins back first) | `FE/RolePickPanel.test.ts › switching cards counts the held card: the server gives its frozen coins back first` |
 | rule | Counts | `inventory` counts `OWNED` cards per kind and lists this room's choice | `BE/integration/PerkServiceIntegrationTest.kt › inventory counts owned cards and lists the choice in this room` |
 | rule | Cards chosen in a room when this version ships | They go back to their owners | `BE/integration/FlywayMigrationsIntegrationTest.kt › V52 puts cards chosen in a waiting room back to their owners` |
 

@@ -71,6 +71,23 @@ describe('RolePickPanel', () => {
     expect(disabled(w, 'NONE')).toBe(false)
   })
 
+  it('switching cards counts the held card: the server gives its frozen coins back first', async () => {
+    // Holding 狼人 (◈30 frozen), balance ◈10: 神 at ◈25 is affordable (10 + 30), 混血 at ◈45 is not.
+    const w = await mountPanel({
+      balance: 10,
+      view: view({
+        choice: 'WOLF',
+        frozenCredits: 30,
+        prices: { WOLF: 30, GOD: 25, VILLAGER: 10, MIXED_BLOOD: 45 },
+        seats: { WOLF: 3, GOD: 3, VILLAGER: 3, MIXED_BLOOD: 1 },
+      }),
+    })
+    expect(disabled(w, 'GOD')).toBe(false)
+    expect(card(w, 'GOD').text()).not.toContain('餘額不足')
+    expect(disabled(w, 'MIXED_BLOOD')).toBe(true)
+    expect(card(w, 'MIXED_BLOOD').text()).toContain('餘額不足')
+  })
+
   it('keeps the current choice enabled even when the balance is low', async () => {
     const w = await mountPanel({ balance: 0, view: view({ choice: 'WOLF' }) })
     expect(disabled(w, 'WOLF')).toBe(false)

@@ -112,13 +112,14 @@ const campKey = (c: PaidRolePick) =>
     ? 'rolePick.mixedBlood'
     : `rolePick.camp${c.charAt(0) + c.slice(1).toLowerCase()}`
 
+// A switch first gives back the held card's frozen coins (role picks only), so they count.
 function tooPoor(c: PaidRolePick): boolean {
   const price = props.view.prices[c]
   return (
     price !== undefined &&
     props.balance !== null &&
     props.view.choice !== c &&
-    price > props.balance
+    price > props.balance + props.view.frozenCredits
   )
 }
 
