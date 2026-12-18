@@ -91,8 +91,9 @@ class PerkActivation(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Int? = null,
 
-    @Column(name = "room_id", nullable = false)
-    val roomId: Int,
+    // NULL while the card is OWNED (bought, not chosen for a room)
+    @Column(name = "room_id")
+    var roomId: Int?,
 
     // NULL until the game starts; bound in GameService.startGame
     @Column(name = "game_id")
@@ -122,6 +123,10 @@ class PerkActivation(
     /** Set when the terminal status (CONSUMED/REFUNDED) was decided — by game-end settlement or a pre-game refund. */
     @Column(name = "settled_at")
     var settledAt: LocalDateTime? = null,
+
+    /** When an OWNED card was chosen for [roomId]; the stale-room sweep goes by this. */
+    @Column(name = "chosen_at")
+    var chosenAt: LocalDateTime? = null,
 )
 
 @Entity

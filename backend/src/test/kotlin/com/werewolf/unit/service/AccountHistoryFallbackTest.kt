@@ -65,7 +65,7 @@ class AccountHistoryFallbackTest {
     fun `myActivations falls back to the perkCode when the catalog row is missing`() {
         val service = PerkService(
             perkRepository, perkActivationRepository, roomRepository,
-            roomPlayerRepository, walletService, stompPublisher,
+            roomPlayerRepository, walletService,
         )
         whenever(perkRepository.findAll()).thenReturn(emptyList())
         whenever(perkActivationRepository.findTop50ByUserIdOrderByCreatedAtDesc("google:u1"))

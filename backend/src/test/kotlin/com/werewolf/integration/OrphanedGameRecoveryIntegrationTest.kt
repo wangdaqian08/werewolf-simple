@@ -184,10 +184,8 @@ class OrphanedGameRecoveryIntegrationTest {
     }
 
     @Test
-    fun `cancelling an in-flight game refunds its bound ACTIVE perk activation`() {
-        // Seed directly: an in-flight game with a bound, still-ACTIVE activation
-        // (the holder was charged at activation time; the credit row is not
-        // needed for the refund path).
+    fun `cancelling an in-flight game gives its bound card back, not coins`() {
+        // Seed directly: an in-flight game with a bound, still-ACTIVE card.
         val user = "guest:orphan-perk-${System.nanoTime()}"
         // room_code is VARCHAR(3) — use a 3-digit code like the join-flow does.
         val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = user, totalPlayers = 6))
@@ -202,13 +200,10 @@ class OrphanedGameRecoveryIntegrationTest {
 
         assertThat(gameRepository.findById(gameId).orElseThrow().endedAt).isNotNull
         val settled = perkActivationRepository.findById(activation.id ?: error("no id")).orElseThrow()
-        assertThat(settled.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(settled.status).isEqualTo(PerkActivationStatus.RETURNED)
         assertThat(settled.settledAt).isNotNull()
-        assertThat(walletService.balance(user)).isEqualTo(30)
-        val refunds = creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(user)
-            .filter { it.type == CreditTxType.REFUND }
-        assertThat(refunds).hasSize(1)
-        assertThat(refunds.single().perkActivationId).isEqualTo(settled.id)
+        assertThat(perkActivationRepository.findByUserIdAndStatus(user, PerkActivationStatus.OWNED)).hasSize(1)
+        assertThat(walletService.balance(user)).isEqualTo(0)
     }
 
     private fun chooseRolePick(token: String, roomId: Int, choice: RolePickChoice) {

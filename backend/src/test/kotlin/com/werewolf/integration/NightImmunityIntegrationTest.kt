@@ -124,6 +124,24 @@ class NightImmunityIntegrationTest {
     }
 
     @Test
+    fun `a wolf holding knife immunity survives a self-knife on night 1`() {
+        // Owner 2026-12-19: wolves keep their cards; 免刀 blocks the pack's own knife.
+        val selfKnifed = "wolf:002"
+        whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(selfKnifed)))
+        val np = nightPhase(dayNumber = 1, wolfTarget = selfKnifed)
+        val ctx = GameContext(
+            game(1), room(),
+            listOf(player(wolfId, 1, PlayerRole.WEREWOLF), player(selfKnifed, 2, PlayerRole.WEREWOLF), player("v2", 3)),
+            nightPhase = np,
+        )
+
+        nightOrchestrator.resolveNightKills(ctx, np)
+
+        verify(perkService).markNight1Triggered(gameId, setOf(selfKnifed))
+        assertThat(NightOrchestrator.computeKills(np, Night1Immunity(knife = setOf(selfKnifed)), ctx.players)).isEmpty()
+    }
+
+    @Test
     fun `night 1 - non-immune wolf target records no trigger`() {
         whenever(perkService.night1Immunity(gameId)).thenReturn(Night1Immunity(knife = setOf(immuneId)))
         val np = nightPhase(dayNumber = 1, wolfTarget = "v2")

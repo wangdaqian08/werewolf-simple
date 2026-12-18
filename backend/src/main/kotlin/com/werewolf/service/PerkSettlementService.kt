@@ -10,8 +10,9 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * Settles every perk activation bound to a finished game, exactly once each:
- * took effect → CONSUMED (credits kept); did not take effect (untriggered
- * ACTIVE, wolf-VOID, cancelled game, or unknown perk) → REFUNDED + wallet
+ * took effect → CONSUMED (credits kept). Did not take effect (untriggered
+ * ACTIVE, VOID after a lost draw, cancelled game): a card ([KEPT_PERK_CODES])
+ * → RETURNED + a new OWNED row (no coins); anything else → REFUNDED + wallet
  * credit + REFUND ledger row. settleIfLive's conditional UPDATE is the
  * idempotency gate (same pattern as PaymentOrderRepository.markCompletedIfCreated):
  * 0 rows updated = already settled, so no wallet write. Safe to call
@@ -30,19 +31,33 @@ class PerkSettlementService(
         // A 投票倾向 payment whose purchase row was lost gets its row first, so it is settled like the others.
         voteInsightService.recordPaidPurchases(gameId)
         perkActivationRepository.findByGameId(gameId)
-            .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.VOID }
+            .filter { it.status == PerkActivationStatus.ACTIVE || (it.status == PerkActivationStatus.VOID && it.settledAt == null) }
             .forEach { settleOne(it, cancelled) }
     }
 
     private fun settleOne(activation: PerkActivation, cancelled: Boolean) {
         val id = activation.id ?: error("activation has no id")
         val consumed = !cancelled && tookEffect(activation)
-        val newStatus = if (consumed) PerkActivationStatus.CONSUMED else PerkActivationStatus.REFUNDED
-        // Exactly-once gate: settleIfLive only flips rows still ACTIVE/VOID.
-        // NOTE: it clears the persistence context — `activation` is detached
+        val kept = activation.perkCode in KEPT_PERK_CODES
+        val newStatus = when {
+            consumed -> PerkActivationStatus.CONSUMED
+            kept -> PerkActivationStatus.RETURNED
+            else -> PerkActivationStatus.REFUNDED
+        }
+        // Exactly-once gate: settleIfLive only flips rows still ACTIVE/VOID. A VOID card (lost the draw)
+        // stays VOID, so the game review never counts it as protecting anyone; it only gets settledAt.
+        // NOTE: the gate clears the persistence context — `activation` is detached
         // after this line; only plain fields may be read from it.
-        if (perkActivationRepository.settleIfLive(id, newStatus) == 0) return
-        if (!consumed) {
+        val void = activation.status == PerkActivationStatus.VOID && kept
+        val gate = if (void) perkActivationRepository.settleVoidIfLive(id) else perkActivationRepository.settleIfLive(id, newStatus)
+        if (gate == 0) return
+        if (!consumed && kept) {
+            // Price 0: the card was paid once, by the row settled above.
+            perkActivationRepository.save(
+                PerkActivation(roomId = null, userId = activation.userId, perkCode = activation.perkCode, pricePaid = 0,
+                    status = PerkActivationStatus.OWNED),
+            )
+        } else if (!consumed) {
             walletService.credit(
                 activation.userId, activation.pricePaid, CreditTxType.REFUND,
                 perkActivationId = id, note = activation.perkCode,
@@ -51,7 +66,7 @@ class PerkSettlementService(
         log.info(
             "[perk-settle] game={} user={} perk={} -> {} cancelled={} refund={}",
             activation.gameId, activation.userId, activation.perkCode, newStatus,
-            cancelled, if (consumed) 0 else activation.pricePaid,
+            cancelled, if (consumed || kept) 0 else activation.pricePaid,
         )
     }
 

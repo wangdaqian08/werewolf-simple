@@ -135,8 +135,8 @@ Links:
 | two-at-once | The guards in the real schema; two buyers in one room | One payment and one row per player and game; two players of a room both hold it; other perks stay one per room | `BE/integration/FlywayMigrationsIntegrationTest.kt › V50 sells vote insight to many players of a room, once each, and keeps other perks one per room` |
 | teardown | The process dies between the payment and the purchase row | The next view writes the row from the ledger and unlocks; no second charge | `BE/integration/VoteInsightServiceIntegrationTest.kt › the process died after the payment - the next view writes the purchase row and unlocks, with no second charge` |
 | teardown | The same, and the game is cancelled before any view | The payment is paid back by settlement | `BE/integration/VoteInsightServiceIntegrationTest.kt › a cancelled game pays back a payment whose purchase row was never written` |
-| wrong-caller | Bought through the old room endpoint | Refused; it would be refunded at game end and so be free | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room perk endpoint does not sell vote insight` |
-| wrong-caller | Seen or withdrawn through the room | Not listed in the room view; withdraw is refused | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room view never lists a vote insight purchase, and the room endpoint cannot withdraw it` |
+| wrong-caller | Bought through the room perk buy | Refused; it is not a room card | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room perk buy does not sell vote insight` |
+| wrong-caller | Seen or chosen through the room | Not in the room view; choose is refused | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room view never lists a vote insight purchase, and the room cannot choose it` |
 | wrong-caller | The room perk catalog | The perk is not in it | `BE/integration/VoteInsightServiceIntegrationTest.kt › vote insight is not in the room catalog` |
 | wrong-caller | The caller is not in the game | 403 on every endpoint | `BE/integration/controller/GameNotesControllerTest.kt › a user outside the game gets 403 on every endpoint` |
 | wrong-caller | The game is over | Refused; nothing is charged | `BE/integration/VoteInsightServiceIntegrationTest.kt › unlock on a finished game is refused and charges nothing` |
@@ -267,13 +267,13 @@ Links:
 | wrong-caller | Cancelled payment | Same return button; balance unchanged | `FE/PayResultView.test.ts › a cancelled payment offers the same way back` |
 | rule | Unlock after a top-up | The first unlock was refused for too few credits; after the top-up the next unlock charges once and shows the view | `BE/integration/VoteInsightServiceIntegrationTest.kt › after a top-up the next unlock charges and unlocks` |
 
-## Too few coins for a perk — `frontend/src/views/RoomView.vue` (`handleActivatePerk`)
+## Too few coins for a perk — `frontend/src/views/RoomView.vue` (`handleBuyPerk`)
 
 Rule: after a refusal with code `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); any other refusal shows the backend message as before.
 
 Links:
 
-- Backend: `PerkController` activate now sends `code: INSUFFICIENT_CREDITS` (it sent only the English text before).
+- Backend: `PerkController` buy sends `code: INSUFFICIENT_CREDITS`.
 - Same text and button as the 投票傾向 shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
 - The 点将卡 去充值 in the same room opens the same sheet (`RolePickPanel` `topUp` → `buyFor`).
 
@@ -284,6 +284,92 @@ Links:
 | slow | The balance read after the refusal is slow | Cards stay off until the message shows | `FE/RoomViewPerks.test.ts › a slow balance read after a too-few-coins refusal keeps the cards off until the message shows` |
 | order | The balance read after the refusal already covers the price | The backend message; no 去充值 | `FE/RoomViewPerks.test.ts › too few coins, but the server balance now covers the price: the backend message, no 去充值` |
 | teardown | The room unmounts during the balance read | Nothing | N/A — the message only sets this view's refs; nothing navigates |
-| two-at-once | A second tap while the first request is on its way | Not possible | N/A — `perkBusy` disables every card while one request is on its way |
+| two-at-once | A second tap while the first request is on its way | Not possible | N/A — `perkBusy` disables every 購買 button while one request is on its way |
 | wrong-caller | Guest taps 去充值 | The sheet blocks them | `FE/BuyCreditsSheet.test.ts › a guest sees the note and sends no checkout request` |
-| rule | Backend code for the refusal | `INSUFFICIENT_CREDITS` | `BE/integration/controller/PerkControllerTest.kt › POST activate returns 400 with code INSUFFICIENT_CREDITS when the player has too few credits` |
+| rule | Backend code for the refusal | `INSUFFICIENT_CREDITS` | `BE/integration/controller/PerkControllerTest.kt › POST buy returns 400 with code INSUFFICIENT_CREDITS when the player has too few credits` |
+
+## Perk cards (道具) — `backend/.../service/PerkService.kt` (`buy`, `choose`, `releaseForUser`, `onGameStart`), `PerkSettlementService.kt`
+
+Rule: a card is paid once, when it is bought, and stays the player's until it saves them. Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and 投票倾向 keep their coin refunds.
+
+Lifecycle: one row per card in `perk_activations`. `OWNED` (no room) → `choose` makes it `ACTIVE` in a room → the game start binds it; when several players chose the same card, one is drawn and the others become `VOID` (shown as in use until the game ends) → game end: `CONSUMED` if it saved the holder, else `RETURNED` plus a new `OWNED` row (price 0). A `VOID` card stays `VOID` (only `settled_at` is set), so the game review never counts it as a save; the account shows it as in use until settled, then as returned. A choice made again, a leave, a kick or the stale-room sweep puts an unbound card back to `OWNED`.
+
+Links:
+
+- Owner decisions 2026-12-19, prototype `design/perk-backpack-prototype.html`. The word 背包 is never shown to players.
+- Wolves keep their cards (no more `VOID` for a wolf): 免刀 blocks a self-knife, 免毒 the poison, 免死 both.
+- The room view and the room broadcast no longer name who holds a card (`perkActivations`, `PERK_UPDATE` and the seat badge are removed).
+- Text: perk descriptions in `V52` and `E2ePerkSeeder` (no more 「分配为狼人…退还」); `/help` section on perks; account status names `OWNED`/`RETURNED`.
+- Endpoints: `POST /api/room/perk/buy`, `POST /api/room/perk/choose`, `GET /api/perks/inventory`; `activate` and `withdraw` are removed.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Buy with too few coins | No card, no charge | `BE/integration/PerkServiceIntegrationTest.kt › buy with too few credits adds no card and charges nothing` |
+| fails | Choose a card the player does not own | Refused; nothing is chosen | `BE/integration/PerkServiceIntegrationTest.kt › choosing a card the player does not own is refused and chooses nothing` |
+| slow | A slow database | Only the answer is late | N/A — each call is one short transaction and keeps no state between calls |
+| order | Choose again before the game | The earlier card goes back; the new one is chosen | `BE/integration/PerkServiceIntegrationTest.kt › choosing again puts the earlier card back` |
+| order | A leave or kick that read the card before the game start bound it | The card stays in the game; it is not given back twice | `BE/integration/PerkServiceIntegrationTest.kt › a card the game start bound is not put back by a late leave` |
+| teardown | The player leaves or is kicked before the start | The chosen card goes back; no coins | `BE/integration/PerkServiceIntegrationTest.kt › leaving the room puts the chosen card back without coins` |
+| teardown | The room never starts | The sweep puts the card back; a card bought long ago and chosen just now stays chosen | `BE/integration/PerkRefundSweepTest.kt › the sweep puts back a card chosen in a stale room and keeps one chosen just now` |
+| teardown | The game is cancelled | The card comes back; no coins | `BE/integration/PerkServiceIntegrationTest.kt › a cancelled game gives the chosen card back and pays no coins` |
+| two-at-once | Several players chose the same card | One is drawn at random and protected; the others are not, and get the card back at game end | `BE/integration/PerkServiceIntegrationTest.kt › several players chose the same card - one is drawn, the others get it back at game end` |
+| two-at-once | Settlement runs twice | The card comes back once | `BE/integration/PerkServiceIntegrationTest.kt › settlement twice gives the card back once` |
+| two-at-once | Two buys at the same moment | Two charges, two cards | `BE/integration/PerkServiceIntegrationTest.kt › two buys at the same moment give two cards and two charges` |
+| two-at-once | Two choices at the same moment by one player | At most one first-night card is chosen | `BE/integration/PerkServiceIntegrationTest.kt › two choices at the same moment leave at most one first-night card chosen` |
+| wrong-caller | Two first-night cards in one choice | Refused | `BE/integration/PerkServiceIntegrationTest.kt › choosing two first-night cards is refused` |
+| wrong-caller | Buy or choose in a room with perks off | Refused; nothing is charged | `BE/integration/PerkServiceIntegrationTest.kt › a room with perks off refuses buy and choose` |
+| wrong-caller | Buy or choose after the game started | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose after the game start are refused` |
+| wrong-caller | Another player looks at the room | No player's card is shown | `BE/integration/PerkServiceIntegrationTest.kt › the room view names no card holder` |
+| wrong-caller | A player who lost the draw reads their history during the game | The card shows as in use | `BE/integration/PerkServiceIntegrationTest.kt › a player who lost the draw sees the card in use until the game ends` |
+| wrong-caller | A 点将卡 or 投票倾向 code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick and vote-insight codes` |
+| rule | The card saved its holder | Used up; one card less | `BE/integration/PerkServiceIntegrationTest.kt › a card that saved its holder is used up` |
+| rule | The card had no effect | It comes back after the game; no coins | `BE/integration/PerkServiceIntegrationTest.kt › a card that had no effect comes back after the game, with no coins` |
+| rule | The holder is a wolf | The card stays live at the deal | `BE/integration/PerkServiceIntegrationTest.kt › a wolf's card stays live at the deal` |
+| rule | A wolf with 免刀 is knifed by the pack on night 1 | Survives; the card is used up | `BE/integration/NightImmunityIntegrationTest.kt › a wolf holding knife immunity survives a self-knife on night 1` |
+| rule | The game review after settlement | A card that lost the draw never shows as protecting its holder | `BE/integration/GameReviewIntegrationTest.kt › a 免毒 holder who lost the draw, knifed and poisoned, shows a POISON death after settlement` |
+| rule | 点将卡 「凍結」 amount | Counts role picks only; a chosen card's coins never come back | `BE/integration/RolePickServiceIntegrationTest.kt › a chosen perk card is not counted as frozen - its coins never come back` |
+| rule | Counts | `inventory` counts `OWNED` cards per kind and lists this room's choice | `BE/integration/PerkServiceIntegrationTest.kt › inventory counts owned cards and lists the choice in this room` |
+| rule | Cards chosen in a room when this version ships | They go back to their owners | `BE/integration/FlywayMigrationsIntegrationTest.kt › V52 puts cards chosen in a waiting room back to their owners` |
+
+## Perk panel and the choice before 準備 — `frontend/src/views/RoomView.vue`, `frontend/src/components/PerkChooseSheet.vue`
+
+Rule: counts always come from the server; 準備 (or 開始遊戲 for the host) first reads the counts, opens the sheet when the player has a card, saves the choice, and only then sends ready or start. A failed step stops there with a message.
+
+Lifecycle: `RoomView` lives while the room waits; when the game starts it routes to the game and unmounts, so the sheet goes with it.
+
+Links:
+
+- Panel title stays 道具 (`account.perks`); rows show `×N` and 購買; the note for a room with perks off is `room.perksDisabled`-like text 「本房間未開放道具…」 and every 購買 is disabled.
+- The 去充值 path is the unit "Too few coins for a perk" above.
+- After ready the panel shows 「本局使用：…」 to the player only.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Reading the counts on 準備 fails | A message; not ready | `FE/RoomViewPerks.test.ts › the counts fail to load on 準備: a message, and no ready` |
+| fails | Saving the choice fails | A message in the sheet; not ready | `FE/RoomViewPerks.test.ts › a refused choice shows the message and does not get ready` |
+| slow | Reading the counts on 準備 is slow | 準備 is off until it answers; one ready | `FE/RoomViewPerks.test.ts › a slow count read on 準備 keeps the button off and sends ready once` |
+| order | A buy answers | The count is read again from the server | `FE/RoomViewPerks.test.ts › after a buy the count comes from the server` |
+| teardown | The game starts while the sheet is open | Nothing | N/A — the room view and its sheet unmount on the route change; a late answer only sets their refs |
+| two-at-once | Confirm tapped twice | One choice and one ready | `FE/RoomViewPerks.test.ts › confirm tapped twice sends one choice and one ready` |
+| wrong-caller | Room with perks off | 購買 disabled with the note; 準備 sends ready without the sheet | `FE/RoomViewPerks.test.ts › perks off: 購買 is disabled with the note, and 準備 gets ready without the sheet` |
+| wrong-caller | The host | Chooses in the same sheet before the start | `FE/RoomViewPerks.test.ts › the host chooses in the sheet before the game starts` |
+| wrong-caller | No cards | 準備 gets ready without the sheet | `FE/RoomViewPerks.test.ts › no cards: 準備 gets ready without the sheet` |
+| rule | One card | The same sheet, with that card chosen | `FE/RoomViewPerks.test.ts › one card: the same sheet, with that card chosen` |
+| rule | Several cards | The strongest first-night card and 免查 are chosen by default | `FE/RoomViewPerks.test.ts › several cards: the strongest first-night card and 免查 are chosen by default` |
+| rule | After ready | The panel shows this game's cards | `FE/RoomViewPerks.test.ts › after ready the panel shows this game's cards` |
+| rule | Counts | Each row shows ×N from the server, no holder names | `FE/RoomViewPerks.test.ts › each card shows how many I own and no holder` |
+
+## This game's cards on the result page — `frontend/src/views/ResultView.vue`
+
+Rule: the block lists only my cards bound to this game, from my history on the server: used → 「救了你，已用掉」; anything else → 「沒有用上，下一局還能用」.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The history fails to load | No block; the rest of the page works | `FE/ResultViewPerks.test.ts › a failed history read shows no card block` |
+| slow | The history is slow | The block appears when it answers | N/A — one read on mount; it only sets this view's refs |
+| order | Two reads | Not possible | N/A — one read on mount |
+| teardown | The page is left during the read | Nothing | N/A — the answer only sets this view's refs |
+| two-at-once | Two reads at once | Not possible | N/A — one read on mount |
+| wrong-caller | No card in this game | No block | `FE/ResultViewPerks.test.ts › no card in this game shows no block` |
+| rule | Used and returned cards | 「救了你，已用掉」 and 「沒有用上，下一局還能用」 | `FE/ResultViewPerks.test.ts › a used card and a returned card show their lines` |
+

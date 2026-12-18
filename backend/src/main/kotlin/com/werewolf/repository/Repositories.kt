@@ -262,10 +262,12 @@ interface PerkRepository : JpaRepository<Perk, String> {
 interface PerkActivationRepository : JpaRepository<PerkActivation, Int> {
     fun findByRoomIdAndStatus(roomId: Int, status: PerkActivationStatus): List<PerkActivation>
     fun findByGameId(gameId: Int): List<PerkActivation>
-    fun findByStatusAndGameIdIsNullAndCreatedAtBefore(
-        status: PerkActivationStatus,
-        createdAtBefore: java.time.LocalDateTime,
-    ): List<PerkActivation>
+    /** Chosen, never bound, and chosen (or, for a role pick, bought) before [before]: the room never started. */
+    @Query(
+        "SELECT a FROM PerkActivation a WHERE a.status = com.werewolf.model.PerkActivationStatus.ACTIVE " +
+            "AND a.gameId IS NULL AND COALESCE(a.chosenAt, a.createdAt) < :before",
+    )
+    fun findStaleUnbound(before: java.time.LocalDateTime): List<PerkActivation>
 
     /** Idempotent trigger mark: only flips NULL → now, only for live holders. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -288,6 +290,15 @@ interface PerkActivationRepository : JpaRepository<PerkActivation, Int> {
     )
     fun settleIfLive(id: Int, newStatus: PerkActivationStatus): Int
 
+    /** Exactly-once settlement of a card that lost the draw: it stays VOID (so a replay never counts it as
+     *  protecting anyone) and gets its settledAt. 0 = already settled. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        "UPDATE PerkActivation a SET a.settledAt = CURRENT_TIMESTAMP " +
+            "WHERE a.id = :id AND a.status = com.werewolf.model.PerkActivationStatus.VOID AND a.settledAt IS NULL",
+    )
+    fun settleVoidIfLive(id: Int): Int
+
     /** Pre-game refund gate: only a still-ACTIVE row no game has bound. 0 = the game start bound it
      *  first (the card is in use) or it is already settled — callers must gate the credit on it. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -307,19 +318,40 @@ interface PerkActivationRepository : JpaRepository<PerkActivation, Int> {
     )
     fun bindToGame(roomId: Int, gameId: Int): Int
 
-    /** Race-proof VOID of [perkCode] for wolf-dealt holders: only flips bound ACTIVE rows. */
+    /** A player's cards in one status (OWNED = the cards they can choose). */
+    fun findByUserIdAndStatus(userId: String, status: PerkActivationStatus): List<PerkActivation>
+
+    /** Choose an OWNED card for [roomId]. 0 = it is no longer owned (chosen or used by a parallel call). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        "UPDATE PerkActivation a SET a.status = com.werewolf.model.PerkActivationStatus.ACTIVE, " +
+            "a.roomId = :roomId, a.chosenAt = CURRENT_TIMESTAMP " +
+            "WHERE a.id = :id AND a.userId = :userId AND a.status = com.werewolf.model.PerkActivationStatus.OWNED",
+    )
+    fun chooseIfOwned(id: Int, userId: String, roomId: Int): Int
+
+    /** Put a chosen card back before any game bound it (same gate as [refundIfUnbound]). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        "UPDATE PerkActivation a SET a.status = com.werewolf.model.PerkActivationStatus.OWNED, " +
+            "a.roomId = NULL, a.chosenAt = NULL " +
+            "WHERE a.id = :id AND a.status = com.werewolf.model.PerkActivationStatus.ACTIVE AND a.gameId IS NULL",
+    )
+    fun returnIfUnbound(id: Int): Int
+
+    /** A bound card that lost the draw: VOID, so it protects no one and settlement gives it back. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         "UPDATE PerkActivation a SET a.status = com.werewolf.model.PerkActivationStatus.VOID " +
-            "WHERE a.gameId = :gameId AND a.perkCode = :perkCode AND a.userId IN :wolfUserIds " +
-            "AND a.status = com.werewolf.model.PerkActivationStatus.ACTIVE",
+            "WHERE a.id = :id AND a.status = com.werewolf.model.PerkActivationStatus.ACTIVE",
     )
-    fun voidWolfHolders(gameId: Int, perkCode: String, wolfUserIds: Collection<String>): Int
+    fun voidIfActive(id: Int): Int
 
     /** Self-heal: live activations bound to already-ended games. */
     @Query(
         "SELECT a FROM PerkActivation a, Game g WHERE a.gameId = g.gameId AND g.endedAt IS NOT NULL " +
-            "AND a.status IN (com.werewolf.model.PerkActivationStatus.ACTIVE, com.werewolf.model.PerkActivationStatus.VOID)",
+            "AND a.status IN (com.werewolf.model.PerkActivationStatus.ACTIVE, com.werewolf.model.PerkActivationStatus.VOID) " +
+            "AND a.settledAt IS NULL",
     )
     fun findUnsettledForEndedGames(): List<PerkActivation>
 

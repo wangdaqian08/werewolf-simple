@@ -85,7 +85,8 @@ class MixedBloodGameOverIntegrationTest {
         private const val READY_URL = "/api/room/ready"
         private const val ACTION_URL = "/api/game/action"
         private const val ROLE_PICK_URL = "/api/room/role-pick"
-        private const val PERK_URL = "/api/room/perk/activate"
+        private const val PERK_BUY_URL = "/api/room/perk/buy"
+        private const val PERK_CHOOSE_URL = "/api/room/perk/choose"
         private const val FUND = 200
         private const val IMMUNITY = "NIGHT1_IMMUNITY"
         private const val KNIFE_IMMUNITY = "NIGHT1_KNIFE_IMMUNITY"
@@ -176,9 +177,12 @@ class MixedBloodGameOverIntegrationTest {
             walletService.credit(id, FUND, CreditTxType.GAME_REWARD, note = "test-seed")
             assertThat(post(ROLE_PICK_URL, t, mapOf("roomId" to roomId, "choice" to choice.name)).statusCode)
                 .describedAs("$choice card bought").isEqualTo(HttpStatus.OK)
-            if (i == immunityFor)
-                assertThat(post(PERK_URL, t, mapOf("roomId" to roomId, "perkCode" to immunityCode)).statusCode)
+            if (i == immunityFor) {
+                assertThat(post(PERK_BUY_URL, t, mapOf("roomId" to roomId, "perkCode" to immunityCode)).statusCode)
                     .describedAs("首夜免死 bought").isEqualTo(HttpStatus.OK)
+                assertThat(post(PERK_CHOOSE_URL, t, mapOf("roomId" to roomId, "perkCodes" to listOf(immunityCode))).statusCode)
+                    .describedAs("首夜免死 chosen").isEqualTo(HttpStatus.OK)
+            }
         }
         // With perks on, every player must choose a card (here: none); guests before READY.
         (listOf(hostToken to hostId) + guests.drop(3)).forEach { (t, _) ->
@@ -335,7 +339,7 @@ class MixedBloodGameOverIntegrationTest {
     }
 
     @Test
-    fun `wolves win - a 混血兒 that follows a wolf wins though it died, the seer saw it as good, unused 首夜免刀 is refunded`() {
+    fun `wolves win - a 混血兒 that follows a wolf wins though it died, the seer saw it as good, unused 首夜免刀 comes back`() {
         val g = setupGame("MGB", immunityFor = 0, immunityCode = KNIFE_IMMUNITY)
 
         // The pack knifes the villager; the witch poisons the 混血兒 (poison is not a knife: the 首夜免刀 bought here does not help).
@@ -348,17 +352,19 @@ class MixedBloodGameOverIntegrationTest {
         assertMixedBloodResult(g, WinnerSide.WEREWOLF, wolfSide = true, won = true, mentorRole = PlayerRole.WEREWOLF, paid = 20)
         assertThat(reward(g, g.wolfBuyer)).describedAs("paid like the wolf it followed").isEqualTo(20)
         assertThat(reward(g, g.villager)).describedAs("good side: participation").isEqualTo(5)
-        assertThat(perk(g, g.mixed, KNIFE_IMMUNITY)).describedAs("never knifed").isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(perk(g, g.mixed, KNIFE_IMMUNITY)).describedAs("never knifed").isEqualTo(PerkActivationStatus.RETURNED)
         assertThat(perk(g, g.mixed, "ROLE_PICK_MIXED_BLOOD")).isEqualTo(PerkActivationStatus.CONSUMED)
-        assertThat(walletService.balance(g.mixed.userId)).isEqualTo(FUND - price("ROLE_PICK_MIXED_BLOOD") + 20)
+        // The card comes back as a card, not as coins.
+        assertThat(walletService.balance(g.mixed.userId))
+            .isEqualTo(FUND - price("ROLE_PICK_MIXED_BLOOD") - price(KNIFE_IMMUNITY) + 20)
         assertSettleIsIdempotent(g)
     }
 
     @Test
-    fun `a 混血兒 declared out before night 1 never picks, counts as good and loses, and a wolf's 首夜免死 is void and refunded`() {
+    fun `a 混血兒 declared out before night 1 never picks, counts as good and loses, and a wolf's 首夜免死 stays live and comes back unused`() {
         val g = setupGame("MGC", immunityFor = 1)
-        // A wolf's 首夜免死 is void from the deal.
-        assertThat(perk(g, g.wolfBuyer, IMMUNITY)).isEqualTo(PerkActivationStatus.VOID)
+        // A wolf keeps its 首夜免死 (owner 2026-12-19).
+        assertThat(perk(g, g.wolfBuyer, IMMUNITY)).isEqualTo(PerkActivationStatus.ACTIVE)
         // Guest 1 holds the 混血兒, so the host can declare it out.
         ok(g.hostToken, g.gameId, "HOST_DECLARE_OUT", g.mixed.userId)
 
@@ -371,9 +377,9 @@ class MixedBloodGameOverIntegrationTest {
         // The card was dealt as bought, so it counts as used even though the seat never played.
         assertThat(perk(g, g.mixed, "ROLE_PICK_MIXED_BLOOD")).isEqualTo(PerkActivationStatus.CONSUMED)
         assertThat(walletService.balance(g.mixed.userId)).isEqualTo(FUND - price("ROLE_PICK_MIXED_BLOOD") + 5)
-        assertThat(perk(g, g.wolfBuyer, IMMUNITY)).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(perk(g, g.wolfBuyer, IMMUNITY)).isEqualTo(PerkActivationStatus.RETURNED)
         assertThat(reward(g, g.wolfBuyer)).isEqualTo(20)
-        assertThat(walletService.balance(g.wolfBuyer.userId)).isEqualTo(FUND - price("ROLE_PICK_WOLF") + 20)
+        assertThat(walletService.balance(g.wolfBuyer.userId)).isEqualTo(FUND - price("ROLE_PICK_WOLF") - price(IMMUNITY) + 20)
         assertSettleIsIdempotent(g)
     }
 }

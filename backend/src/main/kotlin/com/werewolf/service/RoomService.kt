@@ -3,14 +3,12 @@ package com.werewolf.service
 import com.werewolf.auth.AuthService
 import com.werewolf.config.GameTimingProperties
 import com.werewolf.controller.BgmTrackRegistry
-import com.werewolf.dto.PerkActivationDto
 import com.werewolf.dto.RoomConfigDto
 import com.werewolf.dto.RoomConfigRequest
 import com.werewolf.dto.RoomDto
 import com.werewolf.dto.RoomPlayerDto
 import com.werewolf.model.SheriffSpeechOrder
 import com.werewolf.model.GameConfig
-import com.werewolf.model.PerkActivationStatus
 import com.werewolf.model.PlayerRole
 import com.werewolf.model.ReadyStatus
 import com.werewolf.model.Room
@@ -18,8 +16,6 @@ import com.werewolf.model.RoomPlayer
 import com.werewolf.model.RoomStatus
 import com.werewolf.repository.PaymentOrderRepository
 import com.werewolf.repository.GameRepository
-import com.werewolf.repository.PerkActivationRepository
-import com.werewolf.repository.PerkRepository
 import com.werewolf.repository.RoomPlayerRepository
 import com.werewolf.repository.RoomRepository
 import com.werewolf.repository.UserRepository
@@ -37,8 +33,6 @@ class RoomService(
     private val stompPublisher: StompPublisher,
     private val timing: GameTimingProperties,
     private val bgmRegistry: BgmTrackRegistry,
-    private val perkActivationRepository: PerkActivationRepository,
-    private val perkRepository: PerkRepository,
     private val perkService: PerkService,
     private val paymentOrderRepository: PaymentOrderRepository,
 ) {
@@ -202,9 +196,8 @@ class RoomService(
 
         roomPlayerRepository.delete(target)
 
-        // Refund any perk the kicked player had activated — they paid for a
-        // game they can no longer play in.
-        perkService.refundActiveForUser(roomId, targetUserId)
+        // The kicked player gets a chosen card back and a role pick refunded.
+        perkService.releaseForUser(roomId, targetUserId)
 
         stompPublisher.broadcastRoomAfterCommit(
             roomId, mapOf(
@@ -299,7 +292,7 @@ class RoomService(
         if (room.status != RoomStatus.WAITING) return
         val leaver = roomPlayerRepository.findByRoomIdAndUserId(roomId, userId).orElse(null) ?: return
         roomPlayerRepository.delete(leaver)
-        perkService.refundActiveForUser(roomId, userId)
+        perkService.releaseForUser(roomId, userId)
         val remaining = roomPlayerRepository.findByRoomId(roomId)
         if (remaining.isEmpty()) {
             room.status = RoomStatus.CLOSED
@@ -419,13 +412,6 @@ class RoomService(
             gameRepository.findByRoomIdAndEndedAtIsNull(roomId).map { it.gameId }.orElse(null)
         } else null
 
-        // Live perk activations are public to the whole room (fairness rule).
-        val perkNames = perkRepository.findAll().associate { it.perkCode to it.name }
-        val perkActivations = perkActivationRepository
-            .findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
-            .filterNot { isRoomHiddenPerk(it.perkCode) }
-            .map { PerkActivationDto(it.userId, it.perkCode, perkNames[it.perkCode] ?: it.perkCode) }
-
         return RoomDto(
             roomId = room.roomId.toString(),
             roomCode = room.roomCode,
@@ -445,7 +431,6 @@ class RoomService(
                 guardSkipAllowed = room.config?.guardSkipAllowed ?: false,
             ),
             activeGameId = activeGameId,
-            perkActivations = perkActivations,
         )
     }
 

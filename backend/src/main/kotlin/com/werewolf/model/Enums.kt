@@ -84,7 +84,13 @@ enum class WinConditionMode { CLASSIC, HARD_MODE }
 
 enum class CreditTxType { PURCHASE, GAME_REWARD, PERK_SPEND, REFUND, ADMIN_GRANT, PURCHASE_REVERSAL, PURCHASE_REINSTATED, DISPUTE_REVERSAL }
 
-enum class PerkActivationStatus { ACTIVE, CONSUMED, VOID, REFUNDED }
+/**
+ * OWNED: a bought card, in no room. ACTIVE: chosen for a room (then bound to its game). VOID: bound, but
+ * another player won the draw (or, before V52, the holder was a wolf). CONSUMED: it saved its holder.
+ * RETURNED: the game ended without it saving anyone; a new OWNED row gives the card back.
+ * REFUNDED: coins paid back (role picks, 投票倾向, and cards before V52).
+ */
+enum class PerkActivationStatus { ACTIVE, CONSUMED, VOID, REFUNDED, OWNED, RETURNED }
 
 enum class PaymentOrderStatus {
     CREATED, COMPLETED, EXPIRED, FAILED, REFUNDED, DISPUTED, DISPUTE_LOST;

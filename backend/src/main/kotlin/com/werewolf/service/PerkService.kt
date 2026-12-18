@@ -9,6 +9,7 @@ import com.werewolf.repository.RoomRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import kotlin.random.Random
 
 /** First-night immunity perk (免死): on night 1 neither the wolf attack nor the witch poison kills the holder. */
 const val PERK_NIGHT1_IMMUNITY = "NIGHT1_IMMUNITY"
@@ -19,6 +20,11 @@ const val PERK_NIGHT1_POISON_IMMUNITY = "NIGHT1_POISON_IMMUNITY"
 /** 首夜免查: the night-1 seer check on the holder shows "cannot check". Own group: not in [NIGHT1_PERK_CODES]. */
 const val PERK_NIGHT1_CHECK_IMMUNITY = "NIGHT1_CHECK_IMMUNITY"
 val NIGHT1_PERK_CODES = setOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
+/** Cards a player keeps until one saves them (bought once, chosen per game). Strongest first: the client's default. */
+val KEPT_PERK_CODES = listOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY)
+
+/** [owned]: OWNED cards per kind. [chosen]: the kinds chosen for the asked room. */
+data class PerkInventory(val owned: Map<String, Int>, val chosen: List<String>)
 
 /** Night-1 immune users per attack kind: [knife] blocks the wolf attack, [poison] blocks witch poison. */
 data class Night1Immunity(val knife: Set<String> = emptySet(), val poison: Set<String> = emptySet())
@@ -39,17 +45,12 @@ fun isRolePickCode(code: String): Boolean = code.startsWith("ROLE_PICK_")
 fun isRoomHiddenPerk(code: String): Boolean = isRolePickCode(code) || code == PERK_VOTE_INSIGHT
 
 /**
- * Perk purchase/lifecycle. Activation is charge-at-click and strictly
- * first-come-first-served: the pessimistic room lock serializes concurrent
- * activations, so at most one player per room holds a given perk (the
- * Postgres partial unique index ux_one_active_perk_per_room is the prod
- * backstop). Rejection is synchronous — there is no pending state.
- *
- * Lifecycle: ACTIVE for the whole game (with [markNight1Triggered] recording
- * whether the perk actually took effect) | VOID = bound but inapplicable
- * (holder dealt a wolf role) — refunded by settlement at game end | terminal
- * CONSUMED/REFUNDED set only by PerkSettlementService at game end, except the
- * pre-game REFUNDED paths (withdraw / kick / sweep of never-started rooms).
+ * Perk cards and their lifecycle. A card (one of [KEPT_PERK_CODES]) is bought
+ * once as an OWNED row, chosen for a room before the game (ACTIVE), bound at
+ * the start, where several holders of one kind are drawn down to one (the
+ * others VOID), and settled at game end by PerkSettlementService: CONSUMED if
+ * it saved its holder, else RETURNED plus a new OWNED row. No card path pays
+ * coins back. Role picks keep their coin refunds ([refundActivation]).
  */
 @Service
 class PerkService(
@@ -58,7 +59,6 @@ class PerkService(
     private val roomRepository: RoomRepository,
     private val roomPlayerRepository: RoomPlayerRepository,
     private val walletService: WalletService,
-    private val stompPublisher: StompPublisher,
 ) {
     private val log = LoggerFactory.getLogger(PerkService::class.java)
 
@@ -66,7 +66,7 @@ class PerkService(
     fun catalog() = perkRepository.findByActiveTrue()
         .filterNot { isRoomHiddenPerk(it.perkCode) }
         // Fixed card order 免死, 免刀, 免毒, 免查 (the DB returns rows in no set order); other codes go last.
-        .sortedBy { (NIGHT1_PERK_CODES + PERK_NIGHT1_CHECK_IMMUNITY).indexOf(it.perkCode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+        .sortedBy { KEPT_PERK_CODES.indexOf(it.perkCode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
         .map {
         mapOf(
             "perkCode" to it.perkCode,
@@ -88,7 +88,7 @@ class PerkService(
             mapOf(
                 "perkCode" to it.perkCode,
                 "perkName" to (names[it.perkCode] ?: it.perkCode),
-                "status" to it.status.name,
+                "status" to shownStatus(it).name,
                 "pricePaid" to it.pricePaid,
                 "roomId" to it.roomId,
                 "gameId" to it.gameId,
@@ -98,76 +98,87 @@ class PerkService(
         }
     }
 
+    /** Buy one card: the payment and the OWNED row are one transaction. Cards already owned are kept. */
+    /** A card that lost the draw shows as in use until its game ends (no hint that another player holds
+     *  that card), then as returned. It stays VOID in the table so a replay never counts it. */
+    private fun shownStatus(a: PerkActivation) = when {
+        a.status != PerkActivationStatus.VOID -> a.status
+        a.settledAt == null -> PerkActivationStatus.ACTIVE
+        else -> PerkActivationStatus.RETURNED
+    }
+
     @Transactional
-    fun activate(userId: String, roomId: Int, perkCode: String) {
-        // Pessimistic lock serializes all perk activations for this room —
-        // the FCFS check below is race-free even on H2 (no partial index).
-        if (isRoomHiddenPerk(perkCode)) throw PerkNotFoundException("Unknown perk: $perkCode")
-        val room = roomRepository.findByIdForUpdate(roomId).orElse(null)
+    fun buy(userId: String, roomId: Int, perkCode: String) {
+        if (perkCode !in KEPT_PERK_CODES) throw PerkNotFoundException("Unknown perk: $perkCode")
+        openRoomFor(userId, roomId, lock = false)
+        val perk = perkRepository.findById(perkCode).orElse(null)?.takeIf { it.active }
+            ?: throw PerkNotFoundException("Unknown perk: $perkCode")
+        val card = perkActivationRepository.save(
+            PerkActivation(roomId = null, userId = userId, perkCode = perkCode, pricePaid = perk.priceCredits,
+                status = PerkActivationStatus.OWNED),
+        )
+        walletService.debit(userId, perk.priceCredits, CreditTxType.PERK_SPEND, perkActivationId = card.id, note = perkCode)
+            ?: throw InsufficientCreditsException("Insufficient credits")
+        log.info("[perk] buy room={} user={} perk={} price={}", roomId, userId, perkCode, perk.priceCredits)
+    }
+
+    /**
+     * Replace the caller's choice for [roomId] with [perkCodes] (empty = no card): the cards chosen
+     * before go back to OWNED, then one OWNED card of each kind is chosen. At most one first-night card.
+     * The room lock serializes two choices by one player.
+     */
+    @Transactional
+    fun choose(userId: String, roomId: Int, perkCodes: List<String>) {
+        val codes = perkCodes.distinct()
+        if (codes.any { it !in KEPT_PERK_CODES }) throw PerkNotFoundException("Unknown perk: $codes")
+        if (codes.count { it in NIGHT1_PERK_CODES } > 1) throw PerkChoiceException("One first-night card per game")
+        openRoomFor(userId, roomId, lock = true)
+        chosenRows(userId, roomId).forEach { perkActivationRepository.returnIfUnbound(it.id ?: error("card has no id")) }
+        val owned = perkActivationRepository.findByUserIdAndStatus(userId, PerkActivationStatus.OWNED)
+        codes.forEach { code ->
+            val taken = owned.filter { it.perkCode == code }
+                .any { perkActivationRepository.chooseIfOwned(it.id ?: error("card has no id"), userId, roomId) == 1 }
+            if (!taken) throw PerkNotOwnedException("No $code card to choose")
+        }
+        log.info("[perk] choose room={} user={} perks={}", roomId, userId, codes)
+    }
+
+    @Transactional(readOnly = true)
+    fun inventory(userId: String, roomId: Int?): PerkInventory = PerkInventory(
+        owned = perkActivationRepository.findByUserIdAndStatus(userId, PerkActivationStatus.OWNED)
+            .groupingBy { it.perkCode }.eachCount(),
+        chosen = roomId?.let { chosenRows(userId, it).map { a -> a.perkCode } } ?: emptyList(),
+    )
+
+    private fun chosenRows(userId: String, roomId: Int) =
+        perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
+            .filter { it.userId == userId && it.gameId == null && it.perkCode in KEPT_PERK_CODES }
+
+    private fun openRoomFor(userId: String, roomId: Int, lock: Boolean) {
+        val room = (if (lock) roomRepository.findByIdForUpdate(roomId) else roomRepository.findById(roomId)).orElse(null)
             ?: throw RoomNotFoundException("Room not found")
         if (room.status != RoomStatus.WAITING)
-            throw RoomNotOpenException("Perks can only be activated before the game starts")
+            throw RoomNotOpenException("Perks can only be bought or chosen before the game starts")
         if (room.config?.perksAllowed == false)
             throw PerksDisabledException("Perks are disabled in this room")
         if (roomPlayerRepository.findByRoomIdAndUserId(roomId, userId).isEmpty)
             throw PlayerNotInRoomException("Player not in room")
-
-        val perk = perkRepository.findById(perkCode).orElse(null)?.takeIf { it.active }
-            ?: throw PerkNotFoundException("Unknown perk: $perkCode")
-
-        val existing = perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
-        if (existing.any { it.perkCode == perkCode })
-            throw PerkTakenException("Perk already taken by another player")
-        // One first-night perk per player: buying another switches. Read before refundActivation clears the context.
-        // A failed debit below rolls this refund back (same transaction).
-        if (perkCode in NIGHT1_PERK_CODES) {
-            existing.firstOrNull { it.userId == userId && it.perkCode in NIGHT1_PERK_CODES }?.let { refundActivation(it) }
-        }
-
-        val activation = perkActivationRepository.save(
-            PerkActivation(roomId = roomId, userId = userId, perkCode = perkCode, pricePaid = perk.priceCredits),
-        )
-        walletService.debit(
-            userId, perk.priceCredits, CreditTxType.PERK_SPEND,
-            perkActivationId = activation.id, note = perkCode,
-        ) ?: throw InsufficientCreditsException("Insufficient credits")
-
-        log.info("[perk] activate room={} user={} perk={} price={}", roomId, userId, perkCode, perk.priceCredits)
-        broadcastPerkUpdate(roomId)
-    }
-
-    @Transactional
-    fun withdraw(userId: String, roomId: Int, perkCode: String) {
-        if (isRoomHiddenPerk(perkCode)) throw PerkNotFoundException("Unknown perk: $perkCode")
-        val room = roomRepository.findByIdForUpdate(roomId).orElse(null)
-            ?: throw RoomNotFoundException("Room not found")
-        if (room.status != RoomStatus.WAITING)
-            throw RoomNotOpenException("Perks can only be withdrawn before the game starts")
-
-        val activation = perkActivationRepository
-            .findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
-            .firstOrNull { it.userId == userId && it.perkCode == perkCode }
-            ?: throw PerkNotFoundException("No active perk to withdraw")
-
-        refundActivation(activation)
-        broadcastPerkUpdate(roomId)
     }
 
     /**
-     * Bind every live activation in [roomId] to the started game; activations
-     * held by a player dealt a wolf role are VOIDED — bound but inapplicable.
-     * The VOID refund happens at game end via PerkSettlementService (refunding
-     * now would leak the wolf identity via the balance change; at game end roles
-     * are public). A role pick that missed is refunded here, at the deal.
+     * Bind every live activation in [roomId] to the started game. Where several
+     * players chose the same card, one is drawn ([random]) and the others become
+     * VOID: they protect no one and settlement gives them back at game end.
+     * Wolves keep their cards. A role pick that missed is refunded here, at the deal.
      *
      * Race-proof: both steps are conditional bulk UPDATEs (no entity
-     * mutation + save). A row refunded by a concurrent withdraw between a
+     * mutation + save). A row put back by a concurrent leave between a
      * read here and this transaction's commit stays REFUNDED — a stale
      * full-row UPDATE would resurrect it to ACTIVE/bound and game-end
      * settlement would refund it a second time (double credit).
      */
     @Transactional
-    fun onGameStart(roomId: Int, gameId: Int, players: List<GamePlayer>) {
+    fun onGameStart(roomId: Int, gameId: Int, players: List<GamePlayer>, random: Random = Random.Default) {
         // Idempotent: startGame already bound via bindForDeal; direct callers bind here.
         perkActivationRepository.bindToGame(roomId, gameId)
         if (perkActivationRepository.findByGameId(gameId).isEmpty()) return
@@ -187,15 +198,15 @@ class PerkService(
                 gameId, PERK_NIGHT1_CHECK_IMMUNITY, players.filter { it.role != PlayerRole.SEER }.map { it.userId },
             )
         }
-        val wolfUserIds = players.filter { it.role.isWolf }.map { it.userId }
-        if (wolfUserIds.isEmpty()) return
-        if (NIGHT1_PERK_CODES.sumOf { perkActivationRepository.voidWolfHolders(gameId, it, wolfUserIds) } > 0) {
-            perkActivationRepository.findByGameId(gameId)
-                .filter { it.status == PerkActivationStatus.VOID }
-                .forEach {
-                    log.info("[perk] void (wolf role) game={} user={} perk={}", gameId, it.userId, it.perkCode)
+        perkActivationRepository.findByGameId(gameId)
+            .filter { it.status == PerkActivationStatus.ACTIVE && it.perkCode in KEPT_PERK_CODES }
+            .groupBy { it.perkCode }.values.filter { it.size > 1 }
+            .forEach { holders ->
+                holders.shuffled(random).drop(1).forEach { lost ->
+                    perkActivationRepository.voidIfActive(lost.id ?: error("card has no id"))
+                    log.info("[perk] draw lost game={} user={} perk={}", gameId, lost.userId, lost.perkCode)
                 }
-        }
+            }
     }
 
     /**
@@ -224,7 +235,7 @@ class PerkService(
                 .filter { it.status == PerkActivationStatus.ACTIVE || it.status == PerkActivationStatus.CONSUMED },
         )
 
-    /** Users whose night-1 seer check is blocked: ACTIVE 首夜免查 rows bound to [gameId] (any role; a withdrawn holder is REFUNDED, unbound). */
+    /** Users whose night-1 seer check is blocked: ACTIVE 首夜免查 rows bound to [gameId] (any role; a card put back before the game is OWNED, unbound). */
     @Transactional(readOnly = true)
     fun night1CheckImmune(gameId: Int): Set<String> =
         perkActivationRepository.findByGameId(gameId)
@@ -239,20 +250,22 @@ class PerkService(
     }
 
     /**
-     * Refund all of [userId]'s live UNBOUND activations in [roomId] (kick /
-     * sweep). Game-bound rows are excluded: they belong to game-end
-     * settlement. The in-memory gameId filter only saves work; kick and sweep
-     * do not lock the room, so the real gate is refundIfUnbound — a game start
-     * that binds the row after this read wins and no refund is paid (audit #6).
+     * The player leaves [roomId] before its game (leave, kick, stale-room sweep): a chosen card goes
+     * back to OWNED, a role pick is refunded. Game-bound rows are excluded: they belong to game-end
+     * settlement. The in-memory gameId filter only saves work; the real gate is the conditional
+     * UPDATE — a game start that binds the row after this read wins (audit #6).
      */
     @Transactional
-    fun refundActiveForUser(roomId: Int, userId: String) {
+    fun releaseForUser(roomId: Int, userId: String) {
         perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
             .filter { it.userId == userId && it.gameId == null }
-            .forEach { refundActivation(it) }
+            .forEach {
+                if (it.perkCode in KEPT_PERK_CODES) perkActivationRepository.returnIfUnbound(it.id ?: error("card has no id"))
+                else refundActivation(it)
+            }
     }
 
-    /** Pre-game refund (withdraw, kick, sweep, role-pick change): only an unbound card. */
+    /** Pre-game refund of a role pick (kick, sweep, role-pick change): only an unbound card. */
     internal fun refundActivation(activation: PerkActivation) =
         refund(activation) { perkActivationRepository.refundIfUnbound(it) }
 
@@ -294,27 +307,10 @@ class PerkService(
         val choice = RolePickChoice.fromPerkCode(a.perkCode) ?: return null
         return mapOf("choice" to choice.name, "tookEffect" to (a.triggeredAt != null), "price" to a.pricePaid)
     }
-
-    private fun broadcastPerkUpdate(roomId: Int) {
-        val perkNames = perkRepository.findAll().associate { it.perkCode to it.name }
-        val activations = perkActivationRepository
-            .findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
-            .filterNot { isRoomHiddenPerk(it.perkCode) }
-            .map {
-                mapOf(
-                    "userId" to it.userId,
-                    "perkCode" to it.perkCode,
-                    "perkName" to (perkNames[it.perkCode] ?: it.perkCode),
-                )
-            }
-        stompPublisher.broadcastRoomAfterCommit(
-            roomId,
-            mapOf("type" to "PERK_UPDATE", "payload" to mapOf("perkActivations" to activations)),
-        )
-    }
 }
 
 class PerkNotFoundException(message: String) : RuntimeException(message)
-class PerkTakenException(message: String) : RuntimeException(message)
+class PerkNotOwnedException(message: String) : RuntimeException(message)
+class PerkChoiceException(message: String) : RuntimeException(message)
 class PerksDisabledException(message: String) : RuntimeException(message)
 class InsufficientCreditsException(message: String) : RuntimeException(message)

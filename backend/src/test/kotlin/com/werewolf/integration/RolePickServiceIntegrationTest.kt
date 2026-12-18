@@ -87,6 +87,19 @@ class RolePickServiceIntegrationTest {
     }
 
     @Test
+    fun `a chosen perk card is not counted as frozen - its coins never come back`() {
+        val host = newUser("h"); val roomId = newRoom(host); fund(host, 100)
+        if (perkRepository.findById(com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY).isEmpty)
+            perkRepository.save(Perk(perkCode = com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY, name = "p", description = "t", priceCredits = 20))
+        perkService.buy(host, roomId, com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY)
+        perkService.choose(host, roomId, listOf(com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY))
+
+        val view = rolePickService.choose(host, roomId, RolePickChoice.WOLF)
+
+        assertThat(view.frozenCredits).isEqualTo(20) // the WOLF card only
+    }
+
+    @Test
     fun `choosing NONE charges nothing and records NONE`() {
         val host = newUser("h"); val roomId = newRoom(host); fund(host, 100)
 
