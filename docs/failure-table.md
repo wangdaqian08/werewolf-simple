@@ -278,6 +278,7 @@ Links:
 - The choose sheet's error (`perk-sheet-error`) uses the same translation; 点将卡 refusals use `rolePick.errors.*` the same way.
 - Same text and button as the 投票傾向 shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
 - The 点将卡 去充值 in the same room opens the same sheet (`RolePickPanel` `topUp` → `buyFor`).
+- Buy ids: pending ones live in `sessionStorage` `perkBuyIds` (per tab; logout does not clear it, harmless because the backend index is per user: `(user_id, request_id)`, `V53`).
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -288,6 +289,9 @@ Links:
 | fails | No answer, or a 5xx answer (network, timeout, a gateway cut): the buy may have gone through | Read the cards and the balance again, so the counts are true; 「網路不穩，請重試」; the next tap of the same card sends the same request id | `FE/RoomViewPerks.test.ts › a buy with no answer reads the cards again and asks to retry` |
 | fails | A 5xx answer (a gateway cut a buy that may have gone through) | Same as no answer: read the cards and the balance again, 「網路不穩，請重試」, the retry reuses the id | `FE/RoomViewPerks.test.ts › a 5xx answer is an unknown outcome: reads the cards again, asks to retry, and the retry reuses the id` |
 | rule | A refusal (4xx) | Ends the request id; the next buy sends a new one | `FE/RoomViewPerks.test.ts › a refusal ends the request id: the next buy sends a new one` |
+| fails | The stored ids are damaged (`null`, a number, an id that is not text) | Ignored; the buy is sent with a fresh id | `FE/RoomViewPerks.test.ts › damaged stored buy ids are ignored: the buy is sent with a fresh id` |
+| fails | The browser refuses to save the ids (private mode, quota) | The buy runs as usual; only the reload memory is lost | `FE/RoomViewPerks.test.ts › storage that refuses to save does not block or confuse a buy` |
+| rule | An answered buy (success or refusal), then a reload | The id is gone: the next tap sends a new id | `FE/RoomViewPerks.test.ts › an answered buy is forgotten across a reload: the next tap sends a new id` |
 | teardown | A buy with no answer went through; the player reloads or leaves, comes back and taps the same card | The pending id is kept in `sessionStorage`, so the tap reuses it and the server charges once (owner 2026-12-19) | `FE/RoomViewPerks.test.ts › a buy with no answer keeps its id across a reload: the next tap reuses it` |
 | two-at-once | Retry after a buy with no answer | The same request id is sent again, so the server charges once | `FE/RoomViewPerks.test.ts › a retry after a buy with no answer sends the same request id; a new buy after an answer sends a new one` |
 | slow | The balance read after the refusal is slow | Cards stay off until the message shows | `FE/RoomViewPerks.test.ts › a slow balance read after a too-few-coins refusal keeps the cards off until the message shows` |

@@ -277,6 +277,57 @@ describe('RoomView perk panel', () => {
     expect(ids[1]).toBe(ids[0])
   })
 
+  it('damaged stored buy ids are ignored: the buy is sent with a fresh id', async () => {
+    for (const bad of ['null', '5', '"x"', `{"${KNIFE}":7}`]) {
+      sessionStorage.setItem('perkBuyIds', bad)
+      h.buyPerkMock.mockClear()
+      const w = await mountGuest()
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE, expect.any(String))
+      expect(w.get(`[data-testid="perk-buy-${KNIFE}"]`).attributes('disabled')).toBeUndefined()
+      w.unmount()
+    }
+  })
+
+  it('storage that refuses to save does not block or confuse a buy', async () => {
+    const real = sessionStorage
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      removeItem: () => {},
+      setItem: () => {
+        throw new Error('QuotaExceededError')
+      },
+    })
+    try {
+      const w = await mountGuest()
+      h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(h.buyPerkMock).toHaveBeenCalledTimes(1)
+      expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
+      expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
+      expect(w.get(`[data-testid="perk-buy-${KNIFE}"]`).attributes('disabled')).toBeUndefined()
+    } finally {
+      vi.stubGlobal('sessionStorage', real) // only this one: setup.ts stubs localStorage too
+    }
+  })
+
+  it('an answered buy is forgotten across a reload: the next tap sends a new id', async () => {
+    h.buyPerkMock
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+      .mockRejectedValueOnce(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
+      .mockResolvedValueOnce(inv({ [KNIFE]: 2 }))
+    for (let i = 0; i < 3; i++) {
+      const w = await mountGuest() // a reload before each tap
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      w.unmount()
+    }
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(new Set(ids).size).toBe(3)
+  })
+
   it('a refusal ends the request id: the next buy sends a new one', async () => {
     const w = await mountGuest()
     h.buyPerkMock

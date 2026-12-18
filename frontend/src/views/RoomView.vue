@@ -442,14 +442,23 @@ function rolePickErrorMessage(err: unknown): string {
 // the server charges once; any answer ends the buy. Kept in sessionStorage so a reload keeps it.
 const BUY_IDS_KEY = 'perkBuyIds'
 const buyIds: Record<string, string> = readBuyIds()
+// Storage may hold anything or refuse to work; a buy must never depend on it.
 function readBuyIds(): Record<string, string> {
   try {
-    return JSON.parse(sessionStorage.getItem(BUY_IDS_KEY) ?? '{}')
+    const v: unknown = JSON.parse(sessionStorage.getItem(BUY_IDS_KEY) ?? '{}')
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    return Object.fromEntries(Object.entries(v).filter(([, id]) => typeof id === 'string'))
   } catch {
     return {}
   }
 }
-const saveBuyIds = () => sessionStorage.setItem(BUY_IDS_KEY, JSON.stringify(buyIds))
+function saveBuyIds() {
+  try {
+    sessionStorage.setItem(BUY_IDS_KEY, JSON.stringify(buyIds))
+  } catch {
+    // storage blocked or full: only the memory across a reload is lost
+  }
+}
 
 // No answer (network, timeout) or a 5xx (a gateway may have cut a buy that went through).
 const outcomeUnknown = (err: unknown) =>
