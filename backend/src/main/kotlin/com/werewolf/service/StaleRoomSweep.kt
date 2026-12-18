@@ -14,8 +14,8 @@ import java.time.LocalDateTime
  * wait forever — only the last member tapping Leave closes a room, and a
  * backend restart turns a mid-game room back into WAITING — and each one keeps
  * its 3-digit code and shows up in members' lobby Rejoin. Prod had 63 such
- * rooms. Perks held in them are refunded by [PerkRefundSweep] on the same
- * 24h clock. Runs at startup and then hourly (fixedDelay).
+ * rooms. Cards chosen in them go back to their owners and role picks are
+ * refunded by [PerkRefundSweep] on the same 24h clock. Runs at startup and then hourly (fixedDelay).
  */
 @Component
 class StaleRoomSweep(

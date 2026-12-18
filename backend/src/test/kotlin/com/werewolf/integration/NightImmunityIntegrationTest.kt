@@ -153,7 +153,7 @@ class NightImmunityIntegrationTest {
 
         nightOrchestrator.resolveNightKills(ctx, np)
 
-        // Holder was never attacked → no trigger; settlement will refund.
+        // Holder was never attacked → no trigger; settlement gives the card back.
         verify(perkService, never()).markNight1Triggered(any(), any())
     }
 
@@ -173,7 +173,7 @@ class NightImmunityIntegrationTest {
 
         // Ordering invariant in resolveNightKills: the decisive-save trigger
         // must be recorded BEFORE settle(), or settlement would read a
-        // null triggeredAt and refund a perk that actually took effect.
+        // null triggeredAt and give back a card that actually took effect.
         val order = inOrder(perkService, rewardSettlementService)
         order.verify(perkService).markNight1Triggered(gameId, setOf(immuneId))
         order.verify(rewardSettlementService).settle(gameId, WinnerSide.WEREWOLF)
@@ -193,7 +193,7 @@ class NightImmunityIntegrationTest {
         nightOrchestrator.resolveNightKills(ctx, np)
 
         // The guard save covered the attack — the perk was not decisive,
-        // so no trigger; settlement will refund.
+        // so no trigger; settlement gives the card back.
         verify(perkService, never()).markNight1Triggered(any(), any())
     }
 
@@ -211,7 +211,7 @@ class NightImmunityIntegrationTest {
         nightOrchestrator.resolveNightKills(ctx, np)
 
         // The antidote covered the attack — the perk was not decisive,
-        // so no trigger; settlement will refund.
+        // so no trigger; settlement gives the card back.
         verify(perkService, never()).markNight1Triggered(any(), any())
     }
 
@@ -230,7 +230,7 @@ class NightImmunityIntegrationTest {
 
         // The night-1 trigger guard (if dayNumber == 1) must not fire on a
         // later night — an immunity bought for night 1 never covers night 2+,
-        // and a spurious trigger would make settlement consume instead of refund.
+        // and a spurious trigger would make settlement use the card up instead of giving it back.
         verify(perkService, never()).markNight1Triggered(any(), any())
     }
 

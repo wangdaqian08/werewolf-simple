@@ -233,7 +233,7 @@ export interface RoomConfig {
   winCondition?: WinConditionMode
   bgmTrack?: string | null
   witchSelfSaveAllowed?: boolean
-  /** Whether players may activate paid perks in this room (host fairness toggle). */
+  /** Whether players may buy and use perk cards in this room (host fairness toggle). */
   perksAllowed?: boolean
   /** Whether the wolves may choose 空刀 (no kill) at night. Default false. */
   noKillAllowed?: boolean

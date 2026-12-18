@@ -18,7 +18,7 @@ data class RoomConfigRequest(
     val winCondition: WinConditionMode = WinConditionMode.CLASSIC,
     val bgmTrack: String? = null,
     val witchSelfSaveAllowed: Boolean = true,
-    /** Whether players may activate paid perks in this room (host fairness toggle). */
+    /** Whether players may buy and use perk cards in this room (host fairness toggle). */
     val perksAllowed: Boolean = true,
     val noKillAllowed: Boolean = false,
     val guardSkipAllowed: Boolean = false,

@@ -308,8 +308,8 @@ interface PerkActivationRepository : JpaRepository<PerkActivation, Int> {
     )
     fun refundIfUnbound(id: Int): Int
 
-    /** Race-proof game binding: only never-bound, still-ACTIVE rows. A row
-     *  refunded by a concurrent withdraw stays REFUNDED (no resurrection). */
+    /** Race-proof game binding: only never-bound, still-ACTIVE rows. A row a concurrent leave
+     *  put back (OWNED card, REFUNDED role pick) stays as it is (no resurrection). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         "UPDATE PerkActivation a SET a.gameId = :gameId " +

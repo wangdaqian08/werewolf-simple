@@ -25,9 +25,10 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Exactly-once game-end settlement of perk activations on the real H2 schema:
- * took effect → CONSUMED (credits kept); untriggered / wolf-VOID / cancelled /
- * unknown perk → REFUNDED with a single wallet credit, even under double or
- * concurrent settle calls (settleIfLive conditional-UPDATE gate).
+ * took effect → CONSUMED (credits kept); otherwise a card comes back once as
+ * RETURNED + OWNED (no coins) and any other perk is REFUNDED with a single
+ * wallet credit, even under double or concurrent settle calls (settleIfLive
+ * conditional-UPDATE gate).
  */
 @SpringBootTest
 @ActiveProfiles("test")

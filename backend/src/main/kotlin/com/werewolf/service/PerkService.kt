@@ -100,7 +100,6 @@ class PerkService(
         }
     }
 
-    /** Buy one card: the payment and the OWNED row are one transaction. Cards already owned are kept. */
     /** A card that lost the draw shows as in use until its game ends (no hint that another player holds
      *  that card), then as returned. It stays VOID in the table so a replay never counts it. */
     private fun shownStatus(a: PerkActivation) = when {
@@ -109,6 +108,7 @@ class PerkService(
         else -> PerkActivationStatus.RETURNED
     }
 
+    /** Buy one card: the payment and the OWNED row are one transaction. Cards already owned are kept. */
     @Transactional
     fun buy(userId: String, roomId: Int, perkCode: String) {
         if (perkCode !in KEPT_PERK_CODES) throw PerkNotFoundException("Unknown perk: $perkCode")
@@ -173,11 +173,12 @@ class PerkService(
      * VOID: they protect no one and settlement gives them back at game end.
      * Wolves keep their cards. A role pick that missed is refunded here, at the deal.
      *
-     * Race-proof: both steps are conditional bulk UPDATEs (no entity
-     * mutation + save). A row put back by a concurrent leave between a
-     * read here and this transaction's commit stays REFUNDED — a stale
-     * full-row UPDATE would resurrect it to ACTIVE/bound and game-end
-     * settlement would refund it a second time (double credit).
+     * Race-proof: every step is a conditional bulk UPDATE (no entity
+     * mutation + save). A row a concurrent leave put back (a card to OWNED,
+     * a role pick to REFUNDED) between a read here and this transaction's
+     * commit stays as the leave left it — a stale full-row UPDATE would
+     * resurrect it to ACTIVE/bound and game-end settlement would give it
+     * back a second time (a duplicate card or a double credit).
      */
     @Transactional
     fun onGameStart(roomId: Int, gameId: Int, players: List<GamePlayer>, random: Random = Random.Default) {

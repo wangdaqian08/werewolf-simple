@@ -120,7 +120,7 @@ class PerkActivation(
     @Column(name = "triggered_at")
     var triggeredAt: LocalDateTime? = null,
 
-    /** Set when the terminal status (CONSUMED/REFUNDED) was decided — by game-end settlement or a pre-game refund. */
+    /** Set when the end status was decided (CONSUMED, RETURNED, REFUNDED, or a VOID card settled) — by game-end settlement or a pre-game role-pick refund. */
     @Column(name = "settled_at")
     var settledAt: LocalDateTime? = null,
 

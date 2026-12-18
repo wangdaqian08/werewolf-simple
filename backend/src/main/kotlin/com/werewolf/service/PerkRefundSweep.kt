@@ -19,7 +19,7 @@ import java.time.LocalDateTime
  * (a role pick: bought) is released: a card goes back to OWNED, a role pick is refunded.
  *
  * Activations bound to an IN-FLIGHT game are never touched here — they are
- * settled (CONSUMED/REFUNDED) by PerkSettlementService at game end. A second
+ * settled (CONSUMED, RETURNED or REFUNDED) by PerkSettlementService at game end. A second
  * pass, [settleLeftoversForEndedGames], self-heals any still-live activation
  * bound to an already-ended game (pre-deploy rows or a missed settle path).
  */
@@ -34,7 +34,7 @@ class PerkRefundSweep(
 ) {
     private val log = LoggerFactory.getLogger(PerkRefundSweep::class.java)
 
-    // One transaction per refund so a poisoned row can't block the sweep
+    // One transaction per release so a poisoned row can't block the sweep
     // (same pattern as OrphanedGameRecovery).
     private val txTemplate = TransactionTemplate(txManager)
 
@@ -51,7 +51,7 @@ class PerkRefundSweep(
                     activation.roomId?.let { perkService.releaseForUser(it, activation.userId) }
                 }
             } catch (e: Exception) {
-                log.error("[perk-sweep] failed to refund activation id={}", activation.id, e)
+                log.error("[perk-sweep] failed to release activation id={}", activation.id, e)
             }
         }
     }

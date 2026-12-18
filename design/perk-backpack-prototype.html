@@ -114,7 +114,7 @@ const bag = () => { const b = { ...BAGS[S.bag] }; for (const k in S.bought) b[k]
 const owned = (code) => (bag()[code] || 0) > 0
 const card = (code) => CARDS.find((c) => c.code === code)
 
-// default: the strongest first-night card I own that nobody else uses; 免查 on if owned
+// default: the strongest first-night card I own; 免查 on if owned
 function defaults() {
   const n1 = CARDS.filter((c) => c.night1 && owned(c.code))[0]
   return { n1: n1 ? n1.code : null, check: owned('CHECK') }
