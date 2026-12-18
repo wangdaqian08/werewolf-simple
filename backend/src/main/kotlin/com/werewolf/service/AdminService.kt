@@ -44,6 +44,8 @@ class AdminService(
 
     fun isAdmin(userId: String): Boolean = userId in adminProperties.userIds
 
+    val maxGrant: Int get() = adminProperties.maxGrant
+
     @Transactional(readOnly = true)
     fun searchPlayers(adminId: String, query: String): List<AdminPlayer> {
         requireAdmin(adminId)
@@ -62,7 +64,7 @@ class AdminService(
         checkPin(pin, expected)
         if (amount !in 1..adminProperties.maxGrant) throw InvalidGrantAmountException(adminProperties.maxGrant)
         val player = userRepository.findById(targetUserId).orElseThrow { PlayerNotFoundException() }
-        val balance = walletService.credit(targetUserId, amount, CreditTxType.ADMIN_GRANT, note = "Admin grant")
+        val balance = walletService.credit(targetUserId, amount, CreditTxType.ADMIN_GRANT, note = adminId)
         return AdminPlayer(player.userId, player.nickname, balance)
     }
 

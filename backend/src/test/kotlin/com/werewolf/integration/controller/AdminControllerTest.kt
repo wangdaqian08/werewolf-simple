@@ -67,9 +67,9 @@ class AdminControllerTest {
         ) as ResponseEntity<Map<String, Any?>>
 
     @Test
-    fun `status says admin only for the configured id`() {
+    fun `status says admin only for the configured id, and tells the admin the grant limit`() {
         val (otherToken, _) = login("AdminStatusOther")
-        assertThat(get("/api/admin/status", adminToken()).body).isEqualTo(mapOf("admin" to true))
+        assertThat(get("/api/admin/status", adminToken()).body).isEqualTo(mapOf("admin" to true, "maxGrant" to 600))
         assertThat(get("/api/admin/status", otherToken).body).isEqualTo(mapOf("admin" to false))
     }
 
@@ -113,9 +113,10 @@ class AdminControllerTest {
     }
 
     @Test
-    fun `grant credits an existing player and journals ADMIN_GRANT`() {
+    @Suppress("UNCHECKED_CAST")
+    fun `grant credits an existing player and journals ADMIN_GRANT with the admin id`() {
         val token = adminToken()
-        val (_, bobId) = login("AdminGrantBob")
+        val (bobToken, bobId) = login("AdminGrantBob")
 
         val resp = grant(token, bobId, 30)
 
@@ -125,6 +126,11 @@ class AdminControllerTest {
         assertThat(tx.type).isEqualTo(CreditTxType.ADMIN_GRANT)
         assertThat(tx.amount).isEqualTo(30)
         assertThat(tx.balanceAfter).isEqualTo(30)
+        assertThat(tx.note).isEqualTo(ADMIN_ID)
+        // the player's own history must not show who the admin is
+        val recent = (get("/api/wallet", bobToken).body as Map<String, Any?>)["recent"] as List<Map<String, Any?>>
+        assertThat(recent.single()["type"]).isEqualTo("ADMIN_GRANT")
+        assertThat(recent.single()["note"]).isNull()
     }
 
     @Test

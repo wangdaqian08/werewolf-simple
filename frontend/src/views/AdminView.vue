@@ -52,7 +52,7 @@
 
         <!-- ── 2. amount + PIN, confirmed by the backend ──────────────── -->
         <form v-if="selected" class="grant-form" @submit.prevent="grant">
-          <label class="label" for="admin-amount">{{ $t('admin.amount') }}</label>
+          <label class="label" for="admin-amount">{{ $t('admin.amount', { max: maxGrant }) }}</label>
           <input
             id="admin-amount"
             v-model.number="amount"
@@ -60,7 +60,7 @@
             type="number"
             inputmode="numeric"
             min="1"
-            max="600"
+            :max="maxGrant"
             data-testid="admin-amount-input"
           />
           <label class="label" for="admin-pin">{{ $t('admin.pin') }}</label>
@@ -105,6 +105,7 @@ const { t } = useI18n()
 
 const loading = ref(true)
 const isAdmin = ref(false)
+const maxGrant = ref<number>()
 const query = ref('')
 const searched = ref(false)
 const players = ref<AdminPlayer[]>([])
@@ -126,7 +127,7 @@ const ERROR_CODES: AdminErrorCode[] = [
 
 function showError(e: unknown) {
   const code = isAxiosError(e) ? e.response?.data?.code : undefined
-  errorText.value = ERROR_CODES.includes(code) ? t(`admin.error.${code}`) : t('admin.error.generic')
+  errorText.value = ERROR_CODES.includes(code) ? t(`admin.error.${code}`, { max: maxGrant.value }) : t('admin.error.generic')
 }
 
 async function search() {
@@ -163,7 +164,9 @@ async function grant() {
 
 onMounted(async () => {
   try {
-    isAdmin.value = await adminService.isAdmin()
+    const status = await adminService.status()
+    isAdmin.value = status.admin
+    maxGrant.value = status.maxGrant
   } catch {
     isAdmin.value = false
   } finally {

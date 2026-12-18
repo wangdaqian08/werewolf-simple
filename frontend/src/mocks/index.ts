@@ -208,7 +208,8 @@ export function setupMocks() {
     { userId: 'guest:alina', nickname: 'Alina', balance: 0 },
     { userId: 'google:1093', nickname: 'Bob', balance: 125 },
   ]
-  mock.onGet('/admin/status').reply(200, { admin: true })
+  const MOCK_MAX_GRANT = 600 // same as werewolf.admin.max-grant
+  mock.onGet('/admin/status').reply(200, { admin: true, maxGrant: MOCK_MAX_GRANT })
   mock.onGet('/admin/players').reply((config) => {
     const q = String(config.params?.q ?? '')
       .trim()
@@ -218,7 +219,7 @@ export function setupMocks() {
   mock.onPost('/admin/grant').reply((config) => {
     const { userId, amount, pin } = JSON.parse(config.data ?? '{}')
     if (pin !== '1234') return [403, { error: 'Wrong PIN', code: 'WRONG_PIN' }]
-    if (!Number.isInteger(amount) || amount < 1 || amount > 600)
+    if (!Number.isInteger(amount) || amount < 1 || amount > MOCK_MAX_GRANT)
       return [400, { error: 'Bad amount', code: 'INVALID_AMOUNT' }]
     const player = mockAdminPlayers.find((p) => p.userId === userId)
     if (!player) return [404, { error: 'Player not found', code: 'PLAYER_NOT_FOUND' }]

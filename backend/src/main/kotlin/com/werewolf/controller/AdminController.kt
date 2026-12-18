@@ -18,7 +18,7 @@ data class AdminGrantRequest(val userId: String, val amount: Int, val pin: Strin
  * Admin credit grants. Every endpoint re-checks the caller is the admin; the
  * frontend only hides the page from everyone else.
  *
- *   GET  /api/admin/status        → { admin }
+ *   GET  /api/admin/status        → { admin, maxGrant } (maxGrant only for the admin)
  *   GET  /api/admin/players?q=ray → [{ userId, nickname, balance }]
  *   POST /api/admin/grant         { userId, amount, pin } → { userId, nickname, balance }
  *
@@ -33,7 +33,10 @@ class AdminController(private val adminService: AdminService) {
 
     @GetMapping("/status")
     fun status(authentication: Authentication): ResponseEntity<Any> =
-        ResponseEntity.ok(mapOf("admin" to adminService.isAdmin(authentication.principal as String)))
+        ResponseEntity.ok(
+            if (adminService.isAdmin(authentication.principal as String)) mapOf("admin" to true, "maxGrant" to adminService.maxGrant)
+            else mapOf("admin" to false),
+        )
 
     @GetMapping("/players")
     fun players(@RequestParam(defaultValue = "") q: String, authentication: Authentication): ResponseEntity<Any> =

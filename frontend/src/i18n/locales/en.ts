@@ -95,10 +95,10 @@ export default {
     title: 'Actions',
   },
   admin: {
-    amount: 'Coins (1–600 per grant)',
+    amount: 'Coins (1–{max} per grant)',
     choose: 'Pick a player',
     error: {
-      INVALID_AMOUNT: 'Each grant must be 1–600 coins',
+      INVALID_AMOUNT: 'Each grant must be 1–{max} coins',
       NOT_ADMIN: 'Admin only',
       PIN_LOCKED: 'Too many wrong PINs. Try again in 15 minutes',
       PIN_NOT_CONFIGURED: 'The admin PIN is not set on the server, so grants are off',
