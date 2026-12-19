@@ -13,7 +13,9 @@ const STRIPE_KEY = process.env.STRIPE_SANDBOX_SECRET ?? ''
  * forwarder, then the rest with stripe-cli forwarding events to the backend.
  *
  * Stripe's hosted page is third-party DOM: the testid-only rule cannot apply
- * there, so Stripe's stable input names are the documented exception.
+ * there, so Stripe's input names are the documented exception. Stripe renames
+ * them without notice (last on 2026-12-05): "Stripe payment form never
+ * appeared" means read the new names from the live sandbox page.
  */
 
 interface Buyer {
@@ -76,8 +78,10 @@ async function checkoutForm(page: Page): Promise<Frame> {
     .toBe(true)
   const frame = form as Frame
   const cardOption = frame.locator(CARD_OPTION)
-  if ((await cardOption.count()) > 0) await cardOption.click()
-  await frame.locator(CARD_FIELD).waitFor({ state: 'visible' })
+  // Probe only: the poll above already waited for one of the two. Clicking an open accordion may close it.
+  const cardOpen = await frame.locator(CARD_FIELD).isVisible()
+  if (!cardOpen && (await cardOption.count()) > 0) await cardOption.click()
+  await frame.locator(CARD_FIELD).waitFor({ state: 'visible', timeout: 30_000 })
   return frame
 }
 
@@ -101,7 +105,7 @@ async function buyValuePack(
   // Stripe ticks "save my information" (Link) and then needs a phone number. Unticking it from a test
   // left Stripe's state out of step before (2026-11-22), so give it a test phone number (sandbox Link only).
   const linkOptIn = form.locator('input[name="enableStripePass"]')
-  await expect(linkOptIn, 'Stripe ticks the Link box').toBeChecked()
+  await expect(linkOptIn, 'Stripe ticks the Link box').toBeChecked({ timeout: 20_000 })
   await form.selectOption('select[name="phoneNumberCountryCode"]', 'US')
   await form.fill('input[name="phoneNumber"]', '2015550123')
   await form.fill('input[name="cardNumber"]', card)
