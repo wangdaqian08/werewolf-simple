@@ -53,8 +53,8 @@ import {
 import { readBackendLogLineCount, readBackendLogSince } from './helpers/backend-log'
 import { findRoleLeaks, type PayloadLog, recordPayloads } from './helpers/role-leak'
 import { finishDaySpeeches, hostDayFooter } from './helpers/speeches'
+import { BASE_URL } from './helpers/e2e-env'
 
-const BASE_URL = 'http://localhost:5174'
 // Set BWK_SHOTS_DIR to keep shots: Playwright wipes test-results/ on every run.
 const SHOTS = process.env.BWK_SHOTS_DIR ?? path.join('test-results', 'bwk')
 const scale = (ms: number): number => (process.env.CI ? ms * 2 : ms)

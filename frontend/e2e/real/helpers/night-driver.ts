@@ -69,6 +69,8 @@ export async function driveMinimalNight1ViaDom(
        * 'poison' are one-decision paths.
        */
       witch?: WitchPlan
+      /** Inspect the seer's result card before 'done'. */
+      onSeerResult?: (seerPage: Page) => Promise<void>
     },
 ): Promise<void> {
   const hostPage = ctx.hostPage
@@ -166,6 +168,7 @@ export async function driveMinimalNight1ViaDom(
 
     await waitForNightSubPhase(hostPage, gameId, 'SEER_RESULT', 10_000)
     await expect(seerPage.getByTestId('seer-result-card')).toBeVisible({ timeout: 10_000 })
+    if (opts.onSeerResult) await opts.onSeerResult(seerPage)
     await seerPage.getByTestId('seer-done').click()
   }
 

@@ -23,7 +23,7 @@
 set -euo pipefail
 
 BASE="${BACKEND_BASE:-http://localhost:8080/api}"
-STATE_DIR="/tmp"
+STATE_DIR="${E2E_STATE_DIR:-/tmp}"
 
 CYAN='\033[0;36m'; RED='\033[0;31m'; RESET='\033[0m'
 info() { echo -e "  ${CYAN}→  $*${RESET}"; }

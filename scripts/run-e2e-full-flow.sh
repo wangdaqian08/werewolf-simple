@@ -4,6 +4,8 @@
 #
 # What it runs:
 #   1. Kills any existing backend / Vite / Playwright / Chromium on 8080 or 5174.
+#      It kills BY PATTERN, so it also kills every scripts/e2e-lane.sh lane
+#      on this machine: never run it while a lane runs.
 #   2. Hands control to Playwright which starts:
 #        • Spring Boot with SPRING_PROFILES_ACTIVE=e2e (H2 in-memory, shrunk
 #          werewolf.timing.* from application-e2e.yml so a full game runs in

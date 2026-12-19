@@ -21,6 +21,11 @@ import {
   waitForVotingSubPhase,
 } from './state-polling'
 import { finishDaySpeeches, finishPkSpeeches, endSpeechViaDom } from './speeches'
+import { PROD_TIMINGS } from './e2e-env'
+
+// completeNight's wait for each role's sub-phase. Production timings (e2e-lane.sh
+// --prod-timings) put seconds of narration between roles; 15 s is too short there.
+const NIGHT_GATE_MS = PROD_TIMINGS ? 60_000 : 15_000
 
 // ── Action plans ─────────────────────────────────────────────────────────────
 
@@ -574,7 +579,7 @@ export async function completeNight(
   // or the gate timed out — in either case there's nothing for the role
   // actor to do, and firing anyway produces a "Not in WEREWOLF_PICK
   // sub-phase" rejection in the CI log.
-  const reachedWolfPick = await waitForSubPhase(hostPage, gameId, 'WEREWOLF_PICK', 20_000)
+  const reachedWolfPick = await waitForSubPhase(hostPage, gameId, 'WEREWOLF_PICK', Math.max(20_000, NIGHT_GATE_MS))
   if (!reachedWolfPick) return
   if (wolfBot) {
     assertActorRole(ctx, wolfBot, 'WEREWOLF', 'WOLF_KILL')
@@ -599,7 +604,7 @@ export async function completeNight(
   // Gate on a LIVING actor: a dead role's sub-phase is a fixed masking delay
   // with no action to take — waiting for it would stall up to the timeout.
   if (witchBots.length > 0 && witchBot) {
-    const reached = await waitForSubPhase(hostPage, gameId, 'WITCH_ACT', 15_000)
+    const reached = await waitForSubPhase(hostPage, gameId, 'WITCH_ACT', NIGHT_GATE_MS)
     if (reached) {
       assertActorRole(ctx, witchBot, 'WITCH', 'WITCH_ACT')
       const witchPlan: WitchPlan = plan.witch ?? { mode: 'pass' }
@@ -649,7 +654,7 @@ export async function completeNight(
 
   // ── SEER_PICK ──
   if (seerBots.length > 0 && seerBot) {
-    const reached = await waitForSubPhase(hostPage, gameId, 'SEER_PICK', 15_000)
+    const reached = await waitForSubPhase(hostPage, gameId, 'SEER_PICK', NIGHT_GATE_MS)
     if (reached) {
       assertActorRole(ctx, seerBot, 'SEER', 'SEER_CHECK')
       // If the caller's seerCheckSeat is dead (or not provided), probe any
@@ -672,7 +677,7 @@ export async function completeNight(
 
   // ── GUARD_PICK ──
   if (guardBots.length > 0 && guardBot) {
-    const reached = await waitForSubPhase(hostPage, gameId, 'GUARD_PICK', 15_000)
+    const reached = await waitForSubPhase(hostPage, gameId, 'GUARD_PICK', NIGHT_GATE_MS)
     if (reached) {
       assertActorRole(ctx, guardBot, 'GUARD', 'GUARD_PROTECT')
       const guardPlan: GuardPlan = plan.guard ?? { mode: 'skip' }

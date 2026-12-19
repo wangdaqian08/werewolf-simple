@@ -20,9 +20,10 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { joinBots, readStateFile } from './helpers/shell-runner'
 import { fetchGameState, waitForPhase } from './helpers/state-polling'
 import { cleanupRoomData, grantCredits } from './helpers/test-support'
+import { API_BASE, BASE_URL, stateFilePath } from './helpers/e2e-env'
 
-const BASE = 'http://localhost:5174'
-const API = 'http://localhost:8080/api'
+const BASE = BASE_URL
+const API = API_BASE
 const ci = !!process.env.CI
 const NAV_TIMEOUT = ci ? 60_000 : 30_000
 const UI_TIMEOUT = ci ? 30_000 : 15_000
@@ -67,7 +68,7 @@ async function openRoomAsHost(
 /** Five bots join and ready with NONE (join-room.sh); the host starts. Returns the game id. */
 async function botsJoinAndHostStarts(page: Page, code: string): Promise<string> {
   // Room codes recycle and join-room.sh merges into an existing state file (see setupGame).
-  rmSync(`/tmp/werewolf-${code.toUpperCase()}.json`, { force: true })
+  rmSync(stateFilePath(code), { force: true })
   joinBots(code, SEATS - 1, true)
   const startBtn = page.getByTestId('start-game-btn')
   await expect(startBtn).toBeEnabled({ timeout: UI_TIMEOUT })

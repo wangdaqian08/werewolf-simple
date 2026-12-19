@@ -10,11 +10,11 @@
 import {execSync} from 'child_process'
 import {readFileSync} from 'fs'
 import path from 'path'
+import { API_BASE, stateFilePath } from './e2e-env'
 
 // Resolve project root from the frontend working directory
 const PROJECT_ROOT = path.resolve(process.cwd(), '..')
 const SCRIPTS_DIR = path.join(PROJECT_ROOT, 'scripts')
-const STATE_DIR = '/tmp'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -109,13 +109,12 @@ function describeRejectionContext(
 ): string {
   if (!roomCode) return ''
   try {
-    const filePath = path.join(STATE_DIR, `werewolf-${roomCode.toUpperCase()}.json`)
+    const filePath = stateFilePath(roomCode)
     const state: StateFile & { gameId?: number } = JSON.parse(readFileSync(filePath, 'utf-8'))
     const token = state.bots?.[0]?.token
     const gameId = state.gameId
     if (!token || !gameId) return ''
-    const base = process.env.BACKEND_BASE ?? 'http://localhost:8080/api'
-    const cmd = `curl -s -m 5 -H 'Authorization: Bearer ${token}' '${base}/game/${gameId}/state'`
+    const cmd = `curl -s -m 5 -H 'Authorization: Bearer ${token}' '${API_BASE}/game/${gameId}/state'`
     const raw = execSync(cmd, { encoding: 'utf-8', timeout: 6_000 })
     const body = JSON.parse(raw) as {
       phase?: string
@@ -185,7 +184,7 @@ export function joinBots(
 
 /** Read the state file written by join-room.sh. */
 export function readStateFile(roomCode: string): StateFile {
-  const filePath = path.join(STATE_DIR, `werewolf-${roomCode.toUpperCase()}.json`)
+  const filePath = stateFilePath(roomCode)
   return JSON.parse(readFileSync(filePath, 'utf-8'))
 }
 
@@ -269,6 +268,11 @@ export function getConsoleLogin(
   player: string,
   roomCode: string,
 ): { jwt: string; nickname: string; userId: string } {
+  // The state file already holds each bot's JWT; act.sh CONSOLE_LOGIN needs a
+  // started game, so reading the file first also works in the room before Start.
+  const state = readStateFile(roomCode)
+  const known = [...(state.bots ?? []), ...(state.users ?? [])].find((b) => b.nick === player)
+  if (known?.token) return { jwt: known.token, nickname: known.nick, userId: known.userId }
   const output = act('CONSOLE_LOGIN', player, { room: roomCode })
 
   const extract = (key: string): string => {
