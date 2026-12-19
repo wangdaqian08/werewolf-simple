@@ -136,11 +136,12 @@ class SheriffService(
             "hasPassed" to (myCandidate?.status == CandidateStatus.QUIT && !speakingOrderIds.contains(myPlayer?.userId)),
             "myVote" to myVoteRecord?.targetUserId,
             "abstained" to (myVoteRecord != null && myVoteRecord.targetUserId == null),
-            // canVote: RUNNING candidates and speech-quitters (QUIT in speaking order) cannot vote
-            "canVote" to !(
+            // canVote: the dead (declared out mid-election), RUNNING candidates and speech-quitters
+            // (QUIT in speaking order) cannot vote — the same checks vote() and abstain() reject on
+            "canVote" to (myPlayer?.alive == true && !(
                     myCandidate?.status == CandidateStatus.RUNNING ||
-                            (myCandidate?.status == CandidateStatus.QUIT && speakingOrderIds.contains(myPlayer?.userId))
-                    ),
+                            (myCandidate?.status == CandidateStatus.QUIT && speakingOrderIds.contains(myPlayer.userId))
+                    )),
             "allVoted" to allVoted,
             // voteProgress: ineligible voters (RUNNING candidates + speech-quitters) count as auto-voted
             "voteProgress" to mapOf("voted" to submittedVoteCount + autoCountedVoters, "total" to totalAlivePlayers),

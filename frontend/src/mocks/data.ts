@@ -1002,7 +1002,7 @@ export function makeVotingScenario(
         votingPhase: {
           subPhase: 'VOTING',
           ...commonTiming,
-          canVote: false,
+          canVote: true,
           myVote: 'u6',
           votedPlayerIds: ['u1', 'u3', 'u5', 'u6', 'u7'],
           votesSubmitted: 5,

@@ -2,6 +2,7 @@
 // and the day order. Dev preview, mocked E2E and the /help screenshots use it. It follows
 // the real rules closely enough to show every screen; the backend stays the authority.
 import type { GameState, SpeechSeat, SpeechState, TimerState } from '@/types'
+import { MOCK_LOGIN } from './data'
 
 type Preset = 'CHOOSING' | 'WAITING' | 'RUNNING' | 'DONE'
 
@@ -184,7 +185,8 @@ export function createMockSpeech(
       const s = get()
       dayOrder = [...pkCandidates].sort((a, b) => seat(a).seatIndex - seat(b).seatIndex)
       idx = 0
-      pkCanVote = s.votingPhase?.canVote ?? true
+      // Like the server: a PK candidate does not vote in the re-vote.
+      pkCanVote = (s.votingPhase?.canVote ?? true) && !pkCandidates.includes(MOCK_LOGIN.user.userId)
       if (s.votingPhase)
         // Like the server: the first round's votes are gone, nothing is tallied yet.
         set({

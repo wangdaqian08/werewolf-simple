@@ -1318,3 +1318,127 @@ describe('VotingPhase - 殉情 banner', () => {
     expect(mountVoting(null).find('[data-testid="charm-death-banner"]').exists()).toBe(false)
   })
 })
+
+describe('VotingPhase — who may vote this round (the footer follows votingPhase.canVote)', () => {
+  let pinia: ReturnType<typeof createPinia>
+  let router: ReturnType<typeof createRouter>
+
+  beforeEach(() => {
+    pinia = createPinia()
+    setActivePinia(pinia)
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div></div>' } }],
+    })
+  })
+
+  const players = (over: Partial<GamePlayer> & { userId: string }): GamePlayer[] =>
+    [1, 2, 3, 4].map((n) => {
+      const p: GamePlayer = {
+        userId: `p${n}`,
+        nickname: `P${n}`,
+        seatIndex: n,
+        isAlive: true,
+        isSheriff: false,
+        canVote: true,
+      }
+      return p.userId === over.userId ? { ...p, ...over } : p
+    })
+
+  const voting = (over: Partial<VotingState>): VotingState => ({
+    dayNumber: 1,
+    subPhase: 'RE_VOTING',
+    phaseStarted: Date.now() - 1000,
+    phaseDeadline: 0,
+    canVote: true,
+    pkCandidates: ['p2', 'p3'],
+    votesSubmitted: 0,
+    totalVoters: 2,
+    tallyRevealed: false,
+    tally: [],
+    ...over,
+  })
+
+  const mountAs = (
+    myUserId: string,
+    votingPhase: VotingState,
+    opts: { isHost?: boolean; me?: Partial<GamePlayer>; actionPending?: boolean } = {},
+  ) =>
+    mount(VotingPhase, {
+      global: { plugins: [pinia, router] },
+      props: {
+        gameId: 1,
+        votingPhase,
+        players: players({ userId: myUserId, ...opts.me }),
+        myUserId,
+        isHost: opts.isHost ?? false,
+        actionPending: opts.actionPending ?? false,
+      },
+    })
+
+  const has = (w: ReturnType<typeof mountAs>, id: string) =>
+    w.find(`[data-testid="${id}"]`).exists()
+
+  it('a PK candidate in the re-vote gets no vote or abstain button, only the cannot-vote state', () => {
+    // Backend (GameService): canVote=false for a PK candidate in RE_VOTING; VotingPipeline rejects the tap.
+    const w = mountAs('p2', voting({ canVote: false }))
+    expect(has(w, 'voting-vote')).toBe(false)
+    expect(has(w, 'voting-skip')).toBe(false)
+    const note = w.find('[data-testid="voting-no-vote"]')
+    expect(note.exists()).toBe(true)
+    expect(note.attributes('disabled')).toBeDefined()
+    expect(note.text()).toBe('PK候選人不參與投票')
+  })
+
+  it('a host on the PK stage gets no vote or abstain button and keeps the reveal button', () => {
+    const w = mountAs('p3', voting({ canVote: false }), { isHost: true })
+    expect(has(w, 'voting-vote')).toBe(false)
+    expect(has(w, 'voting-skip')).toBe(false)
+    expect(w.find('[data-testid="voting-no-vote"]').text()).toBe('PK候選人不參與投票')
+    expect(has(w, 'voting-reveal')).toBe(true)
+  })
+
+  it('a revealed idiot gets the idiot cannot-vote state', () => {
+    const w = mountAs(
+      'p1',
+      voting({ subPhase: 'VOTING', pkCandidates: undefined, canVote: false }),
+      { me: { canVote: false, idiotRevealed: true } },
+    )
+    expect(has(w, 'voting-vote')).toBe(false)
+    expect(has(w, 'voting-skip')).toBe(false)
+    expect(w.find('[data-testid="voting-no-vote"]').text()).toBe('🃏 已揭示白癡 · 無投票權')
+  })
+
+  it('a dead player gets only the disabled voting button', () => {
+    const w = mountAs(
+      'p1',
+      voting({ subPhase: 'VOTING', pkCandidates: undefined, canVote: false }),
+      { me: { isAlive: false } },
+    )
+    expect(has(w, 'voting-vote')).toBe(false)
+    expect(has(w, 'voting-skip')).toBe(false)
+    expect(has(w, 'voting-no-vote')).toBe(false)
+    expect(w.find('.voting-footer button[disabled]').text()).toBe('投票已禁用')
+  })
+
+  it('a voter who is not on the PK stage keeps vote and abstain', () => {
+    for (const isHost of [false, true]) {
+      const w = mountAs('p1', voting({}), { isHost })
+      expect(has(w, 'voting-vote')).toBe(true)
+      expect(has(w, 'voting-skip')).toBe(true)
+      expect(has(w, 'voting-no-vote')).toBe(false)
+    }
+  })
+
+  it('after my vote the footer offers unvote', () => {
+    const w = mountAs('p1', voting({ myVote: 'p2', votedPlayerIds: ['p1'], votesSubmitted: 1 }))
+    expect(has(w, 'voting-unvote')).toBe(true)
+    expect(has(w, 'voting-no-vote')).toBe(false)
+  })
+
+  it('vote and abstain are off while an action is on its way', () => {
+    const w = mountAs('p1', voting({}), { actionPending: true })
+    expect(w.find('[data-testid="voting-vote"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="voting-skip"]').attributes('disabled')).toBeDefined()
+  })
+})

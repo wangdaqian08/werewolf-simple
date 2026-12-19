@@ -1152,6 +1152,7 @@ export default {
     histShot: 'Shot · Seat {n} {name}',
     history: 'History',
     idiotNoVote: '🃏 Idiot revealed · cannot vote',
+    pkNoVote: "PK candidates can't vote",
     idiotRevealed: 'IDIOT REVEALED',
     nameSeat: '{name} · Seat {n}',
     night: '→ Night',
