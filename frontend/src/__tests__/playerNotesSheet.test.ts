@@ -455,7 +455,7 @@ describe('PlayerNotesSheet', () => {
 
   it('unlock refreshes the coin balance', async () => {
     vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
-    const refresh = vi.spyOn(useUserStore(), 'refreshWallet').mockResolvedValue()
+    const refresh = vi.spyOn(useUserStore(), 'refreshWallet').mockResolvedValue(true)
     const w = await open('u3')
     await w.get('[data-testid="insight-toggle"]').trigger('click')
     await w.get('[data-testid="insight-unlock"]').trigger('click')
@@ -642,6 +642,23 @@ describe('PlayerNotesSheet', () => {
 
     expect(w.get('[data-testid="insight-error"]').text()).toBe('金幣不足，還差 ◈145')
     expect(w.find('[data-testid="insight-rows"]').exists()).toBe(false)
+  })
+
+  it('too few coins, and the balance read fails: says so, with no number and no 去充值', async () => {
+    signIn(5)
+    useUserStore().credits = 5 // read earlier, out of date now
+    vi.mocked(walletService.getWallet).mockRejectedValue(new Error('offline'))
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue({
+      response: { data: { code: 'INSUFFICIENT_CREDITS' } },
+    })
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+
+    expect(w.get('[data-testid="insight-error"]').text()).toBe('金幣不足（暫時無法讀取餘額）')
+    expect(w.find('[data-testid="insight-topup"]').exists()).toBe(false)
   })
 
   it('too few coins: 去充值 opens the buy sheet for the price, in game mode', async () => {

@@ -168,14 +168,14 @@ export interface RolePickView {
   seats: Record<PaidRolePick, number>
 }
 
-/** A live perk activation in the room — visible to every room member. */
-export interface PerkActivation {
-  userId: string
-  perkCode: string
-  perkName: string
+/** My cards (GET /api/perks/inventory): unused cards per kind, and the kinds chosen for this room. */
+export interface PerkInventory {
+  owned: Record<string, number>
+  chosen: string[]
 }
 
-export type PerkActivationStatus = 'ACTIVE' | 'CONSUMED' | 'VOID' | 'REFUNDED'
+/** OWNED = unused card; RETURNED = the game did not use it, so it came back. */
+export type PerkActivationStatus = 'OWNED' | 'ACTIVE' | 'CONSUMED' | 'RETURNED' | 'REFUNDED'
 
 /** One of the caller's own perk activations (GET /api/perks/my). */
 export interface MyPerkActivation {
@@ -183,7 +183,7 @@ export interface MyPerkActivation {
   perkName: string
   status: PerkActivationStatus
   pricePaid: number
-  roomId: number
+  roomId?: number | null
   gameId?: number | null
   createdAt: string
   settledAt?: string | null
@@ -233,7 +233,7 @@ export interface RoomConfig {
   winCondition?: WinConditionMode
   bgmTrack?: string | null
   witchSelfSaveAllowed?: boolean
-  /** Whether players may activate paid perks in this room (host fairness toggle). */
+  /** Whether players may buy and use perk cards in this room (host fairness toggle). */
   perksAllowed?: boolean
   /** Whether the wolves may choose 空刀 (no kill) at night. Default false. */
   noKillAllowed?: boolean
@@ -269,7 +269,6 @@ export interface Room {
   players: RoomPlayer[]
   config: RoomConfig
   activeGameId?: number
-  perkActivations?: PerkActivation[]
 }
 
 export interface CreateRoomRequest {

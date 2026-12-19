@@ -83,7 +83,7 @@ class RoomServiceLeaveTest {
         roomService.leaveRoom(guestId, 1)
 
         verify(roomPlayerRepository).delete(guest)
-        verify(perkService).refundActiveForUser(1, guestId)
+        verify(perkService).releaseForUser(1, guestId)
         verify(stompPublisher).broadcastRoomAfterCommit(eq(1), any())
         assertThat(r.hostUserId).isEqualTo(hostId)
         verify(roomRepository, never()).save(any())

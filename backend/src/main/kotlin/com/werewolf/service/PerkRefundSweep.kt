@@ -14,11 +14,12 @@ import java.time.LocalDateTime
 /**
  * Safety net for perk activations whose room never started a game: there is
  * no /api/room/leave or room-disband endpoint, so an abandoned WAITING room
- * would otherwise strand the player's credits forever. Any activation still
- * ACTIVE with no bound game after `werewolf.rooms.stale-after-hours` is refunded.
+ * would otherwise strand the player's credits or cards forever. Any activation still
+ * ACTIVE with no bound game `werewolf.rooms.stale-after-hours` after it was chosen
+ * (a role pick: bought) is released: a card goes back to OWNED, a role pick is refunded.
  *
  * Activations bound to an IN-FLIGHT game are never touched here — they are
- * settled (CONSUMED/REFUNDED) by PerkSettlementService at game end. A second
+ * settled (CONSUMED, RETURNED or REFUNDED) by PerkSettlementService at game end. A second
  * pass, [settleLeftoversForEndedGames], self-heals any still-live activation
  * bound to an already-ended game (pre-deploy rows or a missed settle path).
  */
@@ -33,25 +34,24 @@ class PerkRefundSweep(
 ) {
     private val log = LoggerFactory.getLogger(PerkRefundSweep::class.java)
 
-    // One transaction per refund so a poisoned row can't block the sweep
+    // One transaction per release so a poisoned row can't block the sweep
     // (same pattern as OrphanedGameRecovery).
     private val txTemplate = TransactionTemplate(txManager)
 
     @Scheduled(fixedDelayString = "\${werewolf.perks.sweep-interval-ms}")
     fun refundStaleActivations() {
         val cutoff = LocalDateTime.now().minusHours(staleAfterHours)
-        val stale = perkActivationRepository
-            .findByStatusAndGameIdIsNullAndCreatedAtBefore(PerkActivationStatus.ACTIVE, cutoff)
+        val stale = perkActivationRepository.findStaleUnbound(cutoff)
         if (stale.isEmpty()) return
 
-        log.info("[perk-sweep] refunding {} stale activations (never-started rooms)", stale.size)
+        log.info("[perk-sweep] releasing {} stale activations (never-started rooms)", stale.size)
         stale.forEach { activation ->
             try {
                 txTemplate.execute {
-                    perkService.refundActiveForUser(activation.roomId, activation.userId)
+                    activation.roomId?.let { perkService.releaseForUser(it, activation.userId) }
                 }
             } catch (e: Exception) {
-                log.error("[perk-sweep] failed to refund activation id={}", activation.id, e)
+                log.error("[perk-sweep] failed to release activation id={}", activation.id, e)
             }
         }
     }

@@ -65,16 +65,18 @@ export const useUserStore = defineStore('user', () => {
   // Credit balance; null until the first refreshWallet() resolves.
   const credits = ref<number | null>(null)
 
-  async function refreshWallet() {
+  // True when the balance was read now; false keeps the old value (a refusal must not count on it).
+  async function refreshWallet(): Promise<boolean> {
     if (!isLoggedIn.value) {
       credits.value = null
-      return
+      return false
     }
     try {
       const wallet = await walletService.getWallet()
       credits.value = wallet.balance
+      return true
     } catch {
-      // non-fatal — balance chip just stays hidden
+      return false // non-fatal — balance chip just stays hidden
     }
   }
 

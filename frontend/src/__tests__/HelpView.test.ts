@@ -157,8 +157,26 @@ describe('HelpView', () => {
     expect(wrapper.get('[data-testid="help-price-NIGHT1_CHECK_IMMUNITY"]').text()).toContain('20')
     const text = wrapper.text()
     expect(text).toContain('只會得到「無法查驗」')
-    expect(text).toContain('本局沒有其他玩家拿到預言家')
-    expect(text).toContain('免死、免刀、免毒每人最多一張；免查可以另外再買。')
+    expect(text).toContain('第一夜預言家沒有查驗你')
+    expect(text).not.toContain('本局沒有其他玩家拿到預言家')
+    expect(text).toContain('免死、免刀、免毒一局只能用一張；免查可以另外加。')
+  })
+
+  it('the perks section explains kept cards: bought once, chosen on 準備, drawn, kept when unused', async () => {
+    const { wrapper } = await mountHelp('/help#perks')
+    const text = wrapper.text()
+    expect(text).toContain('在房間裡點「購買」，扣金幣，卡留在你的帳戶。')
+    expect(text).toContain('點「準備」時，選這一局用哪張。')
+    expect(text).toContain('幾個人選了同一種卡，開局隨機抽一人用。')
+    expect(text).toContain(
+      '對你的身份沒用的卡（女巫的免毒、預言家的免查、狼美人的免刀）不參加抽籤，卡會保留。',
+    )
+    expect(text).toContain('別的玩家看不到你有什麼卡、選了什麼。')
+    expect(text).toContain('拿到狼人，卡也有效：免刀擋自刀，免毒擋毒。')
+    expect(text).not.toContain('你拿到狼人')
+    expect(text).not.toContain('背包')
+    const seals = wrapper.findAll('[data-testid="help-seal"]').map((x) => x.text())
+    expect(seals.filter((t) => t.includes('沒用上，卡留到下一局'))).toHaveLength(4)
   })
 
   it('explains the free day notes and the paid 投票傾向 with its price from facts', async () => {
@@ -197,7 +215,8 @@ describe('HelpView', () => {
     expect(wrapper.find('[data-testid="help-refund-days"]').exists()).toBe(false)
     const seals = wrapper.findAll('[data-testid="help-seal"]')
     expect(seals.length).toBeGreaterThanOrEqual(2)
-    for (const seal of seals) expect(seal.text()).toContain('沒生效，金幣全額退回')
+    for (const seal of seals)
+      expect(seal.text()).toMatch(/沒生效，金幣全額退回|沒用上，卡留到下一局/)
   })
 
   it('role chip opens the role card', async () => {

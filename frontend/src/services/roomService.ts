@@ -3,10 +3,15 @@ import type {
   CreateRoomRequest,
   JoinRoomRequest,
   Perk,
+  PerkInventory,
   Room,
   RolePickChoice,
   RolePickView,
 } from '@/types'
+
+// A card buy gives up early (owner 2026-12-19): the room resends once with the same id, then says
+// it is unconfirmed, so a lost answer shows within 30 s instead of 120 s (the default is 60 s).
+const BUY_TIMEOUT_MS = 15_000
 
 export const roomService = {
   async createRoom(req: CreateRoomRequest): Promise<Room> {
@@ -66,9 +71,31 @@ export const roomService = {
     return data
   },
 
-  /** Charge-at-click; backend rejects with 400 + error (FCFS taken / insufficient credits). */
-  async activatePerk(roomId: string, perkCode: string): Promise<void> {
-    await http.post('/room/perk/activate', { roomId: Number(roomId), perkCode })
+  /** My cards; with [roomId], also the kinds I chose for that room. */
+  async getPerkInventory(roomId?: string): Promise<PerkInventory> {
+    const { data } = await http.get<PerkInventory>('/perks/inventory', {
+      params: roomId ? { roomId: Number(roomId) } : {},
+    })
+    return data
+  },
+
+  /** Buys one card (charged now); returns my cards after the buy. */
+  async buyPerk(roomId: string, perkCode: string, requestId: string): Promise<PerkInventory> {
+    const { data } = await http.post<PerkInventory>(
+      '/room/perk/buy',
+      { roomId: Number(roomId), perkCode, requestId },
+      { timeout: BUY_TIMEOUT_MS },
+    )
+    return data
+  },
+
+  /** Chooses this game's cards (replaces an earlier choice); returns my cards after it. */
+  async choosePerks(roomId: string, perkCodes: string[]): Promise<PerkInventory> {
+    const { data } = await http.post<PerkInventory>('/room/perk/choose', {
+      roomId: Number(roomId),
+      perkCodes,
+    })
+    return data
   },
 
   async getRolePick(roomId: string): Promise<RolePickView> {
@@ -82,9 +109,5 @@ export const roomService = {
       choice,
     })
     return data
-  },
-
-  async withdrawPerk(roomId: string, perkCode: string): Promise<void> {
-    await http.post('/room/perk/withdraw', { roomId: Number(roomId), perkCode })
   },
 }

@@ -257,14 +257,14 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
-    fun `the room perk endpoint does not sell vote insight`() {
+    fun `the room perk buy does not sell vote insight`() {
         val roomId = roomRepository.save(
             Room(roomCode = (100..999).random().toString(), hostUserId = me, totalPlayers = 6, config = GameConfig()),
         ).roomId ?: error("room not persisted")
         roomPlayerRepository.save(RoomPlayer(roomId = roomId, userId = me, host = true))
         fund(price)
 
-        assertThatThrownBy { perkService.activate(me, roomId, PERK_VOTE_INSIGHT) }
+        assertThatThrownBy { perkService.buy(me, roomId, PERK_VOTE_INSIGHT, java.util.UUID.randomUUID().toString()) }
             .isInstanceOf(com.werewolf.service.PerkNotFoundException::class.java)
         assertThat(walletService.balance(me)).isEqualTo(price)
     }
@@ -433,13 +433,13 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
-    fun `the room view never lists a vote insight purchase, and the room endpoint cannot withdraw it`() {
+    fun `the room view never lists a vote insight purchase, and the room cannot choose it`() {
         fund(price)
         insight.unlock(gameId, me)
         val roomId = gameRepository.findById(gameId).orElseThrow().roomId
 
-        assertThat(roomService.getRoom(roomId).perkActivations.map { it.perkCode }).doesNotContain(PERK_VOTE_INSIGHT)
-        assertThatThrownBy { perkService.withdraw(me, roomId, PERK_VOTE_INSIGHT) }
+        assertThat(roomService.getRoom(roomId).toString()).doesNotContain(PERK_VOTE_INSIGHT)
+        assertThatThrownBy { perkService.choose(me, roomId, listOf(PERK_VOTE_INSIGHT)) }
             .isInstanceOf(com.werewolf.service.PerkNotFoundException::class.java)
         assertThat(insight.view(gameId, me).unlocked).isTrue()
     }

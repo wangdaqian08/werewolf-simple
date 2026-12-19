@@ -103,6 +103,6 @@ class GameReviewService(
     }
 }
 
-// A cancelled game refunds the card, so a stamped triggeredAt alone does not mean it took effect.
+// A cancelled game refunds the role pick, so a stamped triggeredAt alone does not mean it took effect.
 private fun tookEffect(a: PerkActivation) =
     a.status == PerkActivationStatus.CONSUMED || (a.status == PerkActivationStatus.ACTIVE && a.triggeredAt != null)

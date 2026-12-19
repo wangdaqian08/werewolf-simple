@@ -118,7 +118,7 @@ class NightOrchestrator(
          * Users whose night-1 immunity perk was the DECISIVE save: a knife that would
          * otherwise land ([wolfKillLands]) or a witch poison that was blocked, and who
          * survive the night.
-         * Settlement marks these CONSUMED at game end; all other holders are refunded.
+         * Settlement marks these CONSUMED at game end; all other holders get their card back.
          */
         fun night1PerkDecisiveSaves(nightPhase: NightPhase, immunity: Night1Immunity, players: List<GamePlayer>): Set<String> {
             if (nightPhase.dayNumber != 1) return emptySet()
@@ -324,7 +324,7 @@ class NightOrchestrator(
         val charmVictim = RoleRules.charmVictimAtNight(nightPhase, context.players, pendingKills)
 
         // Record which night-1 immunity perks actually took effect. Status stays
-        // ACTIVE (still immune for re-computations); CONSUMED/REFUNDED is decided
+        // ACTIVE (still immune for re-computations); CONSUMED or RETURNED is decided
         // once at game end by PerkSettlementService.
         if (nightPhase.dayNumber == 1) {
             val saved = night1PerkDecisiveSaves(nightPhase, immunity, context.players)

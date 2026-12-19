@@ -18,6 +18,7 @@ import com.werewolf.model.PlayerRole
 import com.werewolf.repository.PerkActivationRepository
 import com.werewolf.repository.PerkRepository
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
+import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
 import com.werewolf.service.WalletService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -34,9 +35,9 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
 
 /**
- * PerkController endpoint contract: catalog read, activate/withdraw success,
- * and the exception→HTTP-400 mapping (FCFS taken, insufficient credits, perks
- * disabled). FCFS-taken and insufficient return {success:false, error}.
+ * PerkController endpoint contract: catalog read, buy / choose / inventory,
+ * and the exception→HTTP-400 mapping with a stable code the client translates
+ * (insufficient credits, card not owned, perks disabled).
  */
 @AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -47,11 +48,13 @@ class PerkControllerTest {
     @Autowired lateinit var walletService: WalletService
     @Autowired lateinit var perkRepository: PerkRepository
     @Autowired lateinit var perkActivationRepository: PerkActivationRepository
+    @Autowired lateinit var jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate
 
     companion object {
         const val PERKS_URL = "/api/perks"
-        const val ACTIVATE_URL = "/api/room/perk/activate"
-        const val WITHDRAW_URL = "/api/room/perk/withdraw"
+        const val BUY_URL = "/api/room/perk/buy"
+        const val CHOOSE_URL = "/api/room/perk/choose"
+        const val INVENTORY_URL = "/api/perks/inventory"
         val DEFAULT_ROLES = listOf(PlayerRole.SEER, PlayerRole.WITCH, PlayerRole.HUNTER)
     }
 
@@ -100,15 +103,23 @@ class PerkControllerTest {
         )
     }
 
-    private fun activate(token: String, roomId: Int, perkCode: String = PERK_NIGHT1_IMMUNITY) =
+    private fun buy(token: String, roomId: Int, perkCode: String = PERK_NIGHT1_IMMUNITY, requestId: String = "req-${java.util.UUID.randomUUID()}") =
         restTemplate.postForEntity(
-            ACTIVATE_URL, HttpEntity(mapOf("roomId" to roomId, "perkCode" to perkCode), headers(token)), Map::class.java,
+            BUY_URL,
+            HttpEntity(
+                mapOf("roomId" to roomId, "perkCode" to perkCode, "requestId" to requestId),
+                headers(token),
+            ),
+            Map::class.java,
         )
 
-    private fun withdraw(token: String, roomId: Int, perkCode: String = PERK_NIGHT1_IMMUNITY) =
+    private fun choose(token: String, roomId: Int, vararg perkCodes: String) =
         restTemplate.postForEntity(
-            WITHDRAW_URL, HttpEntity(mapOf("roomId" to roomId, "perkCode" to perkCode), headers(token)), Map::class.java,
+            CHOOSE_URL, HttpEntity(mapOf("roomId" to roomId, "perkCodes" to perkCodes.toList()), headers(token)), Map::class.java,
         )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun body(resp: org.springframework.http.ResponseEntity<Map<*, *>>) = resp.body!! as Map<String, Any?>
 
     @Test
     fun `GET perks returns the active catalog including NIGHT1_IMMUNITY`() {
@@ -126,70 +137,165 @@ class PerkControllerTest {
     }
 
     @Test
-    fun `POST activate returns 200 and creates an ACTIVE activation`() {
-        val (token, userId) = login("PerkAct")
+    fun `POST buy returns 200 with the caller's counts and charges once`() {
+        val (token, userId) = login("PerkBuy")
         val (roomId, _) = createRoom(token)
-        walletService.credit(userId, 50, com.werewolf.model.CreditTxType.GAME_REWARD)
+        walletService.credit(userId, 70, com.werewolf.model.CreditTxType.GAME_REWARD)
 
-        val resp = activate(token, roomId)
+        val resp = buy(token, roomId)
 
         assertThat(resp.statusCode).isEqualTo(HttpStatus.OK)
-        @Suppress("UNCHECKED_CAST")
-        assertThat((resp.body!! as Map<String, Any?>)["success"]).isEqualTo(true)
-        val active = perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
-        assertThat(active).hasSize(1)
-        assertThat(active.single().userId).isEqualTo(userId)
-        assertThat(walletService.balance(userId)).isEqualTo(20)
+        assertThat(body(resp)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(body(resp)["chosen"]).isEqualTo(emptyList<String>())
+        assertThat(walletService.balance(userId)).isEqualTo(40)
     }
 
     @Test
-    fun `POST activate returns 400 with success=false when the perk is already taken`() {
-        val (hostToken, hostId) = login("PerkHost")
-        val (roomId, code) = createRoom(hostToken)
-        val (guestToken, guestId) = login("PerkGuest")
-        join(guestToken, code)
-        walletService.credit(hostId, 50, com.werewolf.model.CreditTxType.GAME_REWARD)
-        walletService.credit(guestId, 50, com.werewolf.model.CreditTxType.GAME_REWARD)
+    fun `POST choose returns the choice, and 400 PERK_NOT_OWNED for a card the caller does not have`() {
+        val (token, userId) = login("PerkChoose")
+        val (roomId, _) = createRoom(token)
+        walletService.credit(userId, 50, com.werewolf.model.CreditTxType.GAME_REWARD)
+        buy(token, roomId)
 
-        assertThat(activate(hostToken, roomId).statusCode).isEqualTo(HttpStatus.OK)
-        val second = activate(guestToken, roomId)
+        val ok = choose(token, roomId, PERK_NIGHT1_IMMUNITY)
+        assertThat(ok.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(body(ok)["chosen"]).isEqualTo(listOf(PERK_NIGHT1_IMMUNITY))
+        assertThat(body(ok)["owned"]).isEqualTo(emptyMap<String, Int>())
 
-        assertThat(second.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
-        @Suppress("UNCHECKED_CAST")
-        val body = second.body!! as Map<String, Any?>
-        assertThat(body["success"]).isEqualTo(false)
-        assertThat(body["error"] as String).isNotBlank()
-        // The rejected player keeps their credits.
-        assertThat(walletService.balance(guestId)).isEqualTo(50)
+        val refused = choose(token, roomId, PERK_NIGHT1_IMMUNITY, "NIGHT1_CHECK_IMMUNITY")
+        assertThat(refused.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
+        assertThat(body(refused)["code"]).isIn("PERK_NOT_OWNED", "PERK_NOT_FOUND")
     }
 
     @Test
-    fun `POST activate returns 400 with code INSUFFICIENT_CREDITS when the player has too few credits`() {
+    fun `POST buy returns 400 with code INSUFFICIENT_CREDITS when the player has too few credits`() {
         val (token, userId) = login("PerkBroke")
         val (roomId, _) = createRoom(token)
         walletService.credit(userId, 10, com.werewolf.model.CreditTxType.GAME_REWARD) // perk costs 30
 
-        val resp = activate(token, roomId)
+        val resp = buy(token, roomId)
 
         assertThat(resp.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
-        @Suppress("UNCHECKED_CAST")
-        val body = resp.body!! as Map<String, Any?>
-        assertThat(body["error"] as String).contains("Insufficient")
+        assertThat(body(resp)["error"] as String).contains("Insufficient")
         // The client shows its own text for this code.
-        assertThat(body["code"]).isEqualTo("INSUFFICIENT_CREDITS")
+        assertThat(body(resp)["code"]).isEqualTo("INSUFFICIENT_CREDITS")
     }
 
     @Test
-    fun `POST activate returns 400 when perks are disabled for the room`() {
+    fun `POST buy sent twice with one request id charges once and answers the inventory both times`() {
+        val (token, userId) = login("PerkIdem")
+        val (roomId, roomCode) = createRoom(token)
+        val (otherToken, otherId) = login("PerkIdemOther")
+        join(otherToken, roomCode)
+        walletService.credit(userId, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
+        walletService.credit(otherId, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val price = perkRepository.findById(PERK_NIGHT1_IMMUNITY).orElseThrow().priceCredits
+        val (before, otherBefore) = walletService.balance(userId) to walletService.balance(otherId)
+        val requestId = "req-${System.nanoTime()}"
+
+        val first = buy(token, roomId, requestId = requestId)
+        val again = buy(token, roomId, requestId = requestId) // the first answer was lost; the client sends it again
+        val other = buy(otherToken, roomId, requestId = requestId) // another player's id is their own
+
+        listOf(first, again, other).forEach { assertThat(it.statusCode).isEqualTo(HttpStatus.OK) }
+        assertThat(body(again)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(userId)).isEqualTo(before - price)
+        assertThat(body(other)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(otherId)).isEqualTo(otherBefore - price)
+    }
+
+    @Test
+    fun `POST buy without a valid request id is 400 and charges nothing`() {
+        val (token, userId) = login("PerkNoId")
+        val (roomId, _) = createRoom(token)
+        walletService.credit(userId, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val before = walletService.balance(userId)
+
+        val missing = restTemplate.postForEntity(
+            BUY_URL, HttpEntity(mapOf("roomId" to roomId, "perkCode" to PERK_NIGHT1_IMMUNITY), headers(token)), Map::class.java,
+        )
+        val empty = buy(token, roomId, requestId = "")
+        val tooLong = buy(token, roomId, requestId = "x".repeat(65))
+
+        listOf(missing, empty, tooLong).forEach { assertThat(it.statusCode).isEqualTo(HttpStatus.BAD_REQUEST) }
+        assertThat(body(empty)["code"]).isEqualTo("PERK_REQUEST_INVALID")
+        assertThat(body(tooLong)["code"]).isEqualTo("PERK_REQUEST_INVALID")
+        assertThat(walletService.balance(userId)).isEqualTo(before)
+        assertThat(perkActivationRepository.findByUserIdAndStatus(userId, PerkActivationStatus.OWNED)).isEmpty()
+    }
+
+    @Test
+    fun `POST buy with a used request id for another card is 400 and charges nothing`() {
+        val (token, userId) = login("PerkIdOther")
+        val (roomId, _) = createRoom(token)
+        if (perkRepository.findById(PERK_NIGHT1_KNIFE_IMMUNITY).isEmpty) {
+            perkRepository.save(Perk(perkCode = PERK_NIGHT1_KNIFE_IMMUNITY, name = "Knife", description = "test", priceCredits = 30))
+        }
+        walletService.credit(userId, 200, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val requestId = "req-${System.nanoTime()}"
+        assertThat(buy(token, roomId, PERK_NIGHT1_IMMUNITY, requestId).statusCode).isEqualTo(HttpStatus.OK)
+        val after = walletService.balance(userId)
+
+        val other = buy(token, roomId, PERK_NIGHT1_KNIFE_IMMUNITY, requestId)
+
+        assertThat(other.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
+        assertThat(body(other)["code"]).isEqualTo("PERK_REQUEST_INVALID")
+        assertThat(walletService.balance(userId)).isEqualTo(after)
+    }
+
+    @Test
+    fun `the same card bought again after it was used, with a new request id, is charged again and gives a new card`() {
+        val (token, userId) = login("PerkAgain")
+        val (roomId, _) = createRoom(token)
+        walletService.credit(userId, 200, com.werewolf.model.CreditTxType.GAME_REWARD)
+        val price = perkRepository.findById(PERK_NIGHT1_IMMUNITY).orElseThrow().priceCredits
+        val before = walletService.balance(userId)
+        assertThat(buy(token, roomId, requestId = "req-a-${System.nanoTime()}").statusCode).isEqualTo(HttpStatus.OK)
+        // The card saved its holder in a game: used up.
+        perkActivationRepository.findByUserIdAndStatus(userId, PerkActivationStatus.OWNED).single().let {
+            it.status = PerkActivationStatus.CONSUMED
+            perkActivationRepository.save(it)
+        }
+
+        val again = buy(token, roomId, requestId = "req-b-${System.nanoTime()}")
+
+        assertThat(again.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(body(again)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(userId)).isEqualTo(before - 2 * price)
+    }
+
+    @Test
+    fun `POST buy and choose return 400 PERKS_DISABLED when perks are off for the room`() {
         val (token, userId) = login("PerkOff")
         val (roomId, _) = createRoom(token, perksAllowed = false)
         walletService.credit(userId, 50, com.werewolf.model.CreditTxType.GAME_REWARD)
 
-        val resp = activate(token, roomId)
+        listOf(buy(token, roomId), choose(token, roomId, PERK_NIGHT1_IMMUNITY)).forEach {
+            assertThat(it.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
+            assertThat(body(it)["code"]).isEqualTo("PERKS_DISABLED")
+        }
+        assertThat(walletService.balance(userId)).isEqualTo(50)
+    }
 
-        assertThat(resp.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
-        @Suppress("UNCHECKED_CAST")
-        assertThat((resp.body!! as Map<String, Any?>)["error"] as String).isNotBlank()
+    @Test
+    fun `GET inventory returns the caller's counts and the choice in the asked room`() {
+        val (token, userId) = login("PerkInv")
+        val (roomId, _) = createRoom(token)
+        walletService.credit(userId, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
+        buy(token, roomId); buy(token, roomId)
+        choose(token, roomId, PERK_NIGHT1_IMMUNITY)
+
+        val inRoom = restTemplate.exchange(
+            "$INVENTORY_URL?roomId=$roomId", org.springframework.http.HttpMethod.GET, HttpEntity<Nothing>(headers(token)), Map::class.java,
+        )
+        assertThat(inRoom.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(body(inRoom)["owned"]).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(body(inRoom)["chosen"]).isEqualTo(listOf(PERK_NIGHT1_IMMUNITY))
+
+        val anywhere = restTemplate.exchange(
+            INVENTORY_URL, org.springframework.http.HttpMethod.GET, HttpEntity<Nothing>(headers(token)), Map::class.java,
+        )
+        assertThat(body(anywhere)["chosen"]).isEqualTo(emptyList<String>())
     }
 
     @Test
@@ -201,9 +307,9 @@ class PerkControllerTest {
         walletService.credit(userIdA, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
         walletService.credit(userIdB, 100, com.werewolf.model.CreditTxType.GAME_REWARD)
 
-        // A activates in room A; B activates in room B
-        activate(tokenA, roomIdA)
-        activate(tokenB, roomIdB)
+        // A chooses a card in room A; B in room B
+        buy(tokenA, roomIdA); choose(tokenA, roomIdA, PERK_NIGHT1_IMMUNITY)
+        buy(tokenB, roomIdB); choose(tokenB, roomIdB, PERK_NIGHT1_IMMUNITY)
 
         val resp = restTemplate.exchange(
             "/api/perks/my",
@@ -236,11 +342,10 @@ class PerkControllerTest {
         val (token, userId) = login("PerkMyOrder")
         walletService.credit(userId, 200, com.werewolf.model.CreditTxType.GAME_REWARD)
 
-        // Seed 3 activations across separate rooms (withdraw after each so we can activate again)
+        // Buy 3 cards across separate rooms.
         repeat(3) {
             val (roomId, _) = createRoom(token)
-            activate(token, roomId)
-            // Each activation is in its own room; no need to withdraw — rooms are independent.
+            buy(token, roomId)
         }
 
         val resp = restTemplate.exchange(
@@ -263,10 +368,9 @@ class PerkControllerTest {
     fun `GET perks-my caps the response at 50 rows`() {
         val (token, userId) = login("PerkMyCap")
         // Seed straight through the repository — the cap is a read-side contract,
-        // independent of how the rows were created (FCFS would block 51 buys).
+        // independent of how the rows were created .
         // Sentinel roomIds (roomId has no FK): real ids start at 1 in the shared
-        // schema, and squatting an ACTIVE perk on a real room would poison that
-        // room's FCFS exclusivity check for whichever test legitimately owns it.
+        // schema, and an ACTIVE card on a real room would show as chosen there.
         repeat(51) {
             perkActivationRepository.save(
                 com.werewolf.model.PerkActivation(
@@ -337,25 +441,58 @@ class PerkControllerTest {
     }
 
     @Test
+    fun `GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's`() {
+        val (token, userId) = login("PerkMyGame")
+        val (_, otherId) = login("PerkMyGameOther")
+        val gameId = 940_000 + (System.nanoTime() % 50_000).toInt()
+        // Sentinel ids (no FK). The game's row is dated an hour back, so 51 newer rows push it out of
+        // the plain history on any clock (equal timestamps would make the order undefined).
+        val gameRow = perkActivationRepository.save(
+            com.werewolf.model.PerkActivation(
+                roomId = 940_000, gameId = gameId, userId = userId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30,
+                status = PerkActivationStatus.CONSUMED,
+            ),
+        )
+        jdbcTemplate.update(
+            "UPDATE perk_activations SET created_at = ? WHERE id = ?",
+            java.time.LocalDateTime.now().minusHours(1), gameRow.id,
+        )
+        perkActivationRepository.save(
+            com.werewolf.model.PerkActivation(
+                roomId = 940_000, gameId = gameId, userId = otherId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30,
+            ),
+        )
+        repeat(51) {
+            perkActivationRepository.save(
+                com.werewolf.model.PerkActivation(
+                    roomId = null, userId = userId, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 0,
+                    status = PerkActivationStatus.OWNED,
+                ),
+            )
+        }
+
+        fun get(url: String): List<Map<String, Any?>> {
+            val resp = restTemplate.exchange(
+                url, org.springframework.http.HttpMethod.GET, HttpEntity<Nothing>(headers(token)), List::class.java,
+            )
+            assertThat(resp.statusCode).isEqualTo(HttpStatus.OK)
+            @Suppress("UNCHECKED_CAST")
+            return resp.body!! as List<Map<String, Any?>>
+        }
+
+        assertThat(get("/api/perks/my").map { it["gameId"] }).doesNotContain(gameId)
+        val rows = get("/api/perks/my?gameId=$gameId")
+        assertThat(rows).hasSize(1)
+        assertThat(rows.single()["gameId"]).isEqualTo(gameId)
+        assertThat(rows.single()["perkCode"]).isEqualTo(PERK_NIGHT1_IMMUNITY)
+        assertThat(rows.single()["status"]).isEqualTo("CONSUMED")
+    }
+
+    @Test
     fun `GET perks-my without token is rejected with 401 or 403`() {
         val resp = restTemplate.getForEntity("/api/perks/my", Map::class.java)
         assertThat(resp.statusCode).isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN)
     }
-
-    @Test
-    fun `POST withdraw returns 200 and refunds the activation`() {
-        val (token, userId) = login("PerkWd")
-        val (roomId, _) = createRoom(token)
-        walletService.credit(userId, 50, com.werewolf.model.CreditTxType.GAME_REWARD)
-        activate(token, roomId)
-
-        val resp = withdraw(token, roomId)
-
-        assertThat(resp.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(walletService.balance(userId)).isEqualTo(50) // fully refunded
-        assertThat(perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)).isEmpty()
-    }
-
 
     private fun ensureWolfCard() {
         if (perkRepository.findById("ROLE_PICK_WOLF").isEmpty)

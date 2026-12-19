@@ -7,7 +7,6 @@ import com.werewolf.dto.CreateRoomRequest
 import com.werewolf.dto.GameActionRequestDto
 import com.werewolf.dto.GoogleProvider
 import com.werewolf.dto.LeaveRoomRequest
-import com.werewolf.dto.PerkActivationDto
 import com.werewolf.dto.ProvidersResponse
 import com.werewolf.dto.RoomConfigDto
 import com.werewolf.dto.RoomConfigRequest
@@ -176,12 +175,11 @@ class JsonWireFormatTest {
                 roomId = "10", roomCode = "1234", hostId = "u1", status = "WAITING",
                 players = listOf(RoomPlayerDto("u1", "Alice", null, 0, "READY", true)),
                 config = RoomConfigDto(9, 3, listOf(PlayerRole.SEER, PlayerRole.WITCH)),
-                perkActivations = listOf(PerkActivationDto("u1", "NIGHT1_IMMUNITY", "Night shield")),
             ) to """{"roomId":"10","roomCode":"1234","hostId":"u1","status":"WAITING",""" +
                     """"players":[{"userId":"u1","nickname":"Alice","avatar":null,"seatIndex":0,"status":"READY","isHost":true}],""" +
                     """"config":{"totalPlayers":9,"wolfCount":3,"roles":["SEER","WITCH"],"hasSheriff":true,""" +
                     """"winCondition":"CLASSIC","bgmTrack":null,"witchSelfSaveAllowed":true,"perksAllowed":true,"noKillAllowed":false, "guardSkipAllowed":false},""" +
-                    """"activeGameId":null,"perkActivations":[{"userId":"u1","perkCode":"NIGHT1_IMMUNITY","perkName":"Night shield"}]}""",
+                    """"activeGameId":null}""",
             ActionLogEntryDto(5, "NIGHT_DEATH", """{"dayNumber":1}""", "u2", null) to
                     """{"id":5,"eventType":"NIGHT_DEATH","message":"{\"dayNumber\":1}","targetUserId":"u2","createdAt":null}""",
             listOf(AudioTrackDto(null, null, "无 (None)"), AudioTrackDto("a.mp3", "a.mp3", "A")) to

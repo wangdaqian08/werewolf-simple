@@ -50,7 +50,7 @@
               >
             </h3>
             <div v-else-if="b.kind === 'seal'" class="seal" data-testid="help-seal">
-              <p class="big">{{ SEAL_TITLE }}</p>
+              <p class="big">{{ b.title ?? SEAL_TITLE }}</p>
               <ul>
                 <li v-for="c in b.cases" :key="c">{{ c }}</li>
               </ul>

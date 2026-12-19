@@ -26,6 +26,7 @@ import {
   MOCK_HELP_FACTS,
   MOCK_LOGIN,
   MOCK_MY_PERKS,
+  MOCK_PERK_CATALOG,
   MOCK_PAYMENT_ORDERS,
   MOCK_PRODUCTS,
   MOCK_PLAYER_REVIEW,
@@ -265,6 +266,28 @@ export function setupMocks() {
   })
   mock.onPost('/room/leave').reply(200)
   mock.onPost('/room/ready').reply(200)
+
+  // 道具: my cards in memory; a buy adds one, a choice replaces the last (no wallet bookkeeping).
+  const mockCards: { owned: Record<string, number>; chosen: string[] } = {
+    owned: { NIGHT1_IMMUNITY: 1, NIGHT1_POISON_IMMUNITY: 2, NIGHT1_CHECK_IMMUNITY: 1 },
+    chosen: [],
+  }
+  mock.onGet('/perks').reply(200, MOCK_PERK_CATALOG)
+  mock.onGet('/perks/inventory').reply(() => [200, mockCards])
+  mock.onPost('/room/perk/buy').reply((config) => {
+    const code = JSON.parse(config.data ?? '{}').perkCode as string
+    mockCards.owned = { ...mockCards.owned, [code]: (mockCards.owned[code] ?? 0) + 1 }
+    return [200, mockCards]
+  })
+  mock.onPost('/room/perk/choose').reply((config) => {
+    const codes = (JSON.parse(config.data ?? '{}').perkCodes ?? []) as string[]
+    const owned = { ...mockCards.owned }
+    for (const c of mockCards.chosen) owned[c] = (owned[c] ?? 0) + 1
+    for (const c of codes) owned[c] = (owned[c] ?? 0) - 1
+    mockCards.owned = owned
+    mockCards.chosen = codes
+    return [200, mockCards]
+  })
 
   // 点将卡: keep the caller's pick in memory; paid picks need no wallet bookkeeping in the mock.
   let mockRolePick: string | null = null

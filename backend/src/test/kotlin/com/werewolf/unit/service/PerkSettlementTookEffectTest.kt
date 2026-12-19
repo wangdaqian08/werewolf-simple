@@ -62,10 +62,11 @@ class PerkSettlementTookEffectTest {
     }
 
     @Test
-    fun `untriggered first-night perks are refunded`() {
-        NIGHT1_PERK_CODES.forEach { code ->
-            assertThat(settledStatus(code, triggered = false)).describedAs(code).isEqualTo(PerkActivationStatus.REFUNDED)
+    fun `untriggered cards are returned, not refunded`() {
+        (NIGHT1_PERK_CODES + PERK_NIGHT1_CHECK_IMMUNITY).forEach { code ->
+            assertThat(settledStatus(code, triggered = false)).describedAs(code).isEqualTo(PerkActivationStatus.RETURNED)
         }
+        verify(wallet, never()).credit(any(), any(), any(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())
     }
 
     @Test

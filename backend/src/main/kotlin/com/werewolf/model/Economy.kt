@@ -85,14 +85,19 @@ class Perk(
 )
 
 @Entity
-@Table(name = "perk_activations")
+@Table(
+    name = "perk_activations",
+    // Same as V53 (tests build the schema from the entities).
+    uniqueConstraints = [UniqueConstraint(name = "ux_perk_buy_request", columnNames = ["user_id", "request_id"])],
+)
 class PerkActivation(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Int? = null,
 
-    @Column(name = "room_id", nullable = false)
-    val roomId: Int,
+    // NULL while the card is OWNED (bought, not chosen for a room)
+    @Column(name = "room_id")
+    var roomId: Int?,
 
     // NULL until the game starts; bound in GameService.startGame
     @Column(name = "game_id")
@@ -111,6 +116,10 @@ class PerkActivation(
     @Column(name = "price_paid", nullable = false)
     val pricePaid: Int,
 
+    // The client's id for one buy: a retry with the same id is not charged again (unique per user).
+    @Column(name = "request_id", length = 64)
+    val requestId: String? = null,
+
     @Column(name = "created_at", nullable = false, updatable = false)
     @CreationTimestamp
     val createdAt: LocalDateTime? = null,
@@ -119,9 +128,13 @@ class PerkActivation(
     @Column(name = "triggered_at")
     var triggeredAt: LocalDateTime? = null,
 
-    /** Set when the terminal status (CONSUMED/REFUNDED) was decided — by game-end settlement or a pre-game refund. */
+    /** Set when the end status was decided (CONSUMED, RETURNED, REFUNDED, or a VOID card settled) — by game-end settlement or a pre-game role-pick refund. */
     @Column(name = "settled_at")
     var settledAt: LocalDateTime? = null,
+
+    /** When an OWNED card was chosen for [roomId]; the stale-room sweep goes by this. */
+    @Column(name = "chosen_at")
+    var chosenAt: LocalDateTime? = null,
 )
 
 @Entity

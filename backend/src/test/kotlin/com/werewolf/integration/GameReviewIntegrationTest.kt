@@ -47,6 +47,7 @@ class GameReviewIntegrationTest {
     @Autowired lateinit var actionLogService: ActionLogService
     @Autowired lateinit var perkActivationRepository: PerkActivationRepository
     @Autowired lateinit var walletService: WalletService
+    @Autowired lateinit var perkSettlementService: com.werewolf.service.PerkSettlementService
 
     private class Login(val token: String, val userId: String, val nickname: String)
 
@@ -237,6 +238,36 @@ class GameReviewIntegrationTest {
         val night = (getReview(gameId, wolf.token).body!!["rounds"] as List<Map<String, Any?>>).single()["night"] as Map<*, *>
 
         assertThat(((night["dawn"] as Map<*, *>)["deaths"] as List<Map<*, *>>).single()["cause"]).isEqualTo("WOLF")
+    }
+
+    @Test
+    fun `a 免毒 holder who lost the draw, knifed and poisoned, shows a POISON death after settlement`() {
+        val wolf = login("ReviewDrawWolf")
+        val holder = login("ReviewDrawHolder")
+        val room = roomRepository.save(Room(roomCode = TestConstants.nextSeededRoomCode(), hostUserId = wolf.userId, totalPlayers = 6))
+        val gameId = gameRepository.save(Game(roomId = room.roomId!!, hostUserId = wolf.userId).also {
+            it.phase = GamePhase.GAME_OVER; it.winner = WinnerSide.WEREWOLF; it.endedAt = LocalDateTime.now()
+        }).gameId!!
+        gamePlayerRepository.saveAll(listOf(
+            GamePlayer(gameId = gameId, userId = wolf.userId, seatIndex = 1, role = PlayerRole.WEREWOLF),
+            GamePlayer(gameId = gameId, userId = holder.userId, seatIndex = 2, role = PlayerRole.VILLAGER).also { it.alive = false; it.diedDay = 1 },
+        ))
+        nightPhaseRepository.save(NightPhase(gameId = gameId, dayNumber = 1).also {
+            it.subPhase = NightSubPhase.COMPLETE
+            it.wolfTargetUserId = holder.userId
+            it.witchPoisonTargetUserId = holder.userId
+        })
+        actionLogService.recordNightDeaths(gameId, 1, listOf(holder.userId))
+        // Another player won the draw for 免毒: this card protected no one.
+        perkActivationRepository.save(
+            PerkActivation(roomId = room.roomId!!, gameId = gameId, userId = holder.userId, perkCode = PERK_NIGHT1_POISON_IMMUNITY,
+                status = PerkActivationStatus.VOID, pricePaid = 20),
+        )
+        perkSettlementService.settleForGame(gameId, cancelled = false)
+
+        val night = (getReview(gameId, wolf.token).body!!["rounds"] as List<Map<String, Any?>>).single()["night"] as Map<*, *>
+
+        assertThat(((night["dawn"] as Map<*, *>)["deaths"] as List<Map<*, *>>).single()["cause"]).isEqualTo("POISON")
     }
 
     @Test

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, toRaw } from 'vue'
-import type { PerkActivation, Room, RoomPlayer } from '@/types'
+import type { Room, RoomPlayer } from '@/types'
 
 export const useRoomStore = defineStore('room', () => {
   const room = ref<Room | null>(null)
@@ -43,12 +43,6 @@ export const useRoomStore = defineStore('room', () => {
     })
   }
 
-  function updatePerkActivations(perkActivations: PerkActivation[]) {
-    if (room.value) {
-      room.value = { ...toRaw(room.value), perkActivations }
-    }
-  }
-
   function clearRoom() {
     room.value = null
   }
@@ -61,7 +55,6 @@ export const useRoomStore = defineStore('room', () => {
     setHostId,
     updateMyStatus,
     updateSeatIndex,
-    updatePerkActivations,
     clearRoom,
   }
 })

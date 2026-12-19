@@ -20,7 +20,6 @@ async function mountPanel(
     balance?: number | null
     locked?: boolean
     busy?: boolean
-    immunityPrice?: number | null
   } = {},
 ) {
   const router = createRouter({
@@ -34,7 +33,6 @@ async function mountPanel(
       balance: opts.balance === undefined ? 100 : opts.balance,
       locked: opts.locked ?? false,
       busy: opts.busy ?? false,
-      immunityPrice: opts.immunityPrice ?? null,
     },
     global: { plugins: [router] },
   })
@@ -71,6 +69,23 @@ describe('RolePickPanel', () => {
     expect(card(w, 'GOD').text()).toContain('餘額不足')
     expect(w.find('[data-testid="role-pick-topup-GOD"]').text()).toBe('去充值')
     expect(disabled(w, 'NONE')).toBe(false)
+  })
+
+  it('switching cards counts the held card: the server gives its frozen coins back first', async () => {
+    // Holding 狼人 (◈30 frozen), balance ◈10: 神 at ◈25 is affordable (10 + 30), 混血 at ◈45 is not.
+    const w = await mountPanel({
+      balance: 10,
+      view: view({
+        choice: 'WOLF',
+        frozenCredits: 30,
+        prices: { WOLF: 30, GOD: 25, VILLAGER: 10, MIXED_BLOOD: 45 },
+        seats: { WOLF: 3, GOD: 3, VILLAGER: 3, MIXED_BLOOD: 1 },
+      }),
+    })
+    expect(disabled(w, 'GOD')).toBe(false)
+    expect(card(w, 'GOD').text()).not.toContain('餘額不足')
+    expect(disabled(w, 'MIXED_BLOOD')).toBe(true)
+    expect(card(w, 'MIXED_BLOOD').text()).toContain('餘額不足')
   })
 
   it('keeps the current choice enabled even when the balance is low', async () => {
@@ -131,13 +146,6 @@ describe('RolePickPanel', () => {
         .find('[data-testid="role-pick-draw-note"]')
         .exists(),
     ).toBe(false)
-  })
-
-  it('WOLF plus a held immunity perk shows the immunity hint with its price', async () => {
-    const w = await mountPanel({ view: view({ choice: 'WOLF' }), immunityPrice: 30 })
-    expect(w.find('[data-testid="role-pick-immunity-hint"]').text()).toContain('30')
-    const g = await mountPanel({ view: view({ choice: 'GOD' }), immunityPrice: 30 })
-    expect(g.find('[data-testid="role-pick-immunity-hint"]').exists()).toBe(false)
   })
 
   it('renders the top-up link outside the card button; a tap asks to top up with that card price', async () => {

@@ -82,7 +82,7 @@
             WAITING stage; the button isn't rendered after Start Game
             because the room view isn't shown then.
           -->
-          <template v-if="canKick(seat) || hasPerkAtSeat(seat)" #overlay>
+          <template v-if="canKick(seat)" #overlay>
             <button
               v-if="canKick(seat)"
               class="kick-btn"
@@ -92,14 +92,6 @@
             >
               ×
             </button>
-            <!-- Perk activations are public to the whole room (fairness rule) -->
-            <span
-              v-if="hasPerkAtSeat(seat)"
-              class="perk-badge"
-              :data-testid="`perk-badge-${seat}`"
-              :title="perkAtSeat(seat)?.perkName"
-              >🛡</span
-            >
           </template>
         </PlayerSlot>
       </section>
@@ -134,7 +126,6 @@
         :balance="userStore.credits"
         :locked="iAmReady"
         :busy="rolePickBusy"
-        :immunity-price="immunityPrice"
         @choose="handleChooseRolePick"
         @top-up="buyFor = $event"
       />
@@ -158,55 +149,51 @@
         {{ rolePickError }}
       </p>
 
-      <!-- Perk panel: catalog + activation (visible pre-game when host allows perks) -->
-      <section v-if="perksEnabled && perks.length" class="perk-panel" data-testid="perk-panel">
+      <!-- Perk panel: my cards (×N) and 購買. Nobody sees another player's cards. -->
+      <section
+        v-if="isWaiting && (perks.length || perkError)"
+        class="perk-panel"
+        data-testid="perk-panel"
+      >
         <div class="perk-panel-title">
-          <span>{{ $t('account.perks') }} · {{ $t('room.perkOnePerPlayer') }}</span>
+          <span>{{ $t('account.perks') }}</span>
           <span v-if="userStore.credits !== null" class="perk-balance"
             >◈ {{ userStore.credits }}</span
           >
         </div>
-        <button
-          v-for="perk in perks"
-          :key="perk.perkCode"
-          type="button"
-          class="perk-row perk-card"
-          :class="{
-            selected: iHold(perk.perkCode),
-            taken: holderOf(perk.perkCode) && !iHold(perk.perkCode),
-          }"
-          :data-testid="`perk-card-${perk.perkCode}`"
-          :aria-pressed="iHold(perk.perkCode)"
-          :disabled="perkBusy || (!!holderOf(perk.perkCode) && !iHold(perk.perkCode))"
-          @click="
-            iHold(perk.perkCode)
-              ? handleWithdrawPerk(perk.perkCode)
-              : handleActivatePerk(perk.perkCode)
-          "
-        >
+        <p class="perk-sub">{{ $t('room.perkSub') }}</p>
+        <p v-if="perksOff" class="perk-off-note" data-testid="perks-off-note">
+          {{ $t('room.perksOffNote') }}
+        </p>
+        <div v-for="perk in perks" :key="perk.perkCode" class="perk-row" :class="{ dim: perksOff }">
           <span class="perk-info">
             <span class="perk-name">{{ perk.name }} · ◈{{ perk.priceCredits }}</span>
             <span class="perk-desc">{{ perk.description }}</span>
-            <span v-if="holderOf(perk.perkCode) && !iHold(perk.perkCode)" class="perk-holder">
-              {{ $t('room.perkTaken', { name: holderNickname(perk.perkCode) }) }}
-            </span>
           </span>
-          <span v-if="iHold(perk.perkCode)" class="perk-check" aria-hidden="true">
-            <svg
-              width="11"
-              height="11"
-              viewBox="0 0 12 12"
-              fill="none"
-              stroke="#fff"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M2.5 6.2l2.3 2.3 4.7-5" />
-            </svg>
-          </span>
-        </button>
-        <div v-if="perkError" class="perk-error-row" :class="{ short: perkTopUp !== null }">
+          <span
+            class="perk-count"
+            :class="{ zero: !counts[perk.perkCode] }"
+            :data-testid="`perk-count-${perk.perkCode}`"
+            >×{{ counts[perk.perkCode] ?? 0 }}</span
+          >
+          <button
+            type="button"
+            class="perk-buy"
+            :data-testid="`perk-buy-${perk.perkCode}`"
+            :disabled="perksOff || perkBusy || iAmReady"
+            @click="handleBuyPerk(perk.perkCode)"
+          >
+            {{ $t('room.perkBuy') }}
+          </button>
+        </div>
+        <p v-if="perkBought" class="perk-done" data-testid="perk-success">
+          {{ $t('room.perkBought') }}
+        </p>
+        <div
+          v-if="perkError"
+          class="perk-error-row"
+          :class="{ short: perkTopUp !== null || perkUnconfirmed }"
+        >
           <p class="perk-error" data-testid="perk-error">{{ perkError }}</p>
           <button
             v-if="perkTopUp !== null"
@@ -217,6 +204,10 @@
           >
             {{ $t('buy.topUp') }}
           </button>
+        </div>
+        <div v-if="iAmReady && !perksOff && inventory" class="perk-using" data-testid="perk-using">
+          <span>{{ $t('room.perkUsing', { cards: usingText }) }}</span>
+          <span class="perk-using-hint">{{ $t('room.perkUsingHint') }}</span>
         </div>
       </section>
 
@@ -278,16 +269,15 @@
         <!-- Host: start game -->
         <button
           v-if="isHost"
-          :disabled="!canStart || needsRolePick"
+          :disabled="!canStart || needsRolePick || perkBusy"
           class="btn btn-primary"
           data-testid="start-game-btn"
           @click="handleStartGame"
         >
           {{ $t('room.startGame') }}
         </button>
-        <!-- Guest: ready toggle (disabled until a seat number is picked;
-             also while a perk request is unresolved — decision 5: you can't
-             ready up mid-activation, resolve or withdraw the choice first) -->
+        <!-- Guest: ready toggle (disabled until a seat number is picked,
+             and while a perk request is on its way) -->
         <template v-else>
           <button
             v-if="!iAmReady"
@@ -305,6 +295,17 @@
       </div>
     </div>
     <BuyCreditsSheet v-if="buyFor !== null" :need="buyFor" @close="buyFor = null" />
+    <PerkChooseSheet
+      v-if="sheetFor"
+      :perks="perks"
+      :counts="counts"
+      :chosen="inventory?.chosen ?? []"
+      :busy="choosing"
+      :error="sheetError"
+      :confirm-label="sheetFor === 'start' ? $t('room.startGame') : $t('perkSheet.confirmReady')"
+      @confirm="handleConfirmPerks"
+      @close="sheetFor = null"
+    />
   </div>
 </template>
 
@@ -315,7 +316,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import http from '@/services/http'
 import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
 import RolePickPanel from '@/components/RolePickPanel.vue'
-import type { Perk, PerkActivation, RolePickChoice, RolePickView, RoomPlayer } from '@/types'
+import PerkChooseSheet from '@/components/PerkChooseSheet.vue'
+import type { Perk, PerkInventory, RolePickChoice, RolePickView, RoomPlayer } from '@/types'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/stores/userStore'
@@ -390,49 +392,58 @@ const closeSetup = () => router.replace({ query: {} })
 
 // ── Perks ───────────────────────────────────────────────────────────────────
 const perks = ref<Perk[]>([])
+// My cards, always as the server last answered (mount, buy, choose, 準備).
+const inventory = ref<PerkInventory | null>(null)
 const perkBusy = ref(false)
 const perkError = ref('')
+const perkBought = ref(false) // 「購買成功」 after the server's answer
+const perkUnconfirmed = ref(false) // no answer twice: shown in the box, like the prototype
 // Set after a too-few-coins refusal: the price the 去充值 button buys for.
 const perkTopUp = ref<number | null>(null)
 // The price the buy sheet was opened for; null = closed.
 const buyFor = ref<number | null>(null)
+// The choose sheet is open for 準備 or for 開始遊戲; null = closed.
+const sheetFor = ref<'ready' | 'start' | null>(null)
+const sheetError = ref('')
+const choosing = ref(false)
 
-const perksEnabled = computed(
-  () => roomStore.room?.status === 'WAITING' && roomStore.room?.config.perksAllowed !== false,
-)
-const perkActivations = computed<PerkActivation[]>(() => roomStore.room?.perkActivations ?? [])
+const isWaiting = computed(() => roomStore.room?.status === 'WAITING')
+const perksOff = computed(() => roomStore.room?.config.perksAllowed === false)
+const perksEnabled = computed(() => isWaiting.value && !perksOff.value)
+// The host turned perks off: a buy message no longer applies (the prototype clears it too).
+watch(perksOff, (off) => {
+  if (!off) return
+  perkBought.value = false
+  perkUnconfirmed.value = false
+  perkError.value = ''
+  perkTopUp.value = null
+})
 
-function holderOf(perkCode: string): PerkActivation | undefined {
-  return perkActivations.value.find((a) => a.perkCode === perkCode)
-}
+// A chosen card is still mine until the game uses it, so it counts.
+const counts = computed<Record<string, number>>(() => {
+  const inv = inventory.value
+  if (!inv) return {}
+  return Object.fromEntries(
+    perks.value.map((p) => [
+      p.perkCode,
+      (inv.owned[p.perkCode] ?? 0) + (inv.chosen.includes(p.perkCode) ? 1 : 0),
+    ]),
+  )
+})
+const usingText = computed(() => {
+  const names = (inventory.value?.chosen ?? []).map(
+    (c) => perks.value.find((p) => p.perkCode === c)?.name ?? c,
+  )
+  return names.length ? names.join(' ＋ ') : t('room.perkUsingNone')
+})
 
-function iHold(perkCode: string): boolean {
-  return holderOf(perkCode)?.userId === userStore.userId
-}
-
-function holderNickname(perkCode: string): string {
-  const holder = holderOf(perkCode)
-  if (!holder) return ''
-  if (holder.userId === userStore.userId) return t('common.me')
-  return roomStore.room?.players.find((p) => p.userId === holder.userId)?.nickname ?? holder.userId
-}
-
-function perkAtSeat(seat: number): PerkActivation | undefined {
-  const player = playerAtSeat(seat)
-  if (!player) return undefined
-  return perkActivations.value.find((a) => a.userId === player.userId)
-}
-
-function hasPerkAtSeat(seat: number): boolean {
-  return !!perkAtSeat(seat)
-}
-
+// Perk failures carry a stable code; show its translation, never the backend's English text.
 function perkErrorMessage(err: unknown): string {
-  if (axios.isAxiosError(err)) {
-    const msg = (err.response?.data as { error?: string } | undefined)?.error
-    if (msg) return msg
-  }
-  return t('room.actionFailed')
+  const code = axios.isAxiosError(err)
+    ? (err.response?.data as { code?: string } | undefined)?.code
+    : undefined
+  const key = `room.perkErrors.${code}`
+  return code && i18n.global.te(key) ? t(key) : t('room.actionFailed')
 }
 
 // Role-pick failures carry a stable code; show its translation, never the backend's English text.
@@ -444,21 +455,123 @@ function rolePickErrorMessage(err: unknown): string {
   return code && i18n.global.te(key) ? t(key) : t('room.actionFailed')
 }
 
-async function handleActivatePerk(perkCode: string) {
+// One id per buy. A buy with no answer may have gone through, so its retry sends the same id and
+// the server charges once; any answer ends the buy. Kept in sessionStorage so a reload keeps it,
+// per player, so another login in the same tab never takes or ends it.
+const BUY_IDS_KEY = `perkBuyIds:${userStore.userId}`
+const buyIds: Record<string, string> = readBuyIds()
+// Storage may hold anything or refuse to work; a buy must never depend on it.
+function readBuyIds(): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(BUY_IDS_KEY) ?? '{}')
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    return Object.fromEntries(Object.entries(v).filter(([, id]) => typeof id === 'string'))
+  } catch {
+    return {}
+  }
+}
+function saveBuyIds() {
+  try {
+    if (Object.keys(buyIds).length) sessionStorage.setItem(BUY_IDS_KEY, JSON.stringify(buyIds))
+    else sessionStorage.removeItem(BUY_IDS_KEY)
+  } catch {
+    // storage blocked or full: only the memory across a reload is lost
+  }
+}
+
+// No answer (network, timeout) or a 5xx (a gateway may have cut a buy that went through).
+const outcomeUnknown = (err: unknown) =>
+  !axios.isAxiosError(err) || !err.response || err.response.status >= 500
+
+async function handleBuyPerk(perkCode: string) {
   if (!roomStore.room) return
+  const roomId = roomStore.room.roomId
   perkError.value = ''
+  perkBought.value = false
+  perkUnconfirmed.value = false
   perkTopUp.value = null
   perkBusy.value = true
+  // randomUUID exists only on https and localhost; a dev build on a LAN address has no crypto.randomUUID.
+  const requestId = (buyIds[perkCode] ??=
+    crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+  saveBuyIds()
+  const send = () => roomService.buyPerk(roomId, perkCode, requestId)
   try {
-    await roomService.activatePerk(roomStore.room.roomId, perkCode)
-    await loadRolePick() // frozen chip
-    // PERK_UPDATE lands via STOMP; refresh balance for the panel chip.
+    // No answer: ask again at once with the same id; the server answers without charging twice.
+    inventory.value = await send().catch((err) =>
+      outcomeUnknown(err) ? send() : Promise.reject(err),
+    )
+    delete buyIds[perkCode]
+    saveBuyIds()
+    perkBought.value = true
     await userStore.refreshWallet()
   } catch (err) {
+    if (outcomeUnknown(err)) {
+      perkError.value = t('room.perkUnconfirmed')
+      perkUnconfirmed.value = true
+      await Promise.all([
+        roomService.getPerkInventory(roomId).then(
+          (v) => (inventory.value = v),
+          () => {},
+        ),
+        userStore.refreshWallet(),
+      ])
+      return
+    }
+    delete buyIds[perkCode]
+    saveBuyIds()
     perkError.value = (await shortfallMessage(err, perkCode)) ?? perkErrorMessage(err)
   } finally {
     perkBusy.value = false
   }
+}
+
+// 準備 / 開始遊戲: read my cards fresh; with a card, the sheet saves the choice first.
+async function beginWithPerks(then: 'ready' | 'start') {
+  if (!roomStore.room) return
+  if (perksOff.value) return finish(then)
+  perkError.value = ''
+  perkBought.value = false
+  perkUnconfirmed.value = false
+  perkTopUp.value = null
+  perkBusy.value = true
+  try {
+    if (!perks.value.length) perks.value = await roomService.getPerks()
+    inventory.value = await roomService.getPerkInventory(roomStore.room.roomId)
+  } catch {
+    perkError.value = t('room.perkLoadFailed')
+    return
+  } finally {
+    perkBusy.value = false
+  }
+  if (Object.values(counts.value).some((n) => n > 0)) {
+    sheetError.value = ''
+    sheetFor.value = then
+  } else {
+    await finish(then)
+  }
+}
+
+async function handleConfirmPerks(codes: string[]) {
+  if (!roomStore.room || choosing.value) return
+  choosing.value = true
+  sheetError.value = ''
+  try {
+    inventory.value = await roomService.choosePerks(roomStore.room.roomId, codes)
+  } catch (err) {
+    sheetError.value = perkErrorMessage(err)
+    return
+  } finally {
+    choosing.value = false
+  }
+  const then = sheetFor.value
+  sheetFor.value = null
+  if (then) await finish(then)
+}
+
+async function finish(then: 'ready' | 'start') {
+  if (then === 'ready') await sendReady(true)
+  else if (roomStore.room) await gameService.startGame(Number(roomStore.room.roomId))
 }
 
 // A too-few-coins refusal: how many are missing, from the balance the server has now.
@@ -467,7 +580,7 @@ async function shortfallMessage(err: unknown, perkCode: string): Promise<string 
     ? (err.response?.data as { code?: string } | undefined)?.code
     : undefined
   if (code !== 'INSUFFICIENT_CREDITS') return null
-  await userStore.refreshWallet()
+  if (!(await userStore.refreshWallet())) return t('buy.shortUnknown')
   const price = perks.value.find((p) => p.perkCode === perkCode)?.priceCredits
   if (price === undefined || userStore.credits === null || price <= userStore.credits) return null
   perkTopUp.value = price
@@ -482,12 +595,6 @@ const rolePickLoadFailed = ref(false)
 const rolePickLoading = ref(false)
 let rolePickSeq = 0 // bumped by each choose; a GET issued before it is stale
 const needsRolePick = computed(() => perksEnabled.value && rolePick.value?.choice == null)
-const FIRST_NIGHT_PERKS = ['NIGHT1_IMMUNITY', 'NIGHT1_KNIFE_IMMUNITY', 'NIGHT1_POISON_IMMUNITY']
-const immunityPrice = computed(
-  () =>
-    perks.value.find((p) => FIRST_NIGHT_PERKS.includes(p.perkCode) && iHold(p.perkCode))
-      ?.priceCredits ?? null,
-)
 
 async function loadRolePick() {
   if (!roomStore.room || !perksEnabled.value) return
@@ -526,22 +633,6 @@ watch(() => {
   return c && JSON.stringify([c.totalPlayers, c.wolfCount, c.roles])
 }, loadRolePick)
 
-async function handleWithdrawPerk(perkCode: string) {
-  if (!roomStore.room) return
-  perkError.value = ''
-  perkTopUp.value = null
-  perkBusy.value = true
-  try {
-    await roomService.withdrawPerk(roomStore.room.roomId, perkCode)
-    await loadRolePick()
-    await userStore.refreshWallet()
-  } catch (err) {
-    perkError.value = perkErrorMessage(err)
-  } finally {
-    perkBusy.value = false
-  }
-}
-
 async function handleSeatClick(seat: number) {
   if (!canSelectSeat(seat)) return
   await roomService.claimSeat(seat, roomStore.room!.roomId)
@@ -579,7 +670,11 @@ async function handleKickPlayer(targetUserId: string | undefined) {
   }
 }
 
-async function handleReady(ready: boolean) {
+function handleReady(ready: boolean) {
+  return ready ? beginWithPerks('ready') : sendReady(false)
+}
+
+async function sendReady(ready: boolean) {
   await roomService.setReady(ready, roomStore.room!.roomId)
   if (userStore.userId) {
     roomStore.updateMyStatus(userStore.userId, ready ? 'READY' : 'NOT_READY')
@@ -612,8 +707,7 @@ async function handleStartGame() {
     await http.post('/debug/game/start')
     return
   }
-  if (!roomStore.room) return
-  await gameService.startGame(Number(roomStore.room.roomId))
+  await beginWithPerks('start')
 }
 
 // Re-fetch room status on resume/reconnect. Redirect if a game has started,
@@ -632,7 +726,6 @@ async function checkActiveGame() {
     } else if (room.status === 'WAITING') {
       roomStore.updatePlayers(room.players)
       roomStore.updateConfig(room.config)
-      roomStore.updatePerkActivations(room.perkActivations ?? [])
     }
   } catch {
     /* room may have been deleted — ignore, user can still leave manually */
@@ -666,12 +759,13 @@ onMounted(async () => {
   }
   loading.value = false
 
-  // Perk catalog + balance for the perk panel; non-fatal if either fails.
-  if (perksEnabled.value) {
+  // Perk catalog, my cards and balance for the perk panel; non-fatal if any fails.
+  if (isWaiting.value) {
     try {
       perks.value = await roomService.getPerks()
+      inventory.value = await roomService.getPerkInventory(roomId)
     } catch {
-      /* panel simply stays hidden */
+      /* panel hidden or without counts; 準備 reads the cards again */
     }
     void userStore.refreshWallet()
     await loadRolePick()
@@ -701,9 +795,6 @@ onMounted(async () => {
           roomStore.updatePlayers(data.payload.players)
           if (data.payload.config) roomStore.updateConfig(data.payload.config)
           if (data.payload.hostId) roomStore.setHostId(data.payload.hostId)
-        }
-        if (data.type === 'PERK_UPDATE') {
-          roomStore.updatePerkActivations(data.payload.perkActivations)
         }
         if (data.type === 'GAME_STARTED') {
           router.push({ name: 'game', params: { gameId: data.payload.gameId } })
@@ -988,31 +1079,56 @@ onUnmounted(() => {
 /* ── Perk panel ──────────────────────────────────────────────────────── */
 .perk-panel {
   border: 1px solid var(--border-l);
-  border-radius: 0.375rem;
-  padding: 0.625rem 0.75rem;
-  background: rgba(160, 120, 48, 0.04);
+  border-radius: 14px;
+  padding: 12px;
+  background: #f3ece0;
   margin-bottom: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .perk-panel-title {
-  font-size: 0.625rem;
-  letter-spacing: 0.1em;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--gold);
-  text-transform: uppercase;
-  margin-bottom: 0.5rem;
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
 }
 
 .perk-balance {
   color: var(--gold);
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.perk-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.perk-off-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  background: #ebe4d6;
+  border-radius: 8px;
+  padding: 8px 10px;
 }
 
 .perk-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border-l);
+  border-radius: 10px;
+  padding: 9px 10px;
+}
+
+.perk-row.dim {
+  opacity: 0.55;
 }
 
 .perk-info {
@@ -1023,23 +1139,68 @@ onUnmounted(() => {
 
 .perk-name {
   display: block;
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--text);
 }
 
 .perk-desc {
   display: block;
-  font-size: 0.625rem;
+  font-size: 12px;
   color: var(--muted);
-  margin-top: 0.125rem;
 }
 
-.perk-holder {
-  display: block;
-  font-size: 0.625rem;
+.perk-count {
+  font-size: 12px;
+  font-weight: 700;
   color: var(--green);
-  margin-top: 0.125rem;
+  background: #e7f1ea;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.perk-count.zero {
+  color: var(--muted);
+  background: #eee8dc;
+}
+
+.perk-buy {
+  border: 1px solid var(--gold);
+  background: #fff;
+  color: var(--gold);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.perk-buy:disabled {
+  opacity: 0.45;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+
+.perk-using {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #fbf5e6;
+  border: 1px solid #ecd9a6;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.perk-using-hint {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .perk-btn {
@@ -1050,62 +1211,21 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.perk-card {
-  all: unset;
-  box-sizing: border-box;
-  position: relative;
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 32px 8px 10px;
-  border: 1px solid var(--border-l);
-  border-radius: 6px;
-  background: var(--card);
-  cursor: pointer;
-  text-align: left;
-}
-
-.perk-card + .perk-card {
-  margin-top: 0.5rem;
-}
-
-.perk-card:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.perk-card.selected {
-  border: 1.5px solid var(--gold);
-  background: #fbf6ea;
-}
-
-.perk-card.taken {
-  background: var(--paper);
-  cursor: not-allowed;
-}
-
-.perk-card.taken .perk-name,
-.perk-card.taken .perk-desc {
-  color: #a39885;
-}
-
-.perk-check {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--gold);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .perk-error {
   color: var(--red);
   font-size: 0.6875rem;
   margin: 0.375rem 0 0;
+}
+
+.perk-done {
+  margin: 0.375rem 0 0;
+  background: #e7f1ea;
+  border: 1px solid #c5dccb;
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .perk-error-row.short {
@@ -1136,16 +1256,6 @@ onUnmounted(() => {
   white-space: nowrap;
   min-height: 40px;
   cursor: pointer;
-}
-
-/* Shield badge on a seat tile for players holding an active perk. */
-.perk-badge {
-  position: absolute;
-  top: 0.125rem;
-  left: 0.125rem;
-  font-size: 0.75rem;
-  line-height: 1;
-  z-index: 1;
 }
 
 /* Host-only kick button overlaid on a player's seat card. */

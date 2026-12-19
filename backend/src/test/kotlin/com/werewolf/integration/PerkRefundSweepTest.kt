@@ -27,7 +27,8 @@ import java.time.LocalDateTime
 
 /**
  * The scheduled safety nets: (1) activations still ACTIVE with no bound game
- * after 24h (never-started rooms) are refunded; (2) live activations bound to
+ * 24h after they were chosen (never-started rooms) are released — a role pick
+ * is refunded, a card goes back to OWNED; (2) live activations bound to
  * an already-ended game are settled (self-heal for missed game-end settles).
  * In-flight-game-bound or recent activations are left for the normal
  * settle-at-game-end lifecycle.
@@ -46,6 +47,9 @@ class PerkRefundSweepTest {
     @Autowired lateinit var jdbcTemplate: JdbcTemplate
 
     private var seq = 0
+
+    /** Coin-refunded perk for the refund paths; cards ([PERK_NIGHT1_IMMUNITY]) come back as cards. */
+    private val PICK = "ROLE_PICK_WOLF"
 
     private fun newUser(): String {
         val id = "guest:sweep-${++seq}-${System.nanoTime()}"
@@ -69,7 +73,7 @@ class PerkRefundSweepTest {
         val a = perkActivationRepository.save(
             PerkActivation(
                 roomId = roomId, gameId = gameId, userId = userId,
-                perkCode = PERK_NIGHT1_IMMUNITY, status = PerkActivationStatus.ACTIVE, pricePaid = price,
+                perkCode = PICK, status = PerkActivationStatus.ACTIVE, pricePaid = price,
             ),
         )
         return a.id ?: error("activation not persisted")
@@ -99,6 +103,35 @@ class PerkRefundSweepTest {
         val refund = creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(user)
             .first { it.type == CreditTxType.REFUND }
         assertThat(refund.amount).isEqualTo(30)
+    }
+
+    @Test
+    fun `the sweep puts back a card chosen in a stale room and keeps one chosen just now`() {
+        val user = newUser()
+        val staleRoom = newRoom(user)
+        val freshRoom = newRoom(user)
+        fun card(roomId: Int, chosenHoursAgo: Long): Int {
+            val id = perkActivationRepository.save(
+                PerkActivation(roomId = roomId, userId = user, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30,
+                    status = PerkActivationStatus.ACTIVE),
+            ).id ?: error("card not persisted")
+            backdate(id, 48) // bought two days ago
+            jdbcTemplate.update(
+                "UPDATE perk_activations SET chosen_at = ? WHERE id = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusHours(chosenHoursAgo)), id,
+            )
+            return id
+        }
+        val stale = card(staleRoom, chosenHoursAgo = 25)
+        val fresh = card(freshRoom, chosenHoursAgo = 0)
+
+        sweep.refundStaleActivations()
+
+        val back = perkActivationRepository.findById(stale).orElseThrow()
+        assertThat(back.status).isEqualTo(PerkActivationStatus.OWNED)
+        assertThat(back.roomId).isNull()
+        assertThat(perkActivationRepository.findById(fresh).orElseThrow().status).isEqualTo(PerkActivationStatus.ACTIVE)
+        assertThat(walletService.balance(user)).isEqualTo(0)
     }
 
     @Test
@@ -165,7 +198,7 @@ class PerkRefundSweepTest {
         val activation = perkActivationRepository.save(
             PerkActivation(
                 roomId = roomId, gameId = gameId, userId = user,
-                perkCode = PERK_NIGHT1_IMMUNITY, status = PerkActivationStatus.ACTIVE, pricePaid = 30,
+                perkCode = PICK, status = PerkActivationStatus.ACTIVE, pricePaid = 30,
             ).also { it.triggeredAt = LocalDateTime.now() },
         )
         val id = activation.id ?: error("activation not persisted")
@@ -231,7 +264,7 @@ class PerkRefundSweepTest {
         val activation = perkActivationRepository.save(
             PerkActivation(
                 roomId = roomId, gameId = gameId, userId = user,
-                perkCode = PERK_NIGHT1_IMMUNITY, status = PerkActivationStatus.ACTIVE, pricePaid = 30,
+                perkCode = PICK, status = PerkActivationStatus.ACTIVE, pricePaid = 30,
             ).also { it.triggeredAt = LocalDateTime.now() },
         )
         val id = activation.id ?: error("activation not persisted")

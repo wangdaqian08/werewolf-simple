@@ -1,17 +1,22 @@
 /**
- * Component tests for RoomView's perk panel (Phase B): catalog render,
- * activate/withdraw service calls + wallet refresh, FCFS/insufficient error
- * toast, the public shield badge on a holder's seat, and the Ready-button gate
- * while a perk request is in flight.
+ * Component tests for RoomView's perk panel and the choice before 準備:
+ * counts from the server, 購買 with the too-few-coins path, the perks-off
+ * note, and the sheet that opens on 準備 / 開始遊戲 when the player owns a card.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import RoomView from '@/views/RoomView.vue'
 import { useRoomStore } from '@/stores/roomStore'
+import { useUserStore } from '@/stores/userStore'
 import { roomService } from '@/services/roomService'
-import type { Perk, PerkActivation, Room, RoomPlayer } from '@/types'
+import { gameService } from '@/services/gameService'
+import type { Perk, PerkInventory, Room, RoomPlayer } from '@/types'
+import zh from '@/i18n/locales/zh'
+import en from '@/i18n/locales/en'
 
 const h = vi.hoisted(() => {
   const fakeClient = {
@@ -23,8 +28,9 @@ const h = vi.hoisted(() => {
   return {
     fakeClient,
     getPerksMock: vi.fn(),
-    activatePerkMock: vi.fn(),
-    withdrawPerkMock: vi.fn(),
+    getInventoryMock: vi.fn(),
+    buyPerkMock: vi.fn(),
+    choosePerksMock: vi.fn(),
     getWalletMock: vi.fn(),
     getRolePickMock: vi.fn(),
   }
@@ -45,8 +51,9 @@ vi.mock('@/services/roomService', () => ({
     kickPlayer: vi.fn(),
     getPerks: h.getPerksMock,
     getRolePick: h.getRolePickMock,
-    activatePerk: h.activatePerkMock,
-    withdrawPerk: h.withdrawPerkMock,
+    getPerkInventory: h.getInventoryMock,
+    buyPerk: h.buyPerkMock,
+    choosePerks: h.choosePerksMock,
   },
 }))
 vi.mock('@/services/walletService', () => ({ walletService: { getWallet: h.getWalletMock } }))
@@ -61,22 +68,28 @@ function makeJwt(expSecondsFromNow: number): string {
   return `${header}.${payload}.sig`
 }
 
+const IMM = 'NIGHT1_IMMUNITY'
+const KNIFE = 'NIGHT1_KNIFE_IMMUNITY'
+const POISON = 'NIGHT1_POISON_IMMUNITY'
+const CHECK = 'NIGHT1_CHECK_IMMUNITY'
+
 const CATALOG: Perk[] = [
-  {
-    perkCode: 'NIGHT1_IMMUNITY',
-    name: 'First Night Immunity',
-    description: 'Safe night 1',
-    priceCredits: 30,
-  },
+  { perkCode: IMM, name: '首夜免死', description: 'knife and poison', priceCredits: 50 },
+  { perkCode: KNIFE, name: '首夜免刀', description: 'knife', priceCredits: 30 },
+  { perkCode: POISON, name: '首夜免毒', description: 'poison', priceCredits: 20 },
+  { perkCode: CHECK, name: '首夜免查', description: 'check', priceCredits: 20 },
 ]
+
+const inv = (owned: Record<string, number> = {}, chosen: string[] = []): PerkInventory => ({
+  owned,
+  chosen,
+})
 
 function rp(userId: string, seatIndex: number, opts: Partial<RoomPlayer> = {}): RoomPlayer {
   return { userId, nickname: userId, seatIndex, status: 'READY', isHost: false, ...opts }
 }
 
-function room(
-  opts: { perksAllowed?: boolean; activations?: PerkActivation[]; u2Ready?: boolean } = {},
-): Room {
+function room(opts: { perksAllowed?: boolean; u2Ready?: boolean } = {}): Room {
   return {
     roomId: '1',
     roomCode: '123',
@@ -94,7 +107,6 @@ function room(
       rp('u3', 3, { nickname: 'Bob' }),
       rp('u4', 4, { nickname: 'Carol' }),
     ],
-    perkActivations: opts.activations ?? [],
   }
 }
 
@@ -123,6 +135,9 @@ async function mountRoom(myUserId: string, r: Room = room()) {
   return wrapper
 }
 
+/** A guest who is seated and not ready yet, so the 準備 button shows. */
+const mountGuest = (r: Room = room({ u2Ready: false })) => mountRoom('u2', r)
+
 function axiosError(status: number, error?: string, code?: string) {
   return Object.assign(new Error('request failed'), {
     isAxiosError: true,
@@ -130,204 +145,537 @@ function axiosError(status: number, error?: string, code?: string) {
   })
 }
 
+// No answer at all (network down, timeout): axios gives no response.
+const networkError = () => Object.assign(new Error('Network Error'), { isAxiosError: true })
+
+const checked = (w: VueWrapper, code: string) =>
+  w.get(`[data-testid="perk-opt-${code}"]`).attributes('aria-checked')
+
 describe('RoomView perk panel', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     h.getPerksMock.mockReset().mockResolvedValue(CATALOG)
+    h.getInventoryMock.mockReset().mockResolvedValue(inv())
+    h.buyPerkMock.mockReset().mockResolvedValue(inv())
+    h.choosePerksMock.mockReset().mockResolvedValue(inv())
     h.getRolePickMock.mockReset().mockResolvedValue({
       choice: 'NONE',
       frozenCredits: 0,
       prices: {},
       seats: { WOLF: 0, GOD: 0, VILLAGER: 0 },
     })
-    h.activatePerkMock.mockReset().mockResolvedValue(undefined)
-    h.withdrawPerkMock.mockReset().mockResolvedValue(undefined)
     h.getWalletMock.mockReset().mockResolvedValue({ balance: 100, recent: [] })
+    vi.mocked(roomService.setReady).mockReset().mockResolvedValue(undefined)
+    vi.mocked(gameService.startGame)
+      .mockReset()
+      .mockResolvedValue(undefined as never)
     h.fakeClient.onConnect = null
   })
   afterEach(() => vi.clearAllMocks())
 
-  it('renders the catalog row with name, price and description', async () => {
-    const wrapper = await mountRoom('u-host')
-    const panel = wrapper.find('[data-testid="perk-panel"]')
-    expect(panel.exists()).toBe(true)
-    expect(panel.text()).toContain('First Night Immunity')
-    expect(panel.text()).toContain('◈30')
-    expect(panel.text()).toContain('Safe night 1')
+  // ── counts and 購買 ────────────────────────────────────────────────────────
+
+  it('each card shows how many I own and no holder', async () => {
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [POISON]: 2 }))
+    const w = await mountGuest()
+    const panel = w.get('[data-testid="perk-panel"]')
+    expect(panel.text()).toContain('道具')
+    expect(panel.text()).not.toContain('背包')
+    expect(panel.text()).toContain('首夜免死 · ◈50')
+    expect(w.get(`[data-testid="perk-count-${IMM}"]`).text()).toBe('×1')
+    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×0')
+    expect(w.get(`[data-testid="perk-count-${POISON}"]`).text()).toBe('×2')
+    expect(w.find('.perk-holder').exists()).toBe(false)
+    expect(w.find('[data-testid^="perk-badge-"]').exists()).toBe(false)
   })
 
-  it('hides the perk panel when the host disabled perks', async () => {
-    const wrapper = await mountRoom('u-host', room({ perksAllowed: false }))
-    expect(wrapper.find('[data-testid="perk-panel"]').exists()).toBe(false)
-  })
-
-  it('tapping a card activates it: calls roomService.activatePerk and refreshes the wallet', async () => {
-    const wrapper = await mountRoom('u-host')
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+  it('a buy that goes through says 購買成功, with the count from the server', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 3 }))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(h.activatePerkMock).toHaveBeenCalledWith('1', 'NIGHT1_IMMUNITY')
-    expect(h.getWalletMock).toHaveBeenCalled() // refreshWallet ran
-    expect(wrapper.find('[data-testid="perk-error"]').exists()).toBe(false)
+    expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE, expect.any(String))
+    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×3')
+    expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
+    expect(h.getWalletMock).toHaveBeenCalled() // balance chip refreshed
   })
-
-  it('shows the backend error message when activation is rejected (FCFS / insufficient)', async () => {
-    h.activatePerkMock.mockRejectedValue(axiosError(400, 'Perk already taken by another player'))
-    const wrapper = await mountRoom('u-host')
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
-    await flushPromises()
-    const err = wrapper.find('[data-testid="perk-error"]')
-    expect(err.exists()).toBe(true)
-    expect(err.text()).toContain('Perk already taken by another player')
-  })
-
   it('too few coins: says how many are missing from the server balance, and 去充值 opens the sheet for the price', async () => {
-    h.activatePerkMock.mockRejectedValue(
-      axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'),
-    )
-    const wrapper = await mountRoom('u-host') // the balance shown on mount is 100
+    h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
+    const w = await mountGuest() // the balance shown on mount is 100
     h.getWalletMock.mockResolvedValue({ balance: 5, recent: [] }) // the server knows better
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="perk-error"]').text()).toBe('金幣不足，還差 ◈25')
-    expect(wrapper.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('金幣不足，還差 ◈25')
+    expect(w.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
 
-    await wrapper.get('[data-testid="perk-topup"]').trigger('click')
-    const sheet = wrapper.findComponent({ name: 'BuyCreditsSheet' })
+    await w.get('[data-testid="perk-topup"]').trigger('click')
+    const sheet = w.findComponent({ name: 'BuyCreditsSheet' })
     expect(sheet.props('need')).toBe(30)
     expect(sheet.props('inGame')).toBeFalsy()
   })
 
-  it('too few coins, but the server balance now covers the price: the backend message, no 去充值', async () => {
-    h.activatePerkMock.mockRejectedValue(
-      axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'),
-    )
-    const wrapper = await mountRoom('u-host')
-    h.getWalletMock.mockResolvedValue({ balance: 100, recent: [] })
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+  it('too few coins, but the server balance now covers the price: the translated text, no 去充值', async () => {
+    h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
+    const w = await mountGuest()
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="perk-error"]').text()).toBe('Insufficient credits')
-    expect(wrapper.find('[data-testid="perk-topup"]').exists()).toBe(false)
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('金幣不足')
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
   })
 
-  it('a slow balance read after a too-few-coins refusal keeps the cards off until the message shows', async () => {
-    h.activatePerkMock.mockRejectedValue(
+  it('too few coins, and the balance read fails: says so, with no number and no 去充值', async () => {
+    h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
+    h.getWalletMock.mockResolvedValue({ balance: 10, recent: [] }) // read on mount, then out of date
+    const w = await mountGuest()
+    h.getWalletMock.mockRejectedValue(new Error('offline'))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('金幣不足（暫時無法讀取餘額）')
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
+  })
+
+  it('perks switched off clears the buy message', async () => {
+    const turnPerksOff = async () => {
+      const r = useRoomStore().room!
+      useRoomStore().setRoom({ ...r, config: { ...r.config, perksAllowed: false } }) // the host's switch, via the room broadcast
+      await flushPromises()
+    }
+    // a success message
+    let w = await mountGuest()
+    h.buyPerkMock.mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(true)
+    await turnPerksOff()
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(false)
+    w.unmount()
+
+    // an error box with 去充值
+    w = await mountGuest()
+    h.buyPerkMock.mockRejectedValueOnce(
       axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'),
     )
-    const wrapper = await mountRoom('u-host')
-    let answer!: (w: { balance: number; recent: [] }) => void
-    h.getWalletMock.mockReturnValue(new Promise((r) => (answer = r)))
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+    h.getWalletMock.mockResolvedValue({ balance: 5, recent: [] })
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(
-      wrapper.get('[data-testid="perk-card-NIGHT1_IMMUNITY"]').attributes('disabled'),
-    ).toBeDefined()
-    expect(wrapper.find('[data-testid="perk-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(true)
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(true)
+    await turnPerksOff()
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
+  })
+
+  it('no answer, then the resend with the same id goes through: 購買成功', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock.mockRejectedValueOnce(networkError()).mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).toBe(ids[0])
+    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
+    expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
+  })
+
+  it('no answer, then the resend is refused: shows the reason', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockRejectedValueOnce(axiosError(400, 'Perks are disabled in this room', 'PERKS_DISABLED'))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe(zh.room.perkErrors.PERKS_DISABLED)
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(false)
+  })
+
+  it('no answer twice: says the purchase is unconfirmed, reads the cards again, and the next tap reuses the id', async () => {
+    const w = await mountGuest()
+    h.getWalletMock.mockClear()
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 })) // the buy went through; both answers were lost
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe(
+      '網路不穩，無法確認是否購買成功。請重試，不會重複扣款。',
+    )
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(false)
+    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
+    expect(h.getWalletMock).toHaveBeenCalled()
+    expect(w.get('.perk-error-row').classes()).toContain('short') // the boxed message, as in the prototype
+
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[2]).toBe(ids[0])
+  })
+  it('a buy with no answer keeps its id across a reload: the next tap reuses it', async () => {
+    const first = await mountGuest()
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    await first.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    first.unmount() // the page reloads
+
+    const again = await mountGuest()
+    await again.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[2]).toBe(ids[0])
+  })
+
+  it('damaged stored buy ids are ignored: the buy is sent with a fresh id', async () => {
+    for (const bad of ['null', '5', '"x"', `{"${KNIFE}":7}`]) {
+      sessionStorage.setItem('perkBuyIds:u2', bad) // u2 is mountGuest's player
+      h.buyPerkMock.mockClear()
+      const w = await mountGuest()
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE, expect.any(String))
+      expect(w.get(`[data-testid="perk-buy-${KNIFE}"]`).attributes('disabled')).toBeUndefined()
+      w.unmount()
+    }
+  })
+
+  it('storage that refuses to save does not block or confuse a buy', async () => {
+    const real = sessionStorage
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      removeItem: () => {},
+      setItem: () => {
+        throw new Error('QuotaExceededError')
+      },
+    })
+    try {
+      const w = await mountGuest()
+      h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(h.buyPerkMock).toHaveBeenCalledTimes(1)
+      expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
+      expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
+      expect(w.get(`[data-testid="perk-buy-${KNIFE}"]`).attributes('disabled')).toBeUndefined()
+    } finally {
+      vi.stubGlobal('sessionStorage', real) // only this one: setup.ts stubs localStorage too
+    }
+  })
+
+  it('storage that throws on read does not block a buy', async () => {
+    const real = sessionStorage
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => {
+        if (key.startsWith('perkBuyIds')) throw new Error('SecurityError')
+        return null
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    })
+    try {
+      const w = await mountGuest()
+      h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE, expect.any(String))
+      expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
+    } finally {
+      vi.stubGlobal('sessionStorage', real) // only this one: setup.ts stubs localStorage too
+    }
+  })
+
+  it('no pending id leaves no stored key behind', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(sessionStorage.getItem('perkBuyIds:u2')).toBeNull()
+  })
+
+  it('an answered buy is forgotten across a reload: the next tap sends a new id', async () => {
+    h.buyPerkMock
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+      .mockRejectedValueOnce(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
+      .mockResolvedValueOnce(inv({ [KNIFE]: 2 }))
+    for (let i = 0; i < 3; i++) {
+      const w = await mountGuest() // a reload before each tap
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      w.unmount()
+    }
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(new Set(ids).size).toBe(3)
+  })
+
+  it('a pending id belongs to its player: after a real logout another player gets a new id, the first gets theirs back', async () => {
+    const notReady = room({ u2Ready: false })
+    notReady.players[2] = { ...notReady.players[2]!, status: 'NOT_READY' } // u3 can buy too
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValue(inv({ [KNIFE]: 1 }))
+    for (const user of ['u2', 'u3', 'u2']) {
+      const w = await mountRoom(user, notReady)
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      w.unmount()
+      await useUserStore().logout() // the real logout, then the next player logs in on this tab
+    }
+    const [u2First, , u3, u2Again] = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(u3).not.toBe(u2First)
+    expect(u2Again).toBe(u2First)
+  })
+  it('a refusal ends the request id: the next buy sends a new one', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock
+      .mockRejectedValueOnce(axiosError(400, 'Perks are disabled in this room', 'PERKS_DISABLED'))
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    for (let i = 0; i < 2; i++) {
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+    }
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[1]).toEqual(expect.any(String))
+    expect(ids[1]).not.toBe(ids[0])
+  })
+
+  it('a 5xx answer is an unknown outcome too: resent with the same id', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock
+      .mockRejectedValueOnce(axiosError(502, 'Bad Gateway'))
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).toBe(ids[0])
+    expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
+  })
+  it('a slow balance read after a too-few-coins refusal keeps the cards off until the message shows', async () => {
+    h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
+    const w = await mountGuest()
+    let answer!: (v: { balance: number; recent: [] }) => void
+    h.getWalletMock.mockReturnValue(new Promise((r) => (answer = r)))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get(`[data-testid="perk-buy-${KNIFE}"]`).attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
     answer({ balance: 5, recent: [] })
     await flushPromises()
-    expect(wrapper.get('[data-testid="perk-error"]').text()).toBe('金幣不足，還差 ◈25')
-    expect(
-      wrapper.get('[data-testid="perk-card-NIGHT1_IMMUNITY"]').attributes('disabled'),
-    ).toBeUndefined()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('金幣不足，還差 ◈25')
+    expect(w.get(`[data-testid="perk-buy-${KNIFE}"]`).attributes('disabled')).toBeUndefined()
   })
 
-  it('other refusals show no 去充值 button', async () => {
-    h.activatePerkMock.mockRejectedValue(axiosError(400, 'Perk already taken by another player'))
-    const wrapper = await mountRoom('u-host')
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+  it('other refusals show the translated code and no 去充值 button', async () => {
+    h.buyPerkMock.mockRejectedValue(
+      axiosError(400, 'Perks are disabled in this room', 'PERKS_DISABLED'),
+    )
+    const w = await mountGuest()
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="perk-topup"]').exists()).toBe(false)
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('本房間未開放道具')
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
   })
 
-  it('falls back to a generic error message when the response carries no error field', async () => {
-    h.activatePerkMock.mockRejectedValue(axiosError(400))
-    const wrapper = await mountRoom('u-host')
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+  it('an unknown or missing code shows 操作失敗, never the backend text', async () => {
+    const w = await mountGuest()
+    for (const code of ['SOMETHING_NEW', undefined]) {
+      h.buyPerkMock.mockRejectedValueOnce(axiosError(400, 'Some English text', code))
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(w.get('[data-testid="perk-error"]').text()).toBe('操作失敗')
+    }
+  })
+
+  it('every perk error code has a zh and an en text', () => {
+    // The codes PerkController sends; ROLE_PICK_* only come from the role-pick calls.
+    const src = readFileSync(
+      join(process.cwd(), '../backend/src/main/kotlin/com/werewolf/controller/PerkController.kt'),
+      'utf8',
+    )
+    const codes = [...src.matchAll(/is \w+Exception -> "([A-Z_]+)"/g)]
+      .map((m) => m[1] ?? '')
+      .filter((c) => !c.startsWith('ROLE_PICK_'))
+    expect(codes).toContain('INSUFFICIENT_CREDITS')
+    for (const locale of [zh, en]) {
+      expect(Object.keys(locale.room.perkErrors).sort()).toEqual([...codes].sort())
+    }
+  })
+
+  it('perks off: 購買 is disabled with the note, and 準備 gets ready without the sheet', async () => {
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1 }))
+    const w = await mountGuest(room({ perksAllowed: false, u2Ready: false }))
+    expect(w.get('[data-testid="perks-off-note"]').text()).toBe(
+      '本房間未開放道具：本局不能使用，也不能購買。你的道具會保留。',
+    )
+    for (const p of CATALOG) {
+      expect(w.get(`[data-testid="perk-buy-${p.perkCode}"]`).attributes('disabled')).toBeDefined()
+    }
+    expect(w.get(`[data-testid="perk-count-${IMM}"]`).text()).toBe('×1')
+    h.getInventoryMock.mockClear()
+    await w.get('[data-testid="ready-btn"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="perk-error"]').text()).toContain('操作失敗')
+    expect(w.find('[data-testid="perk-sheet"]').exists()).toBe(false)
+    expect(h.getInventoryMock).not.toHaveBeenCalled()
+    expect(h.choosePerksMock).not.toHaveBeenCalled()
+    expect(roomService.setReady).toHaveBeenCalledWith(true, '1')
   })
 
-  it('tapping the selected card withdraws it', async () => {
-    const activations = [
-      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
-    ]
-    const wrapper = await mountRoom('u2', room({ activations }))
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
+  // ── the choice before 準備 ───────────────────────────────────────────────────
+
+  it('no cards: 準備 gets ready without the sheet', async () => {
+    const w = await mountGuest()
+    await w.get('[data-testid="ready-btn"]').trigger('click')
     await flushPromises()
-    expect(h.withdrawPerkMock).toHaveBeenCalledWith('1', 'NIGHT1_IMMUNITY')
-    expect(h.activatePerkMock).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="perk-sheet"]').exists()).toBe(false)
+    expect(h.choosePerksMock).not.toHaveBeenCalled()
+    expect(roomService.setReady).toHaveBeenCalledWith(true, '1')
   })
 
-  it('holding one first-night card, tapping a different card activates it and does not withdraw', async () => {
-    h.getPerksMock.mockResolvedValue([
-      ...CATALOG,
-      {
-        perkCode: 'NIGHT1_KNIFE_IMMUNITY',
-        name: 'Knife Immunity',
-        description: 'No knife',
-        priceCredits: 20,
-      },
-    ])
-    const activations = [
-      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
-    ]
-    const wrapper = await mountRoom('u2', room({ activations }))
-    await wrapper.find('[data-testid="perk-card-NIGHT1_KNIFE_IMMUNITY"]').trigger('click')
+  it('one card: the same sheet, with that card chosen', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [POISON]: 1 }))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
     await flushPromises()
-    expect(h.activatePerkMock).toHaveBeenCalledWith('1', 'NIGHT1_KNIFE_IMMUNITY')
-    expect(h.withdrawPerkMock).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="perk-sheet"]').exists()).toBe(true)
+    expect(roomService.setReady).not.toHaveBeenCalled()
+    expect(checked(w, POISON)).toBe('true')
+    expect(checked(w, 'none')).toBe('false')
+    expect(w.find(`[data-testid="perk-opt-${IMM}"]`).exists()).toBe(false) // not owned
+
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledWith('1', [POISON])
+    expect(roomService.setReady).toHaveBeenCalledWith(true, '1')
+    expect(w.find('[data-testid="perk-sheet"]').exists()).toBe(false)
   })
 
-  it('the selected card has aria-pressed=true and shows the tick', async () => {
-    const activations = [
-      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
-    ]
-    const wrapper = await mountRoom('u2', room({ activations }))
-    const card = wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]')
-    expect(card.attributes('aria-pressed')).toBe('true')
-    expect(card.find('.perk-check').exists()).toBe(true)
+  it('several cards: the strongest first-night card and 免查 are chosen by default', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [POISON]: 2, [CHECK]: 1 }))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(checked(w, IMM)).toBe('true')
+    expect(checked(w, POISON)).toBe('false')
+    expect(checked(w, CHECK)).toBe('true')
+    expect(w.get(`[data-testid="perk-opt-${POISON}"]`).text()).toContain('×2')
+
+    // A different first-night card replaces the first; 不使用 clears it.
+    await w.get(`[data-testid="perk-opt-${POISON}"]`).trigger('click')
+    expect(checked(w, IMM)).toBe('false')
+    expect(checked(w, POISON)).toBe('true')
+    await w.get('[data-testid="perk-opt-none"]').trigger('click')
+    await w.get(`[data-testid="perk-opt-${CHECK}"]`).trigger('click')
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledWith('1', [])
   })
 
-  it('a held card hides the holder line', async () => {
-    const activations = [
-      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
-    ]
-    const wrapper = await mountRoom('u2', room({ activations }))
-    expect(wrapper.find('.perk-holder').exists()).toBe(false)
+  it('ready again after 取消準備: the sheet starts from the earlier choice', async () => {
+    const w = await mountGuest()
+    // The earlier choice (免毒, no 免查) is still chosen in this room.
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [CHECK]: 1 }, [POISON]))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(checked(w, POISON)).toBe('true')
+    expect(checked(w, IMM)).toBe('false')
+    expect(checked(w, CHECK)).toBe('false')
+    expect(w.get(`[data-testid="perk-opt-${POISON}"]`).text()).toContain('×1')
   })
 
-  it('an unselected card has aria-pressed=false and no tick', async () => {
-    const wrapper = await mountRoom('u2')
-    const card = wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]')
-    expect(card.attributes('aria-pressed')).toBe('false')
-    expect(card.find('.perk-check').exists()).toBe(false)
+  it('the counts fail to load on 準備: a message, and no ready', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockRejectedValue(new Error('network'))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe('讀取道具失敗，請再試一次')
+    expect(w.find('[data-testid="perk-sheet"]').exists()).toBe(false)
+    expect(roomService.setReady).not.toHaveBeenCalled()
   })
 
-  it('a card held by another player is disabled and shows who took it, and badges the holder seat', async () => {
-    const activations = [
-      { userId: 'u2', perkCode: 'NIGHT1_IMMUNITY', perkName: 'First Night Immunity' },
-    ]
-    const wrapper = await mountRoom('u-host', room({ activations }))
-    // Non-holder host sees the perk as taken by Alice and cannot activate.
-    expect(wrapper.find('[data-testid="perk-panel"]').text()).toContain('Alice')
-    const card = wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]')
-    expect((card.element as HTMLButtonElement).disabled).toBe(true)
-    expect(card.text()).toContain('Alice')
-    // Public shield badge on the holder's seat (Alice = seat 2), not elsewhere.
-    expect(wrapper.find('[data-testid="perk-badge-2"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="perk-badge-2"]').text()).toContain('🛡')
-    expect(wrapper.find('[data-testid="perk-badge-1"]').exists()).toBe(false)
+  it('a refused choice shows the message and does not get ready', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+    h.choosePerksMock.mockRejectedValue(
+      axiosError(400, 'No NIGHT1_KNIFE_IMMUNITY card to choose', 'PERK_NOT_OWNED'),
+    )
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-sheet-error"]').text()).toBe('你沒有這張卡')
+    expect(w.find('[data-testid="perk-sheet"]').exists()).toBe(true)
+    expect(roomService.setReady).not.toHaveBeenCalled()
   })
 
-  it('disables the guest Ready button while a perk request is in flight', async () => {
-    // u2 is seated but NOT_READY → the Ready button is shown.
-    h.activatePerkMock.mockReturnValue(new Promise(() => {})) // never resolves
-    const wrapper = await mountRoom('u2', room({ u2Ready: false }))
-    const readyBtn = () => wrapper.find('button.btn-gold')
-    expect((readyBtn().element as HTMLButtonElement).disabled).toBe(false)
+  it('a slow count read on 準備 keeps the button off and sends ready once', async () => {
+    const w = await mountGuest()
+    let answer!: (v: PerkInventory) => void
+    h.getInventoryMock.mockClear().mockReturnValue(new Promise((r) => (answer = r)))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="ready-btn"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="ready-btn"]').trigger('click') // ignored while off
+    answer(inv())
+    await flushPromises()
+    expect(h.getInventoryMock).toHaveBeenCalledTimes(1)
+    expect(roomService.setReady).toHaveBeenCalledTimes(1)
+  })
 
-    await wrapper.find('[data-testid="perk-card-NIGHT1_IMMUNITY"]').trigger('click')
-    await wrapper.vm.$nextTick()
+  it('confirm tapped twice sends one choice and one ready', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    let answer!: (v: PerkInventory) => void
+    h.choosePerksMock.mockReturnValue(new Promise((r) => (answer = r)))
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    answer(inv({}, [KNIFE]))
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledTimes(1)
+    expect(roomService.setReady).toHaveBeenCalledTimes(1)
+  })
 
-    expect((readyBtn().element as HTMLButtonElement).disabled).toBe(true)
+  it('the host chooses in the sheet before the game starts', async () => {
+    const w = await mountRoom('u-host')
+    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+    const order: string[] = []
+    h.choosePerksMock.mockImplementation(async () => {
+      order.push('choose')
+      return inv({}, [KNIFE])
+    })
+    vi.mocked(gameService.startGame).mockImplementation(async () => {
+      order.push('start')
+      return undefined as never
+    })
+    await w.get('[data-testid="start-game-btn"]').trigger('click')
+    await flushPromises()
+    expect(gameService.startGame).not.toHaveBeenCalled()
+    expect(checked(w, KNIFE)).toBe('true')
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledWith('1', [KNIFE])
+    expect(order).toEqual(['choose', 'start'])
+  })
+
+  it("after ready the panel shows this game's cards", async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [POISON]: 1, [CHECK]: 1 }))
+    h.choosePerksMock.mockResolvedValue(inv({ [POISON]: 1 }, [IMM, CHECK]))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-using"]').text()).toContain('本局使用：首夜免死 ＋ 首夜免查')
+    // A chosen card is still mine until the game uses it.
+    expect(w.get(`[data-testid="perk-count-${IMM}"]`).text()).toBe('×1')
+    // Buying waits until the player cancels ready.
+    expect(w.get(`[data-testid="perk-buy-${IMM}"]`).attributes('disabled')).toBeDefined()
   })
 })

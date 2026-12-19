@@ -13,6 +13,12 @@ vi.mock('@/services/gameService', () => ({
     getState: vi.fn(),
   },
 }))
+vi.mock('@/services/walletService', () => ({
+  walletService: {
+    getGamePerks: vi.fn().mockResolvedValue([]),
+    getWallet: vi.fn().mockResolvedValue({ balance: 0, recent: [] }),
+  },
+}))
 
 function makePlayer(
   seatIndex: number,

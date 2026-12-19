@@ -90,7 +90,8 @@ class RolePickService(
     private fun view(room: Room, userId: String, choice: RolePickChoice?): RolePickView {
         val roomId = room.roomId ?: error("room has no id")
         val frozen = perkActivationRepository.findByRoomIdAndStatus(roomId, PerkActivationStatus.ACTIVE)
-            .filter { it.userId == userId && it.gameId == null }.sumOf { it.pricePaid }
+            // Only role picks: a perk card's coins never come back, so they are not frozen.
+            .filter { it.userId == userId && it.gameId == null && isRolePickCode(it.perkCode) }.sumOf { it.pricePaid }
         val prices = RolePickChoice.entries.mapNotNull { c ->
             val price = c.perkCode?.let { perkRepository.findById(it).orElse(null) }?.takeIf { it.active }?.priceCredits
             price?.let { c to it }

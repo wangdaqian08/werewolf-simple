@@ -1,5 +1,9 @@
 package com.werewolf.integration
 
+import com.werewolf.game.GameContext
+import com.werewolf.game.action.GameActionRequest
+import com.werewolf.game.action.GameActionResult
+import com.werewolf.game.role.SeerHandler
 import com.werewolf.model.*
 import com.werewolf.repository.*
 import com.werewolf.service.PERK_NIGHT1_CHECK_IMMUNITY
@@ -21,9 +25,10 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Exactly-once game-end settlement of perk activations on the real H2 schema:
- * took effect → CONSUMED (credits kept); untriggered / wolf-VOID / cancelled /
- * unknown perk → REFUNDED with a single wallet credit, even under double or
- * concurrent settle calls (settleIfLive conditional-UPDATE gate).
+ * took effect → CONSUMED (credits kept); otherwise a card comes back once as
+ * RETURNED + OWNED (no coins) and any other perk is REFUNDED with a single
+ * wallet credit, even under double or concurrent settle calls (settleIfLive
+ * conditional-UPDATE gate).
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -31,6 +36,7 @@ class PerkSettlementServiceIntegrationTest {
 
     @Autowired lateinit var perkService: PerkService
     @Autowired lateinit var perkSettlementService: PerkSettlementService
+    @Autowired lateinit var seerHandler: SeerHandler
     @Autowired lateinit var rewardSettlementService: RewardSettlementService
     @Autowired lateinit var walletService: WalletService
     @Autowired lateinit var gameRepository: GameRepository
@@ -90,10 +96,11 @@ class PerkSettlementServiceIntegrationTest {
         private val GAME_ID_SEQ = AtomicInteger(900_000)
     }
 
-    /** Full purchase path: fund 100, activate (-30), bind to [gameId] with [role]. */
+    /** Full purchase path: fund 100, buy (-30) and choose, bind to [gameId] with [role]. */
     private fun activateAndBind(userId: String, roomId: Int, gameId: Int, role: PlayerRole): PerkActivation {
         fund(userId, 100)
-        perkService.activate(userId, roomId, PERK_NIGHT1_IMMUNITY)
+        perkService.buy(userId, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString())
+        perkService.choose(userId, roomId, listOf(PERK_NIGHT1_IMMUNITY))
         perkService.onGameStart(
             roomId, gameId,
             listOf(GamePlayer(gameId = gameId, userId = userId, seatIndex = 0, role = role)),
@@ -101,56 +108,105 @@ class PerkSettlementServiceIntegrationTest {
         return perkActivationRepository.findByGameId(gameId).single { it.userId == userId }
     }
 
+    private fun ownedCards(userId: String) =
+        perkActivationRepository.findByUserIdAndStatus(userId, PerkActivationStatus.OWNED)
+
     private fun refundRows(userId: String) =
         creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(userId)
             .filter { it.type == CreditTxType.REFUND }
 
-    private fun checkImmunityGame(otherRole: PlayerRole, holderRole: PlayerRole = PlayerRole.VILLAGER): Pair<Int, String> {
+    /** A game with the 免查 [holder], a SEER [seer] and a villager [other]. */
+    private data class CheckGame(val gameId: Int, val holder: String, val seer: String, val other: String, val players: List<GamePlayer>)
+
+    private fun checkImmunityGame(seerRole: PlayerRole, holderRole: PlayerRole = PlayerRole.VILLAGER): CheckGame {
         val orig = perkRepository.findById(PERK_NIGHT1_CHECK_IMMUNITY).orElse(null)
         perkRepository.save(Perk(perkCode = PERK_NIGHT1_CHECK_IMMUNITY, name = "check", description = "t", priceCredits = 20))
         try {
-            val user = newUser("k"); val other = newUser("s")
+            val user = newUser("k"); val seer = newUser("s"); val other = newUser("o")
             val roomId = newRoom(user)
             val gameId = nextGameId()
             fund(user, 100)
-            perkService.activate(user, roomId, PERK_NIGHT1_CHECK_IMMUNITY)
-            perkService.onGameStart(
-                roomId, gameId,
-                listOf(
-                    GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = holderRole),
-                    GamePlayer(gameId = gameId, userId = other, seatIndex = 1, role = otherRole),
-                ),
+            perkService.buy(user, roomId, PERK_NIGHT1_CHECK_IMMUNITY, java.util.UUID.randomUUID().toString())
+            perkService.choose(user, roomId, listOf(PERK_NIGHT1_CHECK_IMMUNITY))
+            val players = listOf(
+                GamePlayer(gameId = gameId, userId = user, seatIndex = 0, role = holderRole),
+                GamePlayer(gameId = gameId, userId = seer, seatIndex = 1, role = seerRole),
+                GamePlayer(gameId = gameId, userId = other, seatIndex = 2, role = PlayerRole.VILLAGER),
             )
-            return gameId to user
+            perkService.onGameStart(roomId, gameId, players)
+            return CheckGame(gameId, user, seer, other, players)
         } finally {
             if (orig != null) perkRepository.save(orig) else perkRepository.deleteById(PERK_NIGHT1_CHECK_IMMUNITY)
         }
     }
 
+    /** The real seer handler checks [target] on night [day]. */
+    private fun seerChecks(g: CheckGame, target: String, day: Int = 1) {
+        val game = Game(roomId = 1, hostUserId = g.holder).also {
+            val f = Game::class.java.getDeclaredField("gameId"); f.isAccessible = true; f.set(it, g.gameId)
+            it.phase = GamePhase.NIGHT
+        }
+        val night = NightPhase(gameId = g.gameId, dayNumber = day).also { it.subPhase = NightSubPhase.SEER_PICK }
+        val ctx = GameContext(game, Room(roomCode = "ABCD", hostUserId = g.holder, totalPlayers = 6), g.players, nightPhase = night)
+        val r = seerHandler.handle(
+            GameActionRequest(gameId = g.gameId, actorUserId = g.seer, actionType = ActionType.SEER_CHECK, targetUserId = target), ctx,
+        )
+        assertThat(r).isInstanceOf(GameActionResult.Success::class.java)
+    }
+
+    private fun cardOf(g: CheckGame) = perkActivationRepository.findByGameId(g.gameId).single { it.userId == g.holder }
+
     @Test
-    fun `check immunity with a seer is CONSUMED, without one REFUNDED, cancelled REFUNDED`() {
-        val (g1, u1) = checkImmunityGame(PlayerRole.SEER)
-        perkSettlementService.settleForGame(g1, cancelled = false)
-        assertThat(perkActivationRepository.findByGameId(g1).single { it.userId == u1 }.status).isEqualTo(PerkActivationStatus.CONSUMED)
-        assertThat(walletService.balance(u1)).isEqualTo(80)
-
-        val (g2, u2) = checkImmunityGame(PlayerRole.WITCH)
-        perkSettlementService.settleForGame(g2, cancelled = false)
-        assertThat(perkActivationRepository.findByGameId(g2).single { it.userId == u2 }.status).isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(walletService.balance(u2)).isEqualTo(100)
-
-        val (g3, u3) = checkImmunityGame(PlayerRole.SEER)
-        perkSettlementService.settleForGame(g3, cancelled = true)
-        assertThat(perkActivationRepository.findByGameId(g3).single { it.userId == u3 }.status).isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(walletService.balance(u3)).isEqualTo(100)
+    fun `check immunity comes back when the seer checks someone else on night 1`() {
+        val g = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g, g.other)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(g.holder)).isEqualTo(80)
+        assertThat(ownedCards(g.holder)).hasSize(1)
     }
 
     @Test
-    fun `check immunity held by a wolf with a seer in the game is charged, not VOID`() {
-        val (g, u) = checkImmunityGame(PlayerRole.SEER, holderRole = PlayerRole.WEREWOLF)
-        perkSettlementService.settleForGame(g, cancelled = false)
-        assertThat(perkActivationRepository.findByGameId(g).single { it.userId == u }.status).isEqualTo(PerkActivationStatus.CONSUMED)
-        assertThat(walletService.balance(u)).isEqualTo(80)
+    fun `check immunity comes back when the seer checks its holder only on night 2`() {
+        val g = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g, g.holder, day = 2)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(ownedCards(g.holder)).hasSize(1)
+    }
+
+    @Test
+    fun `check immunity is used up when the seer checks its holder on night 1`() {
+        val g = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g, g.holder)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(g.holder)).isEqualTo(80)
+        assertThat(ownedCards(g.holder)).isEmpty()
+    }
+
+    @Test
+    fun `check immunity without a seer, or in a cancelled game, comes back`() {
+        val g2 = checkImmunityGame(PlayerRole.WITCH)
+        perkSettlementService.settleForGame(g2.gameId, cancelled = false)
+        assertThat(cardOf(g2).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(g2.holder)).isEqualTo(80)
+        assertThat(ownedCards(g2.holder)).hasSize(1)
+
+        val g3 = checkImmunityGame(PlayerRole.SEER)
+        seerChecks(g3, g3.holder)
+        perkSettlementService.settleForGame(g3.gameId, cancelled = true)
+        assertThat(cardOf(g3).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(g3.holder)).isEqualTo(80)
+    }
+
+    @Test
+    fun `check immunity held by a wolf is used up when the seer checks it on night 1, not VOID`() {
+        val g = checkImmunityGame(PlayerRole.SEER, holderRole = PlayerRole.WEREWOLF)
+        seerChecks(g, g.holder)
+        perkSettlementService.settleForGame(g.gameId, cancelled = false)
+        assertThat(cardOf(g).status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(walletService.balance(g.holder)).isEqualTo(80)
     }
 
     @Test
@@ -172,58 +228,51 @@ class PerkSettlementServiceIntegrationTest {
     }
 
     @Test
-    fun `untriggered ACTIVE activation is REFUNDED - exact ledger chain`() {
+    fun `untriggered card is RETURNED - no refund, one new OWNED card at price 0`() {
         ensurePerk()
         val user = newUser("r")
         val roomId = newRoom(user)
         val gameId = nextGameId()
-        val activation = activateAndBind(user, roomId, gameId, PlayerRole.VILLAGER)
+        activateAndBind(user, roomId, gameId, PlayerRole.VILLAGER)
 
         perkSettlementService.settleForGame(gameId, cancelled = false)
 
         val settled = perkActivationRepository.findByGameId(gameId).single()
-        assertThat(settled.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(settled.status).isEqualTo(PerkActivationStatus.RETURNED)
         assertThat(settled.settledAt).isNotNull()
-        assertThat(walletService.balance(user)).isEqualTo(100)
-
-        // Exact ledger: seed +100 → PERK_SPEND −30 → REFUND +30, one row each,
-        // with a consistent balanceAfter chain (which itself proves the order)
-        // and the refund linked back to the activation.
-        val ledger = creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(user)
-        assertThat(ledger).hasSize(3)
-        val refund = ledger.single { it.type == CreditTxType.REFUND }
-        val spend = ledger.single { it.type == CreditTxType.PERK_SPEND }
-        val seedTx = ledger.single { it.type == CreditTxType.GAME_REWARD }
-        assertThat(seedTx.amount).isEqualTo(100)
-        assertThat(seedTx.balanceAfter).isEqualTo(100)
-        assertThat(spend.amount).isEqualTo(-30)
-        assertThat(spend.balanceAfter).isEqualTo(70)
-        assertThat(refund.amount).isEqualTo(30)
-        assertThat(refund.balanceAfter).isEqualTo(100)
-        assertThat(refund.perkActivationId).isEqualTo(activation.id)
-        assertThat(refund.note).isEqualTo(PERK_NIGHT1_IMMUNITY)
+        assertThat(walletService.balance(user)).isEqualTo(70)
+        assertThat(refundRows(user)).isEmpty()
+        val back = ownedCards(user).single()
+        assertThat(back.perkCode).isEqualTo(PERK_NIGHT1_IMMUNITY)
+        assertThat(back.pricePaid).isEqualTo(0)
+        assertThat(back.roomId).isNull()
+        // Seed and the one payment: the card is never paid back in coins.
+        assertThat(creditTransactionRepository.findTop20ByUserIdOrderByCreatedAtDesc(user).map { it.type })
+            .containsExactlyInAnyOrder(CreditTxType.GAME_REWARD, CreditTxType.PERK_SPEND)
     }
 
     @Test
-    fun `wolf-dealt VOID activation is REFUNDED at settlement`() {
-        ensurePerk()
+    fun `a VOID card that lost the draw stays VOID, is settled once and comes back`() {
         val user = newUser("w")
         val roomId = newRoom(user)
         val gameId = nextGameId()
-        val activation = activateAndBind(user, roomId, gameId, PlayerRole.WEREWOLF)
-        assertThat(activation.status).isEqualTo(PerkActivationStatus.VOID)
-        assertThat(walletService.balance(user)).isEqualTo(70) // not refunded mid-game
+        perkActivationRepository.save(
+            PerkActivation(roomId = roomId, gameId = gameId, userId = user, perkCode = PERK_NIGHT1_IMMUNITY,
+                status = PerkActivationStatus.VOID, pricePaid = 30),
+        )
 
         perkSettlementService.settleForGame(gameId, cancelled = false)
+        perkSettlementService.settleForGame(gameId, cancelled = false)
 
-        val settled = perkActivationRepository.findByGameId(gameId).single()
-        assertThat(settled.status).isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(walletService.balance(user)).isEqualTo(100)
-        assertThat(refundRows(user)).hasSize(1)
+        val row = perkActivationRepository.findByGameId(gameId).single()
+        assertThat(row.status).isEqualTo(PerkActivationStatus.VOID) // a replay never counts it as protecting anyone
+        assertThat(row.settledAt).isNotNull()
+        assertThat(ownedCards(user)).hasSize(1)
+        assertThat(refundRows(user)).isEmpty()
     }
 
     @Test
-    fun `cancelled game refunds even a triggered activation (cancellation precedence)`() {
+    fun `cancelled game returns even a triggered card (cancellation precedence)`() {
         ensurePerk()
         val user = newUser("x")
         val roomId = newRoom(user)
@@ -234,13 +283,13 @@ class PerkSettlementServiceIntegrationTest {
         perkSettlementService.settleForGame(gameId, cancelled = true)
 
         val settled = perkActivationRepository.findByGameId(gameId).single()
-        assertThat(settled.status).isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(walletService.balance(user)).isEqualTo(100)
-        assertThat(refundRows(user)).hasSize(1)
+        assertThat(settled.status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(user)).isEqualTo(70)
+        assertThat(ownedCards(user)).hasSize(1)
     }
 
     @Test
-    fun `double settleForGame credits exactly once`() {
+    fun `double settleForGame gives the card back exactly once`() {
         ensurePerk()
         val user = newUser("d")
         val roomId = newRoom(user)
@@ -250,12 +299,12 @@ class PerkSettlementServiceIntegrationTest {
         perkSettlementService.settleForGame(gameId, cancelled = false)
         perkSettlementService.settleForGame(gameId, cancelled = false)
 
-        assertThat(walletService.balance(user)).isEqualTo(100)
-        assertThat(refundRows(user)).hasSize(1)
+        assertThat(walletService.balance(user)).isEqualTo(70)
+        assertThat(ownedCards(user)).hasSize(1)
     }
 
     @Test
-    fun `concurrent settleForGame credits exactly once per activation`() {
+    fun `concurrent settleForGame gives the card back exactly once`() {
         ensurePerk()
         val user = newUser("p")
         val roomId = newRoom(user)
@@ -281,11 +330,11 @@ class PerkSettlementServiceIntegrationTest {
         assertThat(pool.awaitTermination(20, TimeUnit.SECONDS)).isTrue()
         assertThat(failures.get()).isEqualTo(0)
 
-        // Exactly one refund, no lost/double credit.
+        // Exactly one card back, no lost or double card, no coins.
         assertThat(perkActivationRepository.findByGameId(gameId).single().status)
-            .isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(walletService.balance(user)).isEqualTo(100)
-        assertThat(refundRows(user)).hasSize(1)
+            .isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(user)).isEqualTo(70)
+        assertThat(ownedCards(user)).hasSize(1)
     }
 
     @Test
@@ -317,7 +366,7 @@ class PerkSettlementServiceIntegrationTest {
         val triggered = newUser("t")
         val untriggered = newUser("n")
         val wolf = newUser("v")
-        // Direct seed (bypasses FCFS — settlement must handle any mix).
+        // Direct seed (bypasses the draw — settlement must handle any mix).
         val aTriggered = perkActivationRepository.save(
             PerkActivation(roomId = roomId, gameId = gameId, userId = triggered, perkCode = PERK_NIGHT1_IMMUNITY, pricePaid = 30)
                 .also { it.triggeredAt = LocalDateTime.now() },
@@ -336,11 +385,12 @@ class PerkSettlementServiceIntegrationTest {
 
         val byId = perkActivationRepository.findByGameId(gameId).associateBy { it.id }
         assertThat(byId[aTriggered.id]?.status).isEqualTo(PerkActivationStatus.CONSUMED)
-        assertThat(byId[aUntriggered.id]?.status).isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(byId[aVoid.id]?.status).isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(walletService.balance(triggered)).isEqualTo(0)
-        assertThat(walletService.balance(untriggered)).isEqualTo(30)
-        assertThat(walletService.balance(wolf)).isEqualTo(30)
+        assertThat(byId[aUntriggered.id]?.status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(byId[aVoid.id]?.status).isEqualTo(PerkActivationStatus.VOID)
+        assertThat(ownedCards(triggered)).isEmpty()
+        assertThat(ownedCards(untriggered)).hasSize(1)
+        assertThat(ownedCards(wolf)).hasSize(1)
+        listOf(triggered, untriggered, wolf).forEach { assertThat(walletService.balance(it)).isEqualTo(0) }
     }
 
     // ------------------------------------------------------------------
@@ -405,7 +455,7 @@ class PerkSettlementServiceIntegrationTest {
     }
 
     @Test
-    fun `full lifecycle - never-attacked holder - settle(winner) refunds perk and pays reward`() {
+    fun `full lifecycle - never-attacked holder - settle(winner) returns the card and pays reward`() {
         ensurePerk()
         val user = newUser("flr")
         val roomId = newRoom(user)
@@ -413,29 +463,28 @@ class PerkSettlementServiceIntegrationTest {
         val activation = activateAndBind(user, roomId, gameId, PlayerRole.VILLAGER)
         // markNight1Triggered never called — same observable contract when the
         // holder WAS attacked but a guard save covered it (orchestrator skips
-        // the mark): settle must refund.
+        // the mark): settle must give the card back.
 
         rewardSettlementService.settle(gameId, WinnerSide.VILLAGER)
 
         val settled = perkActivationRepository.findByGameId(gameId).single()
-        assertThat(settled.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(settled.status).isEqualTo(PerkActivationStatus.RETURNED)
         assertThat(settled.settledAt).isNotNull()
-        // 100 seed − 30 perk + 30 refund + 20 winBonus
-        assertThat(walletService.balance(user)).isEqualTo(120)
+        assertThat(ownedCards(user)).hasSize(1)
+        // 100 seed − 30 card + 20 winBonus
+        assertThat(walletService.balance(user)).isEqualTo(90)
 
         val ledger = ledgerInOrder(user)
-        assertThat(ledger).hasSize(4)
-        assertThat(ledger.map { it.type }).containsExactly(
-            CreditTxType.GAME_REWARD, CreditTxType.PERK_SPEND, CreditTxType.REFUND, CreditTxType.GAME_REWARD,
-        )
-        assertThat(ledger.map { it.amount }).containsExactly(100, -30, 30, 20)
-        assertThat(ledger[2].perkActivationId).isEqualTo(activation.id)
-        assertThat(ledger[3].gameId).isEqualTo(gameId)
+        assertThat(ledger.map { it.type })
+            .containsExactly(CreditTxType.GAME_REWARD, CreditTxType.PERK_SPEND, CreditTxType.GAME_REWARD)
+        assertThat(ledger.map { it.amount }).containsExactly(100, -30, 20)
+        assertThat(ledger[1].perkActivationId).isEqualTo(activation.id)
+        assertThat(ledger[2].gameId).isEqualTo(gameId)
         assertBalanceChain(ledger)
     }
 
     @Test
-    fun `full lifecycle - cancelled game refunds perk and pays no reward`() {
+    fun `full lifecycle - cancelled game returns the card and pays no reward`() {
         ensurePerk()
         val user = newUser("flx")
         val roomId = newRoom(user)
@@ -445,18 +494,14 @@ class PerkSettlementServiceIntegrationTest {
         rewardSettlementService.settle(gameId, null) // cancelled — no winner
 
         val settled = perkActivationRepository.findByGameId(gameId).single()
-        assertThat(settled.status).isEqualTo(PerkActivationStatus.REFUNDED)
+        assertThat(settled.status).isEqualTo(PerkActivationStatus.RETURNED)
         assertThat(settled.settledAt).isNotNull()
-        assertThat(walletService.balance(user)).isEqualTo(100)
+        assertThat(ownedCards(user)).hasSize(1)
+        assertThat(walletService.balance(user)).isEqualTo(70)
 
         val ledger = ledgerInOrder(user)
-        assertThat(ledger).hasSize(3)
-        assertThat(ledger.map { it.type })
-            .containsExactly(CreditTxType.GAME_REWARD, CreditTxType.PERK_SPEND, CreditTxType.REFUND)
-        assertThat(ledger.map { it.amount }).containsExactly(100, -30, 30)
-        assertThat(ledger[2].perkActivationId).isEqualTo(activation.id)
-        // no game reward was paid: the only GAME_REWARD row is the test seed (gameId == null)
-        assertThat(ledger.filter { it.type == CreditTxType.GAME_REWARD && it.gameId != null }).isEmpty()
+        assertThat(ledger.map { it.type }).containsExactly(CreditTxType.GAME_REWARD, CreditTxType.PERK_SPEND)
+        assertThat(ledger[1].perkActivationId).isEqualTo(activation.id)
         assertBalanceChain(ledger)
     }
 
@@ -545,13 +590,14 @@ class PerkSettlementServiceIntegrationTest {
     }
 
     @Test
-    fun `wolf pick that took effect plus wolf-voided immunity - pick CONSUMED, immunity REFUNDED +30`() {
+    fun `wolf pick that took effect plus a wolf's untriggered card - pick CONSUMED, card RETURNED, no coins back`() {
         ensurePerk(); ensureRolePickPerk()
         val user = newUser("rp")
         val roomId = newRoom(user)
         val gameId = nextGameId()
         fund(user, 100)
-        perkService.activate(user, roomId, PERK_NIGHT1_IMMUNITY) // -30
+        perkService.buy(user, roomId, PERK_NIGHT1_IMMUNITY, java.util.UUID.randomUUID().toString()) // -30
+        perkService.choose(user, roomId, listOf(PERK_NIGHT1_IMMUNITY))
         val pick = perkActivationRepository.save(
             PerkActivation(roomId = roomId, userId = user, perkCode = "ROLE_PICK_WOLF", pricePaid = 20),
         )
@@ -565,8 +611,8 @@ class PerkSettlementServiceIntegrationTest {
 
         val rows = perkActivationRepository.findByGameId(gameId).associateBy { it.perkCode }
         assertThat(rows.getValue("ROLE_PICK_WOLF").status).isEqualTo(PerkActivationStatus.CONSUMED)
-        assertThat(rows.getValue(PERK_NIGHT1_IMMUNITY).status).isEqualTo(PerkActivationStatus.REFUNDED)
-        assertThat(walletService.balance(user)).isEqualTo(80) // 100 -30 -20 +30
-        assertThat(refundRows(user).single().amount).isEqualTo(30)
+        assertThat(rows.getValue(PERK_NIGHT1_IMMUNITY).status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(walletService.balance(user)).isEqualTo(50) // 100 -30 -20
+        assertThat(refundRows(user)).isEmpty()
     }
 }

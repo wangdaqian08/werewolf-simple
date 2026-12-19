@@ -625,7 +625,7 @@ class FlywayMigrationsIntegrationTest {
 
     @Test
     fun `V50 sells vote insight to many players of a room, once each, and keeps other perks one per room`() {
-        flyway().migrate()
+        flyway("50").migrate() // V52 drops the one-per-room index (the draw replaces it)
         fun activation(user: String, code: String, game: String = "1") =
             "INSERT INTO perk_activations (room_id, game_id, user_id, perk_code, price_paid) VALUES (1, $game, '$user', '$code', 150)"
         fun spend(user: String) =
@@ -656,6 +656,47 @@ class FlywayMigrationsIntegrationTest {
             // every other room perk is still one per room
             exec(activation("host", "NIGHT1_IMMUNITY", game = "NULL"))
             assertThatThrownBy { exec(activation("p1", "NIGHT1_IMMUNITY", game = "NULL")) }.hasMessageContaining("ux_one_active_perk_per_room")
+        }
+    }
+
+    @Test
+    fun `V52 puts cards chosen in a waiting room back to their owners`() {
+        flyway("51").migrate()
+        fun row(id: Int, game: String, code: String, status: String = "ACTIVE") =
+            "INSERT INTO perk_activations (id, room_id, game_id, user_id, perk_code, status, price_paid) " +
+                "VALUES ($id, 1, $game, 'p1', '$code', '$status', 20)"
+        sql {
+            exec("INSERT INTO users (user_id, nickname) VALUES ('host', 'host'), ('p1', 'p1')")
+            exec("INSERT INTO rooms (room_id, room_code, host_user_id, total_players) VALUES (1, '101', 'host', 6)")
+            exec("INSERT INTO games (game_id, room_id, host_user_id) VALUES (1, 1, 'host')")
+            exec("INSERT INTO perks (perk_code, name, description, price_credits) SELECT 'ROLE_PICK_WOLF', 'w', 'd', 20 " +
+                "WHERE NOT EXISTS (SELECT 1 FROM perks WHERE perk_code = 'ROLE_PICK_WOLF')")
+            exec(row(101, "NULL", "NIGHT1_POISON_IMMUNITY")) // chosen, room not started → back to the owner
+            exec(row(102, "1", "NIGHT1_KNIFE_IMMUNITY")) // in a running game → left for settlement
+            exec(row(103, "NULL", "ROLE_PICK_WOLF")) // a role pick → untouched (still refunded in coins)
+        }
+        flyway().migrate()
+        sql {
+            fun read(id: Int): Pair<String, Any?> = createStatement().use { st ->
+                st.executeQuery("SELECT status, room_id FROM perk_activations WHERE id = $id").use { rs ->
+                    rs.next(); rs.getString(1) to rs.getObject(2)
+                }
+            }
+            assertThat(read(101)).isEqualTo("OWNED" to null)
+            assertThat(read(102)).isEqualTo("ACTIVE" to 1)
+            assertThat(read(103)).isEqualTo("ACTIVE" to 1)
+            // Several players may now choose the same card in one room; new statuses are accepted.
+            exec("INSERT INTO perk_activations (room_id, user_id, perk_code, status, price_paid) VALUES (1, 'host', 'NIGHT1_KNIFE_IMMUNITY', 'ACTIVE', 30)")
+            exec("INSERT INTO perk_activations (room_id, user_id, perk_code, status, price_paid) VALUES (NULL, 'host', 'NIGHT1_KNIFE_IMMUNITY', 'RETURNED', 0)")
+            assertThatThrownBy {
+                exec("INSERT INTO perk_activations (room_id, user_id, perk_code, status, price_paid) VALUES (1, 'host', 'NIGHT1_IMMUNITY', 'LOST', 0)")
+            }.hasMessageContaining("perk_activations_status_check")
+            createStatement().use { st ->
+                st.executeQuery("SELECT description FROM perks WHERE perk_code = 'NIGHT1_IMMUNITY'").use { rs ->
+                    rs.next()
+                    assertThat(rs.getString(1)).contains("留到下一局").doesNotContain("狼人，游戏结束后自动退还")
+                }
+            }
         }
     }
 }

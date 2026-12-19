@@ -130,7 +130,7 @@ data class GameConfig(
     val witchSelfSaveAllowed: Boolean = true,
 
     /**
-     * Whether players may activate paid perks (e.g. first-night immunity) in
+     * Whether players may buy and use perk cards (e.g. first-night immunity) in
      * this room. Host-controlled fairness toggle; default on.
      */
     val perksAllowed: Boolean = true,
