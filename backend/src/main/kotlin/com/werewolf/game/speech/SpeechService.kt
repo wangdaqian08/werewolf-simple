@@ -15,6 +15,7 @@ import com.werewolf.model.GamePhase
 import com.werewolf.model.GamePlayer
 import com.werewolf.model.SheriffElection
 import com.werewolf.model.VotingSubPhase
+import com.werewolf.model.currentSpeechOrder
 import com.werewolf.repository.GameRepository
 import com.werewolf.repository.SheriffCandidateRepository
 import com.werewolf.repository.SpeechTurnStore
@@ -231,7 +232,7 @@ class SpeechService(
 
     private fun sheriffSpeech(election: SheriffElection): Speech? {
         if (sheriffService.currentSpeakerId(election) == null) return null // order not drawn yet
-        val order = election.speakingOrder?.split(",")?.filter { it.isNotBlank() } ?: return null
+        val order = election.currentSpeechOrder()
         val quit = sheriffCandidateRepository.findByElectionId(election.id ?: error("Election has no ID"))
             .filter { it.status == CandidateStatus.QUIT }.map { it.userId }.toSet()
         return Speech(SpeechStage.SHERIFF, order, election.currentSpeakerIdx, quit)

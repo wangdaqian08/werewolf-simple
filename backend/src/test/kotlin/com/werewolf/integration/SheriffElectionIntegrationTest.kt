@@ -252,7 +252,7 @@ class SheriffElectionIntegrationTest {
     // ── Test 2: Tie then appoint ──────────────────────────────────────────────
 
     @Test
-    fun `sheriff election - tied vote, host appoints, sheriffUserId is set`() {
+    fun `sheriff election - tied vote, tied again in the re-vote, host appoints, sheriffUserId is set`() {
         val (host, g1, g2, g3, g4, g5, roomId) = setupSheriffRoom("SE2")
         val allPlayers = listOf(host, g1, g2, g3, g4, g5)
         val gameId = startGameAndOpenSheriffElection(host, allPlayers, roomId)
@@ -289,7 +289,16 @@ class SheriffElectionIntegrationTest {
         assertThat(action(g4.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
         assertThat(action(g5.token, gameId, "SHERIFF_VOTE", g2.userId).statusCode).isEqualTo(HttpStatus.OK)
 
-        // TIED: host reveals result
+        // First tie: the tied candidates speak again, then the same voters vote again.
+        assertThat(action(host.token, gameId, "SHERIFF_REVEAL_RESULT").statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase).isEqualTo(ElectionSubPhase.SPEECH)
+        advanceSpeechUntilVoting(host.token, gameId)
+        assertThat(action(host.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(g3.token, gameId, "SHERIFF_VOTE", g2.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(g4.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(g5.token, gameId, "SHERIFF_VOTE", g2.userId).statusCode).isEqualTo(HttpStatus.OK)
+
+        // TIED again: host reveals result
         assertThat(action(host.token, gameId, "SHERIFF_REVEAL_RESULT").statusCode).isEqualTo(HttpStatus.OK)
         val tiedElection = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
         assertThat(tiedElection.subPhase).isEqualTo(ElectionSubPhase.TIED)

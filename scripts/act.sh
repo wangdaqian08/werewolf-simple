@@ -42,13 +42,13 @@
 #     SHERIFF_CAMPAIGN          run for sheriff
 #     SHERIFF_PASS              opt out (SIGNUP phase)
 #     SHERIFF_QUIT              candidate drops out before speeches start (SIGNUP phase)
-#     SHERIFF_QUIT_CAMPAIGN     candidate drops out DURING their own speech (SPEECH phase)
+#     SHERIFF_QUIT_CAMPAIGN     candidate drops out DURING the speeches (SPEECH phase; in round 2 only a tied candidate)
 #     SHERIFF_VOTE              vote for sheriff candidate   (requires --target)
 #     SHERIFF_ABSTAIN           abstain from sheriff vote
 #     SHERIFF_CONFIRM_VOTE      confirm sheriff vote (no-op; vote already submitted)
 #     SHERIFF_START_SPEECH      host advances to SPEECH sub-phase
 #     SHERIFF_REVEAL_RESULT     host reveals election result
-#     SHERIFF_APPOINT           host appoints sheriff after tied vote  (requires --target)
+#     SHERIFF_APPOINT           host appoints sheriff after a tied re-vote (round 2)  (requires --target)
 #     SHERIFF_SET_SPEECH_ORDER  host sets the first speaker + direction before the first speech
 #                               (requires --target and --payload '{"direction":"CLOCKWISE"}' or COUNTER_CLOCKWISE)
 #
@@ -110,7 +110,7 @@
 #   ./scripts/act.sh KNIGHT_DUEL <knight-nick> --target 4         # knight duels seat 4 (day, once per game)
 #   ./scripts/act.sh SHERIFF_QUIT <nick>                          # candidate drops out (SIGNUP)
 #   ./scripts/act.sh SHERIFF_QUIT_CAMPAIGN <nick>                 # candidate quits mid-speech (SPEECH)
-#   ./scripts/act.sh SHERIFF_APPOINT --target 3                   # host appoints seat 3 after tie
+#   ./scripts/act.sh SHERIFF_APPOINT --target 3                   # host appoints seat 3 after a tied re-vote
 #   ./scripts/act.sh SHERIFF_SET_SPEECH_ORDER HOST --target 7 --payload '{"direction":"COUNTER_CLOCKWISE"}'   # host: seat 7 first, seats going down
 # =============================================================================
 

@@ -161,6 +161,19 @@ button.seat{cursor:pointer}
   .dg .out{display:none}
 }
 .gallery .speech{margin:6px 0 4px}
+/* screen 6: re-vote list, tally columns */
+.seclabel{margin:8px 16px 4px;font-size:12px;letter-spacing:2px;color:var(--muted)}
+.vlist{display:flex;flex-direction:column;gap:6px;padding:0 14px}
+.vrow{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 12px;background:var(--card);border:1px solid var(--border-l);border-radius:10px;font:inherit;text-align:left;cursor:pointer;color:var(--text)}
+.vrow.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(160,120,48,.25)}
+.vrow .av,.winner .av{width:34px;height:34px;border-radius:50%;background:var(--paper);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:14px}
+.vrow .vtxt{flex:1;display:flex;flex-direction:column}.vrow small{color:var(--muted);font-size:12px}
+.vrow .ck{width:24px;height:24px;border-radius:50%;background:var(--gold);color:#fff;display:flex;align-items:center;justify-content:center}
+.voted{text-align:center;color:var(--green);font-weight:700;margin-right:62px}
+.progress{text-align:center;color:var(--muted);font-size:13px;margin-right:62px}
+.vcols{display:flex;gap:6px;padding:0 14px}.vcol{flex:1;background:var(--card);border:1px solid var(--border-l);border-radius:8px;padding:6px;font-size:12px;text-align:center}
+.vcol.win{border-color:var(--gold)}.vcol .vh{font-weight:700;margin-bottom:4px}.vcol .vh b{display:block;font-family:'Noto Serif SC',serif;font-size:22px;color:var(--gold)}.vcol .vh b.ab{color:var(--muted)}
+.sole{text-align:center;padding:16px}.sole h3{margin:4px 0 10px}.winner{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;background:var(--card);border:1px solid var(--gold);border-radius:12px}.winner small{color:var(--gold)}
 .gallery h3{font-size:15px;margin:16px 0 2px}
 </style>
 </head>
@@ -221,6 +234,50 @@ button.seat{cursor:pointer}
     <div class="grid" style="padding-top:4px"><div class="seat"><b>1</b>阿明</div><div class="seat"><b>2</b>大雄</div><div class="seat"><b>3</b>靜香</div><div class="seat"><b>5</b>小明</div></div>
   </div></div>
   <p class="cap">現在右上角顯示 <span class="strike">0:00</span>，改後留空。太陽和弧線也拿掉。</p>
+
+  <h2>六、警長競選平票（第二輪）</h2>
+  <p>和放逐投票平票一樣：第一次平票，平票的候選人按座位號再發言一次，然後自動重新投票，只能投平票的人；第二次平票才由房主指定。</p>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="stRoles">
+    <button data-role="host">房主（1號，不競選）</button>
+    <button data-role="tied">平票的候選人（5號）</button>
+    <button data-role="other">沒進平票的候選人（11號）</button>
+    <button data-role="voter">投票的玩家（4號）</button>
+  </div>
+  <div class="ctl-label">哪一步</div>
+  <div class="ctl" id="stSteps">
+    <button data-step="speech">① 平票發言</button>
+    <button data-step="revote">② 重新投票</button>
+    <button data-step="tied">③ 再次平票 → 房主指定</button>
+    <button data-step="abstain">首輪無人投票 → 直接重投</button>
+  </div>
+  <div class="phone" id="stPhone"><div class="screen" id="stScreen"></div><div class="fab" aria-hidden="true">🔈</div></div>
+  <p class="cap">首輪 5號、8號 各 2 票。重投只有 5號、8號 可以選；11號 也是候選人，所以仍不能投票，也不能被選。</p>
+
+  <h3 style="margin-top:14px">情況 → 每個人看到什麼</h3>
+  <table class="m" id="stTable">
+    <tr><th>情況</th><th>誰</th><th>中文</th><th>English</th></tr>
+    <tr><td rowspan="4">首輪平票 → 平票發言</td><td>所有人，頂部</td><td>👮‍♂️ 競選演講<br>🔁 第二輪投票 · PK：5號 · 8號</td><td>👮‍♂️ Campaign Speeches<br>🔁 Round 2 · PK: Seat 5 · Seat 8</td></tr>
+    <tr><td>所有人，發言卡片</td><td colspan="2">和競選發言同一張卡片，順序條只有平票的人（座位號從小到大）</td></tr>
+    <tr><td>平票的候選人，頁腳</td><td>⚠ 退出競選將失去警長投票權。<br>[退出競選]</td><td>⚠ Quitting forfeits your right to vote for sheriff.<br>[Quit Campaign]</td></tr>
+    <tr><td>其他人（房主、投票的玩家、沒進平票的候選人），頁腳</td><td>[平票發言中]（不能點）</td><td>[Tie-break speeches] (disabled)</td></tr>
+    <tr><td rowspan="6">重新投票</td><td>所有人，頂部</td><td>👮‍ 投票選警長<br>🔁 第二輪投票 · PK：5號 · 8號<br>演講結束，選出你心中的警長。<br>候選人 (2)</td><td>👮‍ Vote for Sheriff<br>🔁 Round 2 · PK: Seat 5 · Seat 8<br>Speeches are over — pick the sheriff you want.<br>Candidates (2)</td></tr>
+    <tr><td>投票的玩家</td><td>[確認投票] [放棄投票]</td><td>[Confirm Vote] [Give Up Vote]</td></tr>
+    <tr><td>平票的候選人、沒進平票的候選人</td><td>[候選人不參與投票]（不能點）</td><td>[Candidates can't vote] (disabled)</td></tr>
+    <tr><td>平票發言時退水的人</td><td>[已放棄投票]（不能點）<br>5號 已退出競選。</td><td>[Vote forfeited] (disabled)<br>Seat 5 quit the campaign.</td></tr>
+    <tr><td>房主</td><td>3/6 已投票 [揭曉結果]</td><td>3/6 voted [Reveal Result]</td></tr>
+    <tr><td>投完以後</td><td>✓ 已投票 — 小明 ／ ✓ 已棄票</td><td>✓ Voted — 小明 ／ ✓ Abstained</td></tr>
+    <tr><td>重投有一人最多票</td><td>所有人</td><td colspan="2">和現在的「警長當選」畫面一樣，票數是重投的票</td></tr>
+    <tr><td rowspan="2">重投再次平票，或重投無人投票</td><td>所有人</td><td>👮‍ 平票 — 主持人指定<br>平票 — 主持人指定警長<br>（重投的票）</td><td>👮‍ Tie — Host Appoints<br>Tie — the host appoints the sheriff<br>(the re-vote's votes)</td></tr>
+    <tr><td>房主 ／ 其他人</td><td>指定警長：只列重投平票的人（重投無人投票時：重投的全部候選人）[確認任命] ／ [等待主持人指定]</td><td>Appoint Sheriff: only the re-vote's tied (no re-vote votes: every re-vote candidate) [Appoint Sheriff] ／ [Waiting for host…]</td></tr>
+    <tr><td>首輪無人投票（全部棄票）</td><td>所有人</td><td colspan="2">不發言，直接進入「重新投票」，PK 是全部候選人：🔁 第二輪投票 · PK：5號 · 8號 · 11號</td></tr>
+    <tr><td>平票發言時退水，只剩一個平票的人</td><td>所有人</td><td>警長當選 … 唯一候選人，自動當選</td><td>Sheriff elected … Only candidate: elected without a vote</td></tr>
+    <tr><td rowspan="2">復盤（遊戲結束後）</td><td>第一輪</td><td>〔警長〕平票，進入第二輪 ＋ 第一輪的票</td><td>[Sheriff] Tie — round 2 + round 1's votes</td></tr>
+    <tr><td>第二輪</td><td>〔警長〕小明 當選 ／ 平票，房主指定 小明 當警長（和現在一樣）</td><td>[Sheriff] 小明 elected ／ Tie — host appoints 小明 as sheriff (as now)</td></tr>
+    <tr><td>遊戲記錄（遊戲中）</td><td>所有人</td><td colspan="2">只有最後一輪（和放逐投票一樣）</td></tr>
+    <tr><td>投票傾向</td><td>買了的人</td><td colspan="2">只有重投的票（和放逐 PK 一樣，第一輪的票在重投開始時刪掉）</td></tr>
+  </table>
+  <p class="cap">新文字只有一條：「平票，進入第二輪」／「Tie — round 2」（復盤）。其他都是現有的文字。</p>
 
   <h2>這一版新加的</h2>
   <ul>
@@ -483,10 +540,65 @@ document.getElementById('pkScreen').addEventListener('click', e => { const t = e
 document.getElementById('pkRoles').addEventListener('click', e => { if (e.target.dataset.role) { pkRole = e.target.dataset.role; drawPk(); } });
 document.getElementById('pkReset').onclick = pkReset;
 
-function drawAll(){ drawDay(); drawSh(); drawPk(); }
+// ── Screen 6: tied sheriff election, round 2 (seat 5 and 8 tied; 11 ran but is out of the tie) ──
+const ST_TIED = [5, 8], ST_ALL = [5, 8, 11];
+var st; let stRole = 'voter', stStep = 'speech';
+function stReset(){ st = { phase:'waiting', order:ST_TIED, quit:[], idx:0, remainingMs:0, endedNote:'', pick:null, voted:null, appoint:null }; drawSt(); }
+function stRow(seat, sub, selected, on){
+  return `<button class="vrow ${selected ? 'sel' : ''}" ${on ? `data-vpick="${seat}"` : 'tabindex="-1"'}><span class="av">${nameOf(seat)[0]}</span><span class="vtxt"><b>${seat}號 · ${nameOf(seat)}</b><small>${sub}</small></span>${selected ? '<span class="ck">✓</span>' : ''}</button>`;
+}
+function drawSt(){
+  setRoles('stRoles', stRole);
+  document.querySelectorAll('#stSteps button').forEach(b => b.setAttribute('aria-pressed', b.dataset.step === stStep));
+  const me = { host: HOST, tied: 5, other: 11, voter: 4 }[stRole], isHost = stRole === 'host';
+  const pool = stStep === 'abstain' ? ST_ALL : ST_TIED;
+  const banner = `<div class="banner gold"><span>🔁 第二輪投票 · PK <b>${pool.map(x => x + '號').join(' · ')}</b></span></div>`;
+  const hdr = chip => `<header class="hdr"><div class="pill">${chip}</div><span class="lang">EN</span><span style="display:flex;gap:6px"><span class="tb">🔒 身份</span><span class="tb">⚡ 行動</span></span></header>`;
+  let body = '', footer = '';
+  if (stStep === 'speech') {
+    const inTie = ST_TIED.includes(me) && !st.quit.includes(me) && st.phase !== 'done';
+    body = hdr('👮‍♂️ 競選演講') + banner + cardHtml(st, { live:true, me, isHost, canAct: isHost || me === st.order[st.idx] }) + '<div class="spacer"></div>';
+    footer = st.phase === 'done' ? '<p class="footer-hint">進入重新投票…</p>' : inTie
+      ? `<div class="quit-warning">⚠ 退出競選將失去警長投票權。</div><div class="row clear"><button class="btn btn-danger" data-stquit>退出競選</button></div>`
+      : `<div class="row clear"><button class="btn btn-secondary" disabled>平票發言中</button></div>`;
+  } else if (stStep === 'revote' || stStep === 'abstain') {
+    const canVote = stRole === 'voter' || stRole === 'host';
+    const rows = pool.map(s => stRow(s, st.voted === s ? '已投票 ✓' : st.pick === s ? '已選擇 ✓' : '候選人', (st.voted ?? st.pick) === s, canVote && !st.voted)).join('');
+    body = hdr('👮‍ 投票選警長') + banner + `<p class="cap" style="margin:0 16px">演講結束，選出你心中的警長。</p><div class="seclabel">候選人 (${pool.length})</div><div class="vlist">${rows}</div><div class="spacer"></div>`;
+    if (st.voted) footer = `<div class="voted">✓ 已投票 — ${nameOf(st.voted)}</div>`;
+    else if (canVote) footer = `<div class="row clear"><button class="btn btn-gold" data-stvote ${st.pick ? '' : 'disabled'}>確認投票</button><button class="btn btn-secondary">放棄投票</button></div>`;
+    else footer = `<div class="row clear"><button class="btn btn-secondary" disabled>候選人不參與投票</button></div>`;
+    if (isHost) footer += `<div class="progress">3/6 已投票</div><div class="row clear"><button class="btn btn-primary">揭曉結果</button></div>`;
+  } else if (stStep === 'sole') {
+    body = hdr('👮‍ 警長產生') + `<div class="sole"><div style="font-size:40px">🏅</div><h3>警長當選</h3><div class="winner"><span class="av">${nameOf(8)[0]}</span><b>${nameOf(8)}</b><small>⭐ 警長</small></div><p class="cap">唯一候選人，自動當選</p><p class="cap">5號 在平票發言時退出競選，只剩 8號。</p></div><div class="spacer"></div>`;
+    footer = isHost ? `<div class="row clear"><button class="btn btn-gold">顯示結果</button></div>` : `<div class="row clear"><button class="btn btn-secondary" disabled>等待主持人繼續</button></div>`;
+  } else {
+    const cols = ST_TIED.map(s => `<div class="vcol win"><div class="vh">${s}號<br>${nameOf(s)}<b>2</b></div><div>${s === 5 ? '2號<br>4號' : '6號<br>7號'}</div></div>`).join('')
+      + `<div class="vcol"><div class="vh">棄票<br>&nbsp;<b class="ab">0</b></div><div class="off">無</div></div>`;
+    body = hdr('👮‍ 平票 — 主持人指定') + `<div class="banner gold"><span><b>平票 — 主持人指定警長</b></span></div><div class="vcols">${cols}</div><div class="spacer"></div>`;
+    if (isHost) {
+      body += `<div class="seclabel">指定警長</div><div class="vlist">${ST_TIED.map(s => stRow(s, '', st.appoint === s, true)).join('')}</div>`;
+      footer = `<div class="row clear"><button class="btn btn-primary" ${st.appoint ? '' : 'disabled'}>確認任命</button></div>`;
+    } else footer = `<div class="row clear"><button class="btn btn-secondary" disabled>等待主持人指定</button></div>`;
+  }
+  document.getElementById('stScreen').innerHTML = body + `<footer class="footer">${footer}</footer>`;
+  st.fx = null;
+}
+document.getElementById('stScreen').addEventListener('click', e => {
+  const t = e.target.closest('[data-act],[data-stquit],[data-vpick],[data-stvote]'); if (!t) return;
+  if ('stquit' in t.dataset) stStep = 'sole';
+  else if (t.dataset.vpick) { if (stStep === 'tied') st.appoint = +t.dataset.vpick; else st.pick = +t.dataset.vpick; }
+  else if ('stvote' in t.dataset) st.voted = st.pick;
+  else cardAct(st, t.dataset.act);
+  drawSt();
+});
+document.getElementById('stRoles').addEventListener('click', e => { if (e.target.dataset.role) { stRole = e.target.dataset.role; stReset(); } });
+document.getElementById('stSteps').addEventListener('click', e => { if (e.target.dataset.step) { stStep = e.target.dataset.step; stReset(); } });
+
+function drawAll(){ drawDay(); drawSh(); drawPk(); drawSt(); }
 // one timer for all screens; only the digits are rewritten, not the whole screen
 setInterval(() => {
-  for (const [st, draw, id] of [[day, drawDay, 'dayScreen'], [sh, drawSh, 'shScreen'], [pk, drawPk, 'pkScreen']]) {
+  for (const [st, draw, id] of [[day, drawDay, 'dayScreen'], [sh, drawSh, 'shScreen'], [pk, drawPk, 'pkScreen'], [window.st, drawSt, 'stScreen']]) {
     if (st.phase !== 'running') continue;
     st.remainingMs -= 200 * (fast ? 10 : 1);
     if (st.remainingMs <= 0) { advance(st, `${st.order[st.idx]}號 時間到`); draw(); continue; }
@@ -515,7 +627,7 @@ const G = [
 ];
 document.getElementById('gallery').innerHTML = G.map(([t, st, views]) =>
   `<h3>${t}</h3>` + views.map(([v, l]) => `<p class="cap">${l}</p>${cardHtml(st, v)}`).join('')).join('');
-dayReset(); shReset(); pkReset();
+dayReset(); shReset(); pkReset(); stReset();
 </script>
 </body>
 </html>

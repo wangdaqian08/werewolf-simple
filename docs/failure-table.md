@@ -174,6 +174,40 @@ Rule: only votes every player has already seen, and nothing but the round count 
 | rule | Order of a player's votes | Oldest first | `BE/integration/VoteInsightServiceIntegrationTest.kt › a player's votes come oldest first - sheriff election, then each day` |
 | rule | A tied (PK) day | Only the re-vote shows | ACCEPTED (owner 2026-12-18) — keep as it is: existing code deletes the first round when the re-vote starts |
 
+## Sheriff election, second round — `backend/.../service/SheriffService.kt` (`revealResult`, `appoint`, `quitCampaign`, `onPlayerDeclaredOut`), `game/speech/SpeechService.kt` (stage `SHERIFF`)
+
+Rule: a first tie (or a first round with no votes) never elects and never goes to the host: the round-1 votes are deleted, the tied candidates speak again in seat order and then the same voters vote again, only for them; only the re-vote can end in `TIED` (host appoints, from the re-vote's candidates). Every other event in round 2 does what it does in round 1.
+
+Links:
+
+- State: `sheriff_elections.pk_candidate_user_ids` (V54), null in round 1; in round 2 it is also the speech order, so `speaking_order` keeps the round-1 order that marks a speech-quitter. Sent to the client as `sheriffElection.pkCandidates`, the same name as the exile PK (`votingPhase.pkCandidates`).
+- Screen: `SheriffElection.vue` (round-2 banner `vote.round2` + `vote.pk`, the tied-only vote list, footer `speech.pkInProgress`); `GameView.vue` remounts it per round. Prototype: `design/speech-countdown-prototype.html` section 六.
+- Review: `GameReview.vue` / `PlayerReview.vue` show round 1 as `sheriff.tieRound2`; `ActionLogDrawer.vue` keeps the last round of the day. `GameStateLogger` waits on the round-2 speaker. `/help` flow text. Mocks + debug panel (`Round 2` buttons). `e2e/real/helpers/flow-drivers.ts`, `invariants.ts`.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | A write in the reveal fails | Nothing changes: round 1 stays open with its votes | N/A — the reveal is one transaction inside the dispatcher; a failure rolls back every write |
+| slow | A round-1 vote arrives after the tie speeches started | Refused; it does not count in the re-vote | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a vote sent during the tie speeches is refused` |
+| order | The last tie speech runs out after the host force-ended it | The re-vote opens once; the late expiry changes nothing | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the last tie speech ending opens the re-vote by itself` |
+| teardown | A page reloads in round 2 | The state carries the tied candidates, the speaker and who can vote | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a reload in round 2 gets the tied candidates, the speaker and who can vote from the state` |
+| two-at-once | The tie speaker quits while the countdown runs | The turn passes once, to the next tied candidate | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the current tie speaker quitting passes the turn on, as in round 1` |
+| wrong-caller | A candidate votes in the re-vote, or a voter picks a candidate outside the tie | Refused | `BE/integration/SheriffTieRevoteIntegrationTest.kt › in the re-vote the same voters vote, only for a tied candidate` |
+| wrong-caller | A candidate outside the tie withdraws in round 2 | Refused: there is nothing left to withdraw from | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a candidate outside the tie cannot withdraw in round 2` |
+| wrong-caller | The host appoints a candidate who was out of the re-vote | Refused | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a re-vote with no votes goes to the host, who may appoint only a candidate of that re-vote` |
+| rule | First tie | Votes deleted; the tied candidates speak in seat order | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a first tie clears the votes and the tied candidates speak again in seat order` |
+| rule | One leader in the re-vote | Elected | `BE/integration/SheriffTieRevoteIntegrationTest.kt › one leader in the re-vote is elected` |
+| rule | A second tie | `TIED`; the host may appoint only a candidate tied in the re-vote | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a second tie goes to the host, who may appoint only a candidate tied in the re-vote` |
+| rule | A first round with no votes | No speeches; the re-vote opens at once for every running candidate | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a first round with no votes opens the re-vote at once for every running candidate` |
+| rule | A tied candidate withdraws and one is left | That one is elected at once | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a tied candidate who withdraws during the tie speeches leaves the other elected at once` |
+| rule | A tied candidate withdraws and two are left | The speeches go on | `BE/integration/SheriffTieRevoteIntegrationTest.kt › with three tied, one withdrawing leaves the speeches going` |
+| rule | A wolf self-destructs in round 2 | The election ends, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a wolf self-destructing in round 2 ends the election as in round 1` |
+| rule | The host declares the speaking tied candidate out | The turn passes on, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out the speaking tied candidate passes the turn, as in round 1` |
+| rule | The host declares a voter out in the re-vote | Their vote is dropped, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out a voter in the re-vote drops their vote, as in round 1` |
+| rule | The action log and 復盤 | Round 1 with no winner, then round 2 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the action log has round 1 with no winner, then round 2` |
+| rule | 投票倾向 after a tied election | Only the re-vote shows: round 1 is deleted when the re-vote opens (as a PK day, ACCEPTED by the owner 2026-12-18 for the exile vote) | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a first tie clears the votes and the tied candidates speak again in seat order` |
+| rule | The screen in round 2 | Banner with the tied seats; only they can be picked; candidates cannot vote | `FE/sheriffElection.test.ts › round 2: the banner lists the tied seats and only they can be voted for` |
+| rule | The tie speeches | Only a tied candidate has 退出競選; everyone else sees 平票發言中 | `FE/sheriffElection.test.ts › round 2 tie speeches: only a tied candidate may quit, everyone else sees the tie-break hint` |
+
 ## Notes store — `backend/.../service/GameNotesService.kt`
 
 Rule: one note per author, target and day, kept in memory. Only the author reads it. A note is stored under the day the client says it was written on, and only today or the day that just ended can be written.

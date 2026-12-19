@@ -31,6 +31,16 @@
       </div>
     </div>
 
+    <!-- Round 2 after a tie: the same banner as the exile PK -->
+    <div
+      v-if="pkStage && (election.subPhase === 'VOTING' || election.currentSpeakerId)"
+      class="revote-banner"
+      data-testid="sheriff-round2-banner"
+    >
+      {{ $t('vote.round2') }}
+      {{ $t('vote.pk', { seats: pkStage.map((id) => seatText(id)).join(' · ') }) }}
+    </div>
+
     <!-- ── SIGNUP ── -->
     <!--
       Identities are deliberately hidden during SIGNUP: who joined the campaign
@@ -200,6 +210,14 @@
             {{ $t('sheriff.quitCampaign') }}
           </button>
         </template>
+        <button
+          v-else-if="pkStage"
+          class="btn btn-secondary"
+          data-testid="sheriff-pk-speech-hint"
+          disabled
+        >
+          {{ $t('speech.pkInProgress') }}
+        </button>
         <button v-else class="btn btn-secondary" disabled>
           {{ $t('sheriff.waitingForVote') }}
         </button>
@@ -213,12 +231,13 @@
       </div>
 
       <div class="section-label">
-        {{ $t('sheriff.candidates', { n: runningCandidates.length }) }}
+        {{ $t('sheriff.candidates', { n: ballotCandidates.length }) }}
       </div>
       <div class="vote-list">
         <div
-          v-for="c in runningCandidates"
+          v-for="c in ballotCandidates"
           :key="c.userId"
+          data-testid="sheriff-vote-row"
           :class="{
             'vote-row-selected':
               !election.abstained && (election.myVote ?? selectedId) === c.userId,
@@ -275,7 +294,7 @@
             <span v-if="election.myVote">
               {{
                 $t('sheriff.voted', {
-                  name: runningCandidates.find((c) => c.userId === election.myVote)?.nickname,
+                  name: ballotCandidates.find((c) => c.userId === election.myVote)?.nickname,
                 })
               }}
             </span>
@@ -414,6 +433,7 @@
           <div
             v-for="c in tiedCandidates"
             :key="c.userId"
+            data-testid="sheriff-appoint-row"
             :class="{ 'vote-row-selected': appointTarget === c.userId }"
             class="vote-row"
             @click="appointTarget = c.userId"
@@ -634,8 +654,17 @@ const teammatePlayers = computed(() =>
   (props.players ?? []).filter((p) => props.wolfTeammates?.includes(p.userId)),
 )
 
+// Round 2 after a tie (backend decides): the re-vote's candidates. Null in round 1.
+const pkStage = computed(() => props.election.pkCandidates ?? null)
+
+// A running candidate still in the race: in round 2 only a tied one may withdraw.
 const iAmCandidate = computed(() =>
-  props.election.candidates.some((c) => c.userId === props.myUserId && c.status === 'RUNNING'),
+  props.election.candidates.some(
+    (c) =>
+      c.userId === props.myUserId &&
+      c.status === 'RUNNING' &&
+      (!pkStage.value || pkStage.value.includes(c.userId)),
+  ),
 )
 
 const myCandidateStatus = computed(
@@ -649,6 +678,11 @@ const cannotVoteReason = computed<'CANDIDATE' | 'QUIT_SPEECH' | null>(() => {
 
 const runningCandidates = computed(() =>
   props.election.candidates.filter((c) => c.status === 'RUNNING'),
+)
+
+// Who can be voted for: every running candidate, or only the tied ones in round 2.
+const ballotCandidates = computed(() =>
+  runningCandidates.value.filter((c) => !pkStage.value || pkStage.value.includes(c.userId)),
 )
 
 const quitCandidates = computed(() =>
@@ -771,6 +805,18 @@ const phaseChipLabel = computed(() => {
 </script>
 
 <style scoped>
+/* Round-2 banner: same look as the exile PK banner (VotingPhase .revote-banner). */
+.revote-banner {
+  padding: 0.375rem 0.75rem;
+  background: rgba(160, 120, 48, 0.12);
+  border: 1px solid var(--gold);
+  border-radius: 0.5rem;
+  color: var(--gold);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 /* The speech card sits inside the page padding. */
 .sheriff-speech {
   margin-left: 0;
