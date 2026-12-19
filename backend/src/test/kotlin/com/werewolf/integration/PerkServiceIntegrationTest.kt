@@ -231,6 +231,23 @@ class PerkServiceIntegrationTest {
     }
 
     @Test
+    fun `the resend of a buy that went through is answered as that buy even after the game started`() {
+        ensurePerk()
+        val host = newUser("h")
+        val roomId = newRoom(host)
+        fund(host, 100)
+        perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, "lost-answer") // went through; its answer was lost
+        val room = roomRepository.findById(roomId).orElseThrow()
+        room.status = RoomStatus.IN_GAME
+        roomRepository.save(room)
+
+        perkService.buy(host, roomId, PERK_NIGHT1_IMMUNITY, "lost-answer") // the resend: no refusal
+
+        assertThat(owned(host)).isEqualTo(mapOf(PERK_NIGHT1_IMMUNITY to 1))
+        assertThat(walletService.balance(host)).isEqualTo(70)
+    }
+
+    @Test
     fun `a room with perks off refuses buy and choose`() {
         ensurePerk()
         val host = newUser("h")

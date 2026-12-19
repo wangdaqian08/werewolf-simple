@@ -48,11 +48,11 @@ describe('roomService perk endpoints', () => {
     const cards = { owned: { NIGHT1_IMMUNITY: 1 }, chosen: [] }
     mockedHttp.post.mockResolvedValueOnce({ data: cards })
     expect(await roomService.buyPerk('42', 'NIGHT1_IMMUNITY', 'req-1')).toEqual(cards)
-    expect(mockedHttp.post).toHaveBeenCalledWith('/room/perk/buy', {
-      roomId: 42,
-      perkCode: 'NIGHT1_IMMUNITY',
-      requestId: 'req-1',
-    })
+    expect(mockedHttp.post).toHaveBeenCalledWith(
+      '/room/perk/buy',
+      { roomId: 42, perkCode: 'NIGHT1_IMMUNITY', requestId: 'req-1' },
+      { timeout: 15000 }, // gives up early: the room resends once, then says it is unconfirmed
+    )
   })
 
   it('choosePerks POSTs /room/perk/choose with numeric roomId and the codes', async () => {

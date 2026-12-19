@@ -169,6 +169,7 @@ function roomFooter() {
   return `<button class="btn-gold" onclick="onReady()">準備</button>`
 }
 function onReady() {
+  S.msg = null; S.short = null // 準備 ends the buy message (the build does the same)
   if (!S.perks || usableCount() === 0) { S.ready = true; return render() }
   S.sheet = true; render()
 }

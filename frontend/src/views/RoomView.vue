@@ -410,6 +410,14 @@ const choosing = ref(false)
 const isWaiting = computed(() => roomStore.room?.status === 'WAITING')
 const perksOff = computed(() => roomStore.room?.config.perksAllowed === false)
 const perksEnabled = computed(() => isWaiting.value && !perksOff.value)
+// The host turned perks off: a buy message no longer applies (the prototype clears it too).
+watch(perksOff, (off) => {
+  if (!off) return
+  perkBought.value = false
+  perkUnconfirmed.value = false
+  perkError.value = ''
+  perkTopUp.value = null
+})
 
 // A chosen card is still mine until the game uses it, so it counts.
 const counts = computed<Record<string, number>>(() => {

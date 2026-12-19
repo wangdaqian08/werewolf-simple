@@ -9,6 +9,10 @@ import type {
   RolePickView,
 } from '@/types'
 
+// A card buy gives up early (owner 2026-12-19): the room resends once with the same id, then says
+// it is unconfirmed, so a lost answer shows within 30 s instead of 120 s (the default is 60 s).
+const BUY_TIMEOUT_MS = 15_000
+
 export const roomService = {
   async createRoom(req: CreateRoomRequest): Promise<Room> {
     const { data } = await http.post<Room>('/room/create', req)
@@ -77,11 +81,11 @@ export const roomService = {
 
   /** Buys one card (charged now); returns my cards after the buy. */
   async buyPerk(roomId: string, perkCode: string, requestId: string): Promise<PerkInventory> {
-    const { data } = await http.post<PerkInventory>('/room/perk/buy', {
-      roomId: Number(roomId),
-      perkCode,
-      requestId,
-    })
+    const { data } = await http.post<PerkInventory>(
+      '/room/perk/buy',
+      { roomId: Number(roomId), perkCode, requestId },
+      { timeout: BUY_TIMEOUT_MS },
+    )
     return data
   },
 

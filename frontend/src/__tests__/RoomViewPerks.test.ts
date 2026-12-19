@@ -236,6 +236,19 @@ describe('RoomView perk panel', () => {
     expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
   })
 
+  it('perks switched off clears the buy message', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(true)
+    const r = useRoomStore().room!
+    useRoomStore().setRoom({ ...r, config: { ...r.config, perksAllowed: false } }) // the host's switch, via the room broadcast
+    await flushPromises()
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(false)
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
+  })
+
   it('no answer, then the resend with the same id goes through: 購買成功', async () => {
     const w = await mountGuest()
     h.buyPerkMock.mockRejectedValueOnce(networkError()).mockResolvedValueOnce(inv({ [KNIFE]: 1 }))

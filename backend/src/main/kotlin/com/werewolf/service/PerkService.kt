@@ -129,6 +129,11 @@ class PerkService(
     fun buy(userId: String, roomId: Int, perkCode: String, requestId: String) {
         if (perkCode !in KEPT_PERK_CODES) throw PerkNotFoundException("Unknown perk: $perkCode")
         if (requestId.length !in 1..64) throw PerkRequestInvalidException("requestId must be 1-64 characters")
+        // The resend of a buy that went through is answered as that buy, whatever the room is now.
+        cardBoughtWith(userId, requestId)?.let { bought ->
+            if (bought != perkCode) throw PerkRequestInvalidException("requestId was used for $bought")
+            return
+        }
         openRoomFor(userId, roomId, lock = false)
         val perk = perkRepository.findById(perkCode).orElse(null)?.takeIf { it.active }
             ?: throw PerkNotFoundException("Unknown perk: $perkCode")
