@@ -188,6 +188,17 @@ describe('RolePickPanel — 混血兒 card', () => {
     expect(w.find('[data-testid="role-pick-draw-note"]').exists()).toBe(false)
   })
 
+  it('a chosen 混血兒 card stays shown, selected and off with 本局無此陣營 when the board loses it', async () => {
+    // The host turned the 混血兒 off after the pick: the card and its frozen coins stay.
+    const w = await mountPanel({ view: view({ choice: 'MIXED_BLOOD', frozenCredits: 30 }) })
+    expect(card(w, 'MIXED_BLOOD').exists()).toBe(true)
+    expect(card(w, 'MIXED_BLOOD').classes()).toContain('rp-sel')
+    expect(disabled(w, 'MIXED_BLOOD')).toBe(true)
+    expect(card(w, 'MIXED_BLOOD').text()).toContain('◈30')
+    expect(card(w, 'MIXED_BLOOD').text()).toContain('本局無此陣營')
+    expect(w.find('[data-testid="role-pick-frozen"]').text()).toContain('30')
+  })
+
   it('links to the perks help section in a new tab', async () => {
     const link = (await mountPanel()).find('[data-testid="role-pick-help-link"]')
     expect(link.attributes('href')).toBe('/help#perks')

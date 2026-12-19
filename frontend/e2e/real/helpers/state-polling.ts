@@ -28,7 +28,7 @@ type GameStateMinimal = {
   timer?: { remainingMs?: number; durationMs?: number; running?: boolean }
   myRole?: string | null
   wolfTeammates?: string[]
-  myRolePick?: { choice: string; tookEffect: boolean; price: number } | null
+  myRolePick?: { choice: string; tookEffect: boolean; noSeats: boolean; price: number } | null
   winner?: string | null
   /** Only the 混血兒's own view has a value; camp and result only at GAME_OVER. */
   mixedBlood?: {
