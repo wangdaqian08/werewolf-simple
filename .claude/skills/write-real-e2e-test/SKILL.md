@@ -79,6 +79,11 @@ For full regression before big changes:
 ./scripts/run-e2e-full-flow.sh
 ```
 
+Another E2E run on this machine (another worktree or agent)? Use a lane instead:
+`scripts/e2e-lane.sh <1-9> <your-spec>` runs the same suite on its own ports and files
+(`/tmp/wwlane<N>/`). `run-e2e-full-flow.sh` kills by pattern and stops every lane: never
+run it next to one. New specs take URLs and paths from `helpers/e2e-env.ts`.
+
 ## Step 7 — If you have to skip
 
 Quarantine must update `memory/project_quarantined_e2e_tests.md`. A `test.skip()` with no memory entry is how we end up rediscovering the same bug.

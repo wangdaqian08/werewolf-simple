@@ -30,6 +30,7 @@ cd frontend
 npx playwright test --config=playwright.real.config.ts -g "<spec name fragment>" --reporter=line 2>&1 | tee /tmp/run-1.log | tail -60
 ```
 
+- On a lane (`scripts/e2e-lane.sh <N> …`) the backend log is `/tmp/wwlane<N>/werewolf-e2e-backend.log`.
 - Use `-g "<fragment>"` so only the failing test runs (a single Integration shard otherwise takes 5-10 min).
 - The config has `reuseExistingServer: true`; if the backend is already up but on the wrong profile, kill it (or rely on `/tmp/werewolf-e2e-backend.log` showing the active profile in the banner).
 - If the test passes locally on the first attempt but fails in CI, your reproduction is incomplete — re-run with `process.env.CI=1` (the assertions and helper polls scale 2× under CI), or check `feedback_e2e_ci_vs_local.md` for the specific axis you missed.

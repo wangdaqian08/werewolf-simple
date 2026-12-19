@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { BASE_URL } from './helpers/e2e-env'
 
 // Each test clears localStorage to start fresh
 test.beforeEach(async ({ page }) => {
@@ -65,9 +66,9 @@ test('host creates room, guest joins with the room code', async ({ browser }) =>
 
   // Host: login → create room → get the room code
   const hostPage = await hostCtx.newPage()
-  await hostPage.goto('http://localhost:5174/')
+  await hostPage.goto(`${BASE_URL}/`)
   await hostPage.evaluate(() => localStorage.clear())
-  await hostPage.goto('http://localhost:5174/')
+  await hostPage.goto(`${BASE_URL}/`)
   await hostPage.getByPlaceholder(/輸入暱稱|Enter your nickname/).fill('Host')
   await hostPage.getByRole('button', { name: /創建房間|Create Room/i }).click()
   await expect(hostPage).toHaveURL(/\/create-room/)
@@ -80,9 +81,9 @@ test('host creates room, guest joins with the room code', async ({ browser }) =>
 
   // Guest: login → join with the room code → lands in room
   const guestPage = await guestCtx.newPage()
-  await guestPage.goto('http://localhost:5174/')
+  await guestPage.goto(`${BASE_URL}/`)
   await guestPage.evaluate(() => localStorage.clear())
-  await guestPage.goto('http://localhost:5174/')
+  await guestPage.goto(`${BASE_URL}/`)
   await guestPage.getByPlaceholder(/輸入暱稱|Enter your nickname/).fill('Guest')
   await guestPage.getByPlaceholder(/房間號|Room code/).fill(roomCode!)
   await guestPage.getByRole('button', { name: /加入|Join/i }).click()
@@ -99,9 +100,9 @@ test('host creates room, guest joins with the room code', async ({ browser }) =>
 
 async function loginAndGetUserId(ctx: BrowserContext, nickname: string): Promise<string> {
   const page: Page = await ctx.newPage()
-  await page.goto('http://localhost:5174/')
+  await page.goto(`${BASE_URL}/`)
   await page.evaluate(() => localStorage.clear())
-  await page.goto('http://localhost:5174/')
+  await page.goto(`${BASE_URL}/`)
   await page.getByPlaceholder(/輸入暱稱|Enter your nickname/).fill(nickname)
   await page.getByRole('button', { name: /創建房間|Create Room/i }).click()
   await expect(page).toHaveURL(/\/create-room/)

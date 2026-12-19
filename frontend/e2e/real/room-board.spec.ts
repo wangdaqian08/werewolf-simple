@@ -12,8 +12,9 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { joinBots } from './helpers/shell-runner'
+import { BASE_URL } from './helpers/e2e-env'
 
-const BASE = 'http://localhost:5174'
+const BASE = BASE_URL
 const ci = !!process.env.CI
 const NAV_TIMEOUT = ci ? 60_000 : 30_000
 const UI_TIMEOUT = ci ? 30_000 : 15_000
