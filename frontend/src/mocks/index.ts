@@ -1151,7 +1151,6 @@ export function setupMocks() {
           votingPhase: {
             ...vp,
             myVote: targetId,
-            canVote: false,
             votedPlayerIds: alreadyIn ? vp.votedPlayerIds : [...(vp.votedPlayerIds ?? []), myId],
             votesSubmitted: alreadyIn ? vp.votesSubmitted : (vp.votesSubmitted ?? 0) + 1,
           },
@@ -1165,7 +1164,6 @@ export function setupMocks() {
           votingPhase: {
             ...vp,
             myVoteSkipped: true,
-            canVote: false,
             votedPlayerIds: alreadyIn ? vp.votedPlayerIds : [...(vp.votedPlayerIds ?? []), myId],
             votesSubmitted: alreadyIn ? vp.votesSubmitted : (vp.votesSubmitted ?? 0) + 1,
           },
