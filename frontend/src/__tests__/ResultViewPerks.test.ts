@@ -5,6 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ResultView from '@/views/ResultView.vue'
 import { useUserStore } from '@/stores/userStore'
+import { setLocale } from '@/i18n'
 import type { GameState, MyPerkActivation } from '@/types'
 
 const h = vi.hoisted(() => ({ getGamePerks: vi.fn(), getMyPerks: vi.fn(), getState: vi.fn() }))
@@ -74,6 +75,16 @@ describe('ResultView perk block', () => {
     const w = await mountResult()
     expect(w.find('[data-testid="result-perks"]').exists()).toBe(false)
     expect(w.find('[data-testid="play-again"]').exists()).toBe(true)
+  })
+
+  it('card names come from the locale, not the server text', async () => {
+    h.getGamePerks.mockResolvedValue([
+      row({ perkCode: 'NIGHT1_CHECK_IMMUNITY', perkName: '首夜免查' }),
+    ])
+    setLocale('en')
+    const w = await mountResult()
+    expect(w.get('[data-testid="result-perk"]').text()).toContain('First-night check immunity')
+    expect(w.get('[data-testid="result-perk"]').text()).not.toMatch(/\p{Script=Han}/u)
   })
 
   it('no card in this game shows no block', async () => {

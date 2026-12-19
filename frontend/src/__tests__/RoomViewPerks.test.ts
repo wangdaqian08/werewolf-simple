@@ -17,6 +17,7 @@ import { gameService } from '@/services/gameService'
 import type { Perk, PerkInventory, Room, RoomPlayer } from '@/types'
 import zh from '@/i18n/locales/zh'
 import en from '@/i18n/locales/en'
+import { setLocale } from '@/i18n'
 
 const h = vi.hoisted(() => {
   const fakeClient = {
@@ -703,6 +704,49 @@ describe('RoomView perk panel', () => {
     await flushPromises()
     expect(h.choosePerksMock).toHaveBeenCalledWith('1', [KNIFE])
     expect(order).toEqual(['choose', 'start'])
+  })
+
+  it('card names and descriptions come from the locale, not the server text', async () => {
+    // What the database sends (V52 / E2ePerkSeeder): Simplified Chinese.
+    h.getPerksMock.mockResolvedValue([
+      {
+        perkCode: IMM,
+        name: '首夜免死',
+        description:
+          '第一夜狼人的刀和女巫的毒都杀不死你（与被救无法区分）。没用上的道具留到下一局。',
+        priceCredits: 50,
+      },
+      {
+        perkCode: CHECK,
+        name: '首夜免查',
+        description: '第一夜预言家查验你时，只会看到"无法查验"。没用上的道具留到下一局。',
+        priceCredits: 20,
+      },
+    ])
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [CHECK]: 1 }))
+    h.choosePerksMock.mockResolvedValue(inv({}, [IMM, CHECK]))
+    const zhPanel = (await mountGuest()).get('[data-testid="perk-panel"]').text()
+    expect(zhPanel).toContain('第一夜狼人的刀和女巫的毒都殺不死你（與被救無法區分）')
+    expect(zhPanel).toContain('只會看到「無法查驗」')
+    expect(zhPanel).not.toMatch(/杀|与|没|预|验|无/)
+
+    setLocale('en')
+    const w = await mountGuest()
+    const enPanel = w.get('[data-testid="perk-panel"]').text()
+    expect(enPanel).toContain('First-night immunity · ◈50')
+    expect(enPanel).toContain('First-night check immunity · ◈20')
+    expect(enPanel).toContain("neither the wolves' knife nor the witch's poison can kill you")
+    expect(enPanel).not.toMatch(/\p{Script=Han}/u)
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.get(`[data-testid="perk-opt-${IMM}"]`).text()).toContain('First-night immunity')
+    expect(w.get(`[data-testid="perk-opt-${CHECK}"]`).text()).toContain(
+      'First-night check immunity',
+    )
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-using"]').text()).toContain('First-night immunity')
+    expect(w.get('[data-testid="perk-using"]').text()).not.toMatch(/\p{Script=Han}/u)
   })
 
   it("after ready the panel shows this game's cards", async () => {

@@ -100,7 +100,7 @@
                 :data-testid="`my-card-${c.perkCode}`"
               >
                 <div class="row-main">
-                  <span class="row-name">{{ c.name }}</span
+                  <span class="row-name">{{ perkName(c.perkCode, c.name) }}</span
                   ><b>×{{ c.n }}</b>
                 </div>
               </li>
@@ -121,7 +121,7 @@
               data-testid="perk-row"
             >
               <div class="row-main">
-                <span class="row-name">{{ perk.perkName }}</span>
+                <span class="row-name">{{ perkName(perk.perkCode, perk.perkName) }}</span>
                 <span
                   class="status-badge"
                   :class="`status-${perk.status.toLowerCase()}`"
@@ -267,6 +267,7 @@
 
 <script lang="ts" setup>
 import { formatMoney } from '@/utils/money'
+import { perkName } from '@/utils/perkText'
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
