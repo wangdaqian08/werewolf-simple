@@ -68,6 +68,10 @@ function setupComposable() {
   const scope = effectScope()
   const result = scope.run(() => useAudioService())!
   cleanup = () => scope.stop()
+  // GameView's mount read: the first state a new page reads only sets what was
+  // already broadcast, so the tests below start after it, as a live page does.
+  const gameStore = useGameStore()
+  gameStore.setState(gameStore.state ?? makeState())
   return result
 }
 

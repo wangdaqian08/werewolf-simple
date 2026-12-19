@@ -447,3 +447,27 @@ Links:
 | rule | More than 50 newer rows in my history | This game's cards still show: they are read by game id | `FE/ResultViewPerks.test.ts › reads this game's cards from the server by game id, not from the newest history` |
 | rule | The server read by game id | That game's rows, even behind 50 newer ones; never another user's | `BE/integration/controller/PerkControllerTest.kt › GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's` |
 
+
+## Narration on the game page — `frontend/src/composables/useAudioService.ts`, `frontend/src/services/audioService.ts` (queue)
+
+Rule: a page plays a cue only if the cue reached it after the page's first read of the game state; the cues in that first read were broadcast before the page loaded (the table already heard them) and are marked played, while a later read (a STOMP reconnect on a page that stayed open) replays the buffered cues it has not played yet, except after the tab was hidden (forward-only).
+
+Lifecycle that matters: `GameView` calls `useAudioService` in setup, so every mount (reload, 重新加入 from the lobby, `RoomView` → game, 返回遊戲 from the pay result page) gets a new composable with an empty `playedIds`. `GameView.onMounted` reads `GET /api/game/{id}/state` first and opens STOMP only after it. That read carries `audioSequence` (the newest cue) and `audioReplayBuffer` (the last 8 cues, `AudioReplayCache`), host-timer `countdown_warning` included. The pinia store is not cleared when `GameView` unmounts, so a page that comes back can start with the old state.
+
+Links:
+
+- Producers: `StompPublisher.broadcastGame` → `AudioReplayCache` (night cues, dawn cues, `HostTimerService` warning); `GameService.getGameState` returns the latest and the ring.
+- The store: `gameStore.setState` keeps the old `audioSequence` when a read has none and always adopts the incoming buffer.
+- Recovery that must keep working: `e2e/real/audio-reconnect-recovery.spec.ts` (STOMP gap on an open page), `e2e/real/audio-autoplay-unlock.spec.ts` (cues parked until the first tap; a parked backlog is replaced by the newest).
+- Ways into `GameView`: page reload, lobby 「重新加入」, `RoomView` forwarding to the game, `PayResultView` 「返回遊戲」.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | `play()` is refused because the page has had no tap yet (fresh load) | The cue is parked and plays on the first tap; only the newest parked sequence is kept | `FE/audioServiceAutoplayUnlock.test.ts › replaces a parked backlog with the newest sequence instead of stacking stale cues` |
+| slow | The first state read is slow | No cue can arrive before it: STOMP opens only after the read | N/A — `GameView.onMounted` awaits the read before it creates the STOMP client |
+| order | A reconnect read brings cues broadcast during the STOMP gap, after the page already played older ones | Only the cues it has not played, oldest first | `FE/useAudioService.test.ts › after the first read, a reconnect read still replays the cues lost in the gap` |
+| teardown | The page leaves the game and comes back (pay, lobby), and the store still holds the old state | No cue broadcast while away plays | `FE/useAudioService.test.ts › a page that comes back to the game (store still holds the old state) plays no cue it missed` |
+| two-at-once | One state write carries the same new cue as `audioSequence` and as the buffer tail | It plays once | `FE/useAudioService.test.ts › after the first read, a cue that comes live plays once` |
+| wrong-caller | The host reloads or re-enters during the night or at dawn; the first read carries the last 8 cues | None of them plays, before or after the first tap | `FE/useAudioService.test.ts › the first state a new page reads plays none of the cues broadcast before it` |
+| wrong-caller | The first read carries a host-timer `countdown_warning` | It does not play | `FE/useAudioService.test.ts › a host-timer warning cue already in the buffer does not play on a new page` |
+| wrong-caller | The tab was hidden and comes back; the reconnect read carries cues from while it was hidden | None of them plays; the next live cue does | `FE/useAudioService.test.ts › does not replay stale buffer cues after tab wake (pre-dedup on hidden)` |

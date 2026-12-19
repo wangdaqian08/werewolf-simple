@@ -76,6 +76,10 @@ function setupComposable() {
   const scope = effectScope()
   const result = scope.run(() => useAudioService())!
   cleanup = () => scope.stop()
+  // GameView's mount read: the first state a new page reads only sets what was
+  // already broadcast, so the tests below start after it, as a live page does.
+  const gameStore = useGameStore()
+  gameStore.setState(gameStore.state ?? makeState())
   return result
 }
 
@@ -898,5 +902,98 @@ describe('useAudioService', () => {
     await nextTick()
 
     expect(mockSetBgmLevel).toHaveBeenLastCalledWith('HIGH')
+  })
+})
+
+// ── A page that has just loaded (reload, 重新加入, coming back from pay) ─────
+//
+// GET /state carries the last 8 cues (audioSequence + audioReplayBuffer). They
+// were broadcast before this page existed, so the table already heard them.
+describe('useAudioService — a page that has just loaded', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    cleanup?.()
+    cleanup = null
+  })
+
+  // Like setupComposable, but without the mount read: the test does it.
+  function newPage() {
+    const scope = effectScope()
+    scope.run(() => useAudioService())
+    cleanup = () => scope.stop()
+  }
+
+  const night = [
+    makeSequence(['goes_dark_close_eyes.mp3', 'wolf_howl.mp3'], 'n-1'),
+    makeSequence(['wolf_open_eyes.mp3'], 'n-2'),
+    makeSequence(['wolf_close_eyes.mp3'], 'n-3'),
+    makeSequence(['witch_open_eyes.mp3'], 'n-4'),
+  ]
+
+  it('the first state a new page reads plays none of the cues broadcast before it', async () => {
+    const gameStore = useGameStore()
+    newPage()
+
+    gameStore.setState(makeState({ audioSequence: night[3], audioReplayBuffer: night }))
+    await nextTick()
+
+    expect(mockPlaySequential).not.toHaveBeenCalled()
+  })
+
+  it('a host-timer warning cue already in the buffer does not play on a new page', async () => {
+    const gameStore = useGameStore()
+    newPage()
+
+    const warning = { ...makeSequence(['countdown_warning.mp3'], 't-1'), priority: 10 }
+    gameStore.setState(
+      makeState({ phase: 'DAY_DISCUSSION', audioSequence: warning, audioReplayBuffer: [warning] }),
+    )
+    await nextTick()
+
+    expect(mockPlaySequential).not.toHaveBeenCalled()
+  })
+
+  it('a page that comes back to the game (store still holds the old state) plays no cue it missed', async () => {
+    const gameStore = useGameStore()
+    // The store kept the state of the earlier visit (e.g. GameView → pay → GameView).
+    gameStore.setState(makeState({ audioSequence: night[1], audioReplayBuffer: night.slice(0, 2) }))
+    newPage()
+
+    // The mount read: two cues were broadcast while the player was away.
+    gameStore.setState(makeState({ audioSequence: night[3], audioReplayBuffer: night }))
+    await nextTick()
+
+    expect(mockPlaySequential).not.toHaveBeenCalled()
+  })
+
+  it('after the first read, a cue that comes live plays once', async () => {
+    const gameStore = useGameStore()
+    newPage()
+    gameStore.setState(makeState({ audioSequence: night[3], audioReplayBuffer: night }))
+    await nextTick()
+
+    const next = makeSequence(['witch_close_eyes.mp3', 'seer_open_eyes.mp3'], 'n-5')
+    gameStore.setState(makeState({ audioSequence: next, audioReplayBuffer: [...night, next] }))
+    await nextTick()
+
+    expect(mockPlaySequential).toHaveBeenCalledTimes(1)
+    expect(mockPlaySequential).toHaveBeenCalledWith(['witch_close_eyes.mp3', 'seer_open_eyes.mp3'])
+  })
+
+  it('after the first read, a reconnect read still replays the cues lost in the gap', async () => {
+    const gameStore = useGameStore()
+    newPage()
+    gameStore.setState(makeState({ audioSequence: night[1], audioReplayBuffer: night.slice(0, 2) }))
+    await nextTick()
+
+    // STOMP was down while n-3 and n-4 were broadcast; refreshState brings them.
+    gameStore.setState(makeState({ audioSequence: night[3], audioReplayBuffer: night }))
+    await nextTick()
+
+    expect(mockPlaySequential.mock.calls.map((c) => c[0])).toEqual([
+      ['witch_open_eyes.mp3'],
+      ['wolf_close_eyes.mp3'],
+    ])
   })
 })
