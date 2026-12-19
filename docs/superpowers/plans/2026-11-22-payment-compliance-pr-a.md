@@ -223,12 +223,15 @@ expect(wrapper.get('[data-testid="legal-contact"]').attributes('href')).toBe('ma
 - Consumes: testid `buy-value` (Task 4), Checkout consent (Task 2), seeded `value` pack (Task 1).
 
 - [ ] **Step 1: Update the spec**
-  - `buyStarter` → `buyPack(page, request, card)` clicking `buy-value`; expectations `+330` / balance `330`; refund and dispute tests expect balance `0` as before.
-  - In `checkoutForm`, wait for **either** `input[name="number"]` **or** `[role="button"][data-value="card"]` to be visible in some frame; when the card option exists, click it, then wait for `input[name="number"]`. (AUD shows card / Klarna / Zip collapsed — observed 2026-11-22; USD shows the card form directly.)
-  - Tick the Terms box: click the `label` that contains `input[name="termsOfServiceConsent"]` at `position: { x: 5, y: 5 }` (a plain `.check()` does not toggle Stripe's styled box — observed). Do it before submit.
+  - `buyStarter` → `buyPack(page, request, card)` clicking `buy-value`; expectations `+165` / balance `165`; refund and dispute tests expect balance `0` as before.
+  - In `checkoutForm`, wait for **either** `input[name="cardNumber"]` **or** `[data-testid="card-accordion-item"]` to be visible in some frame; when the card option exists, click it, then wait for `input[name="cardNumber"]`. (AUD shows card / Klarna / Zip collapsed; USD shows the card form directly.) The inner `card-accordion-item-button` has no size, so it is never visible: click the outer item.
+  - Tick the Terms box: `input[name="termsOfServiceConsentCheckbox"]`, `.check()`, then assert it is checked. Do it before submit. Submit with `[data-testid="hosted-payment-submit-button"]`.
+  - Stripe ticks the Link box (`input[name="enableStripePass"]`) by default, and then needs a phone: set `select[name="phoneNumberCountryCode"]` to `US` and fill `input[name="phoneNumber"]`.
+  - After the email, wait for Stripe's email lookup answer (`/v1/consumers/sessions/lookup`) before you fill the rest. Paying before that answer leaves the payment unconfirmed (trace, 2026-12-19). Use no fixed timeout.
+  - Selectors, credits and test count updated 2026-12-19 (PR #260). Stripe renamed the hosted checkout fields; the nightly run first failed on 2026-12-05. All field names changed (card, expiry, CVC, name, country, postcode, Link box, phone, terms, submit); the current names are in `frontend/e2e/payment/payment-flow.spec.ts`.
   - After the return page, assert through `stripeApi('GET', 'checkout/sessions/<id>')`: `consent.terms_of_service === 'accepted'` and `currency === 'aud'`.
 - [ ] **Step 2: Lint** `npx eslint -c eslint.e2e-waits.config.js e2e/payment && npx eslint e2e/payment && npx tsc --noEmit -p tsconfig.e2e.json`.
-- [ ] **Step 3: Run** `npm run test:e2e:payment` (needs stripe-cli + `STRIPE_SANDBOX_SECRET`, ports 8080/5174 free). Expected: phase 1 1/1, phase 2 3/3.
+- [ ] **Step 3: Run** `npm run test:e2e:payment` (needs stripe-cli + `STRIPE_SANDBOX_SECRET`, ports 8080/5174 free). Expected: phase 1 1/1, phase 2 4/4.
 - [ ] **Step 4: Commit** `test(payment): E2E buys the AUD value pack and accepts the Terms`
 
 ---
