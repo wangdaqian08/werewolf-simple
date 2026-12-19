@@ -184,9 +184,6 @@ class NightOrchestrator(
         return sequence
     }
 
-    fun firstSubPhase(context: GameContext, nightNumber: Int): NightSubPhase =
-        nightSequence(context, nightNumber).firstOrNull() ?: NightSubPhase.WEREWOLF_PICK
-
     /**
      * Initialise a new night phase and transition the game to NIGHT.
      *
@@ -203,7 +200,7 @@ class NightOrchestrator(
         // Synchronous init: saves DB records (NightPhase + Game).
         // STOMP broadcasts are deferred to afterCommit so the frontend's getGameState
         // sees committed data (game.phase=NIGHT, nightPhase record exists).
-        initNightInternal(gameId, newDayNumber, previousGuardTarget, withWaiting)
+        initNightInternal(gameId, newDayNumber, previousGuardTarget)
 
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
@@ -597,7 +594,7 @@ class NightOrchestrator(
 
         val job = coroutineScope.launch {
             try {
-                initNightInternal(gameId, newDayNumber, previousGuardTarget, withWaiting)
+                initNightInternal(gameId, newDayNumber, previousGuardTarget)
                 broadcastNightInit(gameId, newDayNumber, withWaiting)
                 runNightWithRecovery(gameId, newDayNumber, withWaiting, resume = false)
             } catch (e: CancellationException) {
@@ -752,7 +749,7 @@ class NightOrchestrator(
         if (saved == NightSubPhase.COMPLETE) return
         if (saved != null) log.warn("[night-loop] game={} day={} restarting from saved sub-phase {}", gameId, dayNumber, saved)
 
-        // When the game starts in WAITING (sheriff-election night), pause before wolves open eyes.
+        // Night 1 (withWaiting) pauses before the first turn; so does a restart that finds WAITING (no turn has run yet).
         val waitFirst = if (saved != null) saved == NightSubPhase.WAITING else withWaiting
         if (waitFirst) {
             log.info("[nightRoleLoop] game=$gameId: waiting ${waitingDelayMs}ms before night sequence starts")
@@ -889,7 +886,7 @@ class NightOrchestrator(
      * Does NOT broadcast — call [broadcastNightInit] after the transaction commits.
      * Called synchronously by [initNight] and inside the coroutine by [startNightPhase].
      */
-    private fun initNightInternal(gameId: Int, newDayNumber: Int, previousGuardTarget: String? = null, withWaiting: Boolean = false) {
+    private fun initNightInternal(gameId: Int, newDayNumber: Int, previousGuardTarget: String? = null) {
         // Clear per-night locks so each new night starts fresh. A signal queued by a
         // late duplicate from the previous night must not complete this night's first turn.
         (handlers.firstOrNull { it.role == PlayerRole.WEREWOLF } as? WerewolfHandler)?.resetKillLock(gameId)
@@ -899,12 +896,12 @@ class NightOrchestrator(
         stalledNights.remove(gameId)
 
         val context = contextLoader.load(gameId)
-        val initialSubPhase = if (withWaiting) NightSubPhase.WAITING else firstSubPhase(context, newDayNumber)
 
+        // Every night opens in WAITING: the role loop opens the first turn after its open-eyes cue.
         val nightPhase = NightPhase(
             gameId = gameId,
             dayNumber = newDayNumber,
-            subPhase = initialSubPhase,
+            subPhase = NightSubPhase.WAITING,
             prevGuardTargetUserId = previousGuardTarget,
         )
         handlers.filter { it.role in activeNightRoles(context.room, newDayNumber) }.forEach { it.onNightInit(context, nightPhase) }
@@ -932,7 +929,7 @@ class NightOrchestrator(
      */
     private fun broadcastNightInit(gameId: Int, nightNumber: Int, withWaiting: Boolean) {
         val context = contextLoader.load(gameId)
-        val initialSubPhase = if (withWaiting) NightSubPhase.WAITING else firstSubPhase(context, nightNumber)
+        val initialSubPhase = NightSubPhase.WAITING
 
         val audioSequence = audioService.calculatePhaseTransition(
             gameId = gameId,

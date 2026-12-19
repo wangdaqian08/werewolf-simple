@@ -69,7 +69,7 @@ class NightLoopRecoveryTest {
         override fun nightSubPhases() = phases.toList()
     }
 
-    private fun orchestrator(maxAttempts: Int = 3, retryDelayMs: Long = 0) = NightOrchestrator(
+    private fun orchestrator(maxAttempts: Int = 3, retryDelayMs: Long = 0, waitingDelayMs: Long? = null) = NightOrchestrator(
         handlers = listOf(handler(PlayerRole.WEREWOLF, NightSubPhase.WEREWOLF_PICK), handler(PlayerRole.SEER, NightSubPhase.SEER_PICK)),
         gameRepository = gameRepository, gamePlayerRepository = mock(), nightPhaseRepository = nightPhaseRepository,
         sheriffElectionRepository = mock(), winConditionChecker = winConditionChecker, stompPublisher = stompPublisher,
@@ -79,7 +79,7 @@ class NightLoopRecoveryTest {
                 AudioSequence(id = "t", phase = GamePhase.NIGHT, subPhase = "", audioFiles = emptyList(), priority = 1, timestamp = 0)
         },
         coroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default),
-        actionLogService = mock(), timing = com.werewolf.config.GameTimingProperties(),
+        actionLogService = mock(), timing = com.werewolf.config.GameTimingProperties(waitingDelayMs = waitingDelayMs),
         rewardSettlementService = mock(), perkService = perkService, nightTurnLedger = ledger,
         loopMaxAttempts = maxAttempts, loopRetryDelayMs = retryDelayMs,
     )
@@ -203,6 +203,28 @@ class NightLoopRecoveryTest {
         assertThat(game.phase).isEqualTo(GamePhase.DAY_DISCUSSION)
         verify(winConditionChecker, times(1)).check(any(), any(), any(), any(), any())
         assertThat(audioFiles().count { it == "seer_close_eyes.mp3" }).isEqualTo(1)
+    }
+
+    @Test
+    fun `night 2 - a failure before the first turn opens restarts from WAITING, each cue played once`() {
+        // Night 2 is saved in WAITING until the wolves' turn opens; the first try fails sending wolf_open_eyes.
+        val np2 = NightPhase(gameId = gameId, dayNumber = 2)
+        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { (it.arguments[0] as NightPhase).also { n -> np2.subPhase = n.subPhase } }
+        whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, 2)).thenReturn(Optional.of(np2))
+        whenever(nightPhaseRepository.updateSubPhase(eq(gameId), eq(2), any())).thenAnswer { np2.subPhase = it.arguments[2] as NightSubPhase; updates.add(np2.subPhase); 1 }
+        failBroadcast(1) { it is DomainEvent.AudioSequence && "wolf_open_eyes.mp3" in it.audioSequence.audioFiles }
+        val o = orchestrator(waitingDelayMs = 0)
+        val job = o.startNightPhase(gameId, newDayNumber = 2)
+        awaitSub(NightSubPhase.WEREWOLF_PICK); assertThat(ledger.claim(gameId, 2, NightSubPhase.WEREWOLF_PICK)).isTrue(); o.submitAction(gameId)
+        awaitSub(NightSubPhase.SEER_PICK); assertThat(ledger.claim(gameId, 2, NightSubPhase.SEER_PICK)).isTrue(); o.submitAction(gameId)
+        job.joinWithin()
+
+        assertThat(game.phase).isEqualTo(GamePhase.DAY_DISCUSSION)
+        val audio = audioFiles()
+        listOf("wolf_open_eyes.mp3", "wolf_close_eyes.mp3", "seer_open_eyes.mp3", "seer_close_eyes.mp3").forEach { f ->
+            assertThat(audio.count { it == f }).describedAs(f).isEqualTo(1)
+        }
+        assertThat(o.isStalled(gameId)).isFalse()
     }
 
     // ── give up, then the host restarts ─────────────────────────────────────

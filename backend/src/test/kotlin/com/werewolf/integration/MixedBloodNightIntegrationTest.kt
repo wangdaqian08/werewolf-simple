@@ -289,8 +289,9 @@ class MixedBloodNightIntegrationTest {
         nightOrchestrator.applyNightKills(g.gameId, nightOrchestrator.computePendingKills(n1, Night1Immunity(), emptyList()))
         nightOrchestrator.initNight(g.gameId, 2)
 
+        // Every night opens in WAITING; the loop opens GARGOYLE_PICK after its cue (the sub-phase count below covers the loop).
         assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 2).orElseThrow().subPhase)
-            .isEqualTo(NightSubPhase.GARGOYLE_PICK)
+            .isEqualTo(NightSubPhase.WAITING)
         driveNight(g, 2, null, g.villagers[1])
 
         assertThat(subPhases(g.gameId).count { it == NightSubPhase.MIXED_BLOOD_PICK }).describedAs("only night 1").isEqualTo(1)
