@@ -81,7 +81,7 @@ async function checkoutForm(page: Page): Promise<Frame> {
   // Probe only: the poll above already waited for one of the two. Clicking an open accordion may close it.
   const cardOpen = await frame.locator(CARD_FIELD).isVisible()
   if (!cardOpen && (await cardOption.count()) > 0) await cardOption.click()
-  await frame.locator(CARD_FIELD).waitFor({ state: 'visible', timeout: 30_000 })
+  await frame.locator(CARD_FIELD).waitFor({ state: 'visible' })
   return frame
 }
 
@@ -101,13 +101,21 @@ async function buyValuePack(
 
   const form = await checkoutForm(page)
   // A fresh email each run, so Stripe never routes us into a returning-Link-user OTP screen.
+  // Stripe looks the email up before it settles the Link part of the form. Filling and paying before that
+  // answer left the payment unconfirmed (2026-12-19 trace): wait for the answer, then fill the rest.
+  const emailLookup = page.waitForResponse((r) => r.url().includes('/v1/consumers/sessions/lookup'))
   await form.fill('input[name="email"]', `payment-e2e-${Date.now()}@example.com`)
+  await form.locator('input[name="email"]').blur()
+  await emailLookup
   // Stripe ticks "save my information" (Link) and then needs a phone number. Unticking it from a test
   // left Stripe's state out of step before (2026-11-22), so give it a test phone number (sandbox Link only).
-  const linkOptIn = form.locator('input[name="enableStripePass"]')
-  await expect(linkOptIn, 'Stripe ticks the Link box').toBeChecked({ timeout: 20_000 })
+  const phone = form.locator('input[name="phoneNumber"]')
+  await expect(
+    form.locator('input[name="enableStripePass"]'),
+    'Stripe ticks the Link box',
+  ).toBeChecked()
   await form.selectOption('select[name="phoneNumberCountryCode"]', 'US')
-  await form.fill('input[name="phoneNumber"]', '2015550123')
+  await phone.fill('2015550123')
   await form.fill('input[name="cardNumber"]', card)
   await form.fill('input[name="cardExpiry"]', '12 / 34')
   await form.fill('input[name="cardCvc"]', '123')
