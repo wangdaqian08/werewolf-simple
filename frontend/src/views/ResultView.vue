@@ -108,9 +108,10 @@
       <section v-if="myCards.length" class="result-perks" data-testid="result-perks">
         <b class="result-perks-title">{{ $t('result.perks') }}</b>
         <div v-for="(c, i) in myCards" :key="i" data-testid="result-perk">
-          {{ c.perkName }}：<span :class="c.status === 'CONSUMED' ? 'perk-used' : 'perk-back'">{{
-            $t(c.status === 'CONSUMED' ? 'result.perkUsed' : 'result.perkBack')
-          }}</span>
+          {{ perkName(c.perkCode, c.perkName) }}：<span
+            :class="c.status === 'CONSUMED' ? 'perk-used' : 'perk-back'"
+            >{{ $t(c.status === 'CONSUMED' ? 'result.perkUsed' : 'result.perkBack') }}</span
+          >
         </div>
       </section>
 
@@ -132,6 +133,7 @@ import { walletService } from '@/services/walletService'
 import type { GamePlayer, MyPerkActivation } from '@/types'
 import TaskLine from '@/components/TaskLine.vue'
 import { isWolfRole, roleName } from '@/utils/roleDefinitions.ts'
+import { perkName } from '@/utils/perkText'
 
 const route = useRoute()
 const router = useRouter()
