@@ -818,7 +818,8 @@ export default {
     perksOffNote:
       'Perks are off in this room: you cannot use or buy them this game. Your perks are kept.',
     perkUsing: 'This game: {cards}',
-    perkRetry: 'Connection problem, please try again',
+    perkBought: 'Bought',
+    perkUnconfirmed: 'Connection problem: we could not confirm the purchase. Try again; you will not be charged twice.',
     perkUsingHint: 'Undo ready to change',
     perkUsingNone: 'No perk',
     playersReady: '{ready} / {total} players ready',

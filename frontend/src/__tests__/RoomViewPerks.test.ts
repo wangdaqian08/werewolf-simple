@@ -11,6 +11,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import RoomView from '@/views/RoomView.vue'
 import { useRoomStore } from '@/stores/roomStore'
+import { useUserStore } from '@/stores/userStore'
 import { roomService } from '@/services/roomService'
 import { gameService } from '@/services/gameService'
 import type { Perk, PerkInventory, Room, RoomPlayer } from '@/types'
@@ -189,16 +190,17 @@ describe('RoomView perk panel', () => {
     expect(w.find('[data-testid^="perk-badge-"]').exists()).toBe(false)
   })
 
-  it('after a buy the count comes from the server', async () => {
+  it('a buy that goes through says 購買成功, with the count from the server', async () => {
     const w = await mountGuest()
     h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 3 }))
     await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
     expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE, expect.any(String))
     expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×3')
+    expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
     expect(h.getWalletMock).toHaveBeenCalled() // balance chip refreshed
   })
-
   it('too few coins: says how many are missing from the server balance, and 去充值 opens the sheet for the price', async () => {
     h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
     const w = await mountGuest() // the balance shown on mount is 100
@@ -234,38 +236,59 @@ describe('RoomView perk panel', () => {
     expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
   })
 
-  it('a buy with no answer reads the cards again and asks to retry', async () => {
+  it('no answer, then the resend with the same id goes through: 購買成功', async () => {
     const w = await mountGuest()
-    h.getWalletMock.mockClear()
-    h.buyPerkMock.mockRejectedValue(networkError())
-    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 })) // the buy went through; its answer was lost
+    h.buyPerkMock.mockRejectedValueOnce(networkError()).mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
     await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).toBe(ids[0])
     expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
-    expect(h.getWalletMock).toHaveBeenCalled()
-    expect(w.get('[data-testid="perk-error"]').text()).toBe('網路不穩，請重試')
+    expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
   })
 
-  it('a retry after a buy with no answer sends the same request id; a new buy after an answer sends a new one', async () => {
+  it('no answer, then the resend is refused: shows the reason', async () => {
     const w = await mountGuest()
     h.buyPerkMock
       .mockRejectedValueOnce(networkError())
-      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
-      .mockResolvedValueOnce(inv({ [KNIFE]: 2 }))
-    for (let i = 0; i < 3; i++) {
-      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
-      await flushPromises()
-    }
-    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
-    expect(ids[0]).toEqual(expect.any(String))
-    expect(ids[1]).toBe(ids[0])
-    expect(ids[2]).toEqual(expect.any(String))
-    expect(ids[2]).not.toBe(ids[0])
+      .mockRejectedValueOnce(axiosError(400, 'Perks are disabled in this room', 'PERKS_DISABLED'))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe(zh.room.perkErrors.PERKS_DISABLED)
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(false)
   })
 
+  it('no answer twice: says the purchase is unconfirmed, reads the cards again, and the next tap reuses the id', async () => {
+    const w = await mountGuest()
+    h.getWalletMock.mockClear()
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 })) // the buy went through; both answers were lost
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-error"]').text()).toBe(
+      '網路不穩，無法確認是否購買成功。請重試，不會重複扣款。',
+    )
+    expect(w.find('[data-testid="perk-success"]').exists()).toBe(false)
+    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
+    expect(h.getWalletMock).toHaveBeenCalled()
+    expect(w.get('.perk-error-row').classes()).toContain('short') // the boxed message, as in the prototype
+
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids[2]).toBe(ids[0])
+  })
   it('a buy with no answer keeps its id across a reload: the next tap reuses it', async () => {
     const first = await mountGuest()
-    h.buyPerkMock.mockRejectedValueOnce(networkError()).mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
     await first.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
     first.unmount() // the page reloads
@@ -274,7 +297,7 @@ describe('RoomView perk panel', () => {
     await again.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
     const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
-    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).toBe(ids[0])
   })
 
   it('damaged stored buy ids are ignored: the buy is sent with a fresh id', async () => {
@@ -313,6 +336,36 @@ describe('RoomView perk panel', () => {
     }
   })
 
+  it('storage that throws on read does not block a buy', async () => {
+    const real = sessionStorage
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => {
+        if (key.startsWith('perkBuyIds')) throw new Error('SecurityError')
+        return null
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    })
+    try {
+      const w = await mountGuest()
+      h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+      await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+      await flushPromises()
+      expect(h.buyPerkMock).toHaveBeenCalledWith('1', KNIFE, expect.any(String))
+      expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
+    } finally {
+      vi.stubGlobal('sessionStorage', real) // only this one: setup.ts stubs localStorage too
+    }
+  })
+
+  it('no pending id leaves no stored key behind', async () => {
+    const w = await mountGuest()
+    h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(sessionStorage.getItem('perkBuyIds:u2')).toBeNull()
+  })
+
   it('an answered buy is forgotten across a reload: the next tap sends a new id', async () => {
     h.buyPerkMock
       .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
@@ -328,21 +381,24 @@ describe('RoomView perk panel', () => {
     expect(new Set(ids).size).toBe(3)
   })
 
-  it('a pending id belongs to its player: another player on the same tab gets a new id, the first gets theirs back', async () => {
+  it('a pending id belongs to its player: after a real logout another player gets a new id, the first gets theirs back', async () => {
     const notReady = room({ u2Ready: false })
     notReady.players[2] = { ...notReady.players[2]!, status: 'NOT_READY' } // u3 can buy too
-    h.buyPerkMock.mockRejectedValueOnce(networkError()).mockResolvedValue(inv({ [KNIFE]: 1 }))
+    h.buyPerkMock
+      .mockRejectedValueOnce(networkError())
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValue(inv({ [KNIFE]: 1 }))
     for (const user of ['u2', 'u3', 'u2']) {
-      const w = await mountRoom(user, notReady) // a logout and a login in the same tab
+      const w = await mountRoom(user, notReady)
       await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
       await flushPromises()
       w.unmount()
+      await useUserStore().logout() // the real logout, then the next player logs in on this tab
     }
-    const [u2First, u3, u2Again] = h.buyPerkMock.mock.calls.map((c) => c[2])
+    const [u2First, , u3, u2Again] = h.buyPerkMock.mock.calls.map((c) => c[2])
     expect(u3).not.toBe(u2First)
     expect(u2Again).toBe(u2First)
   })
-
   it('a refusal ends the request id: the next buy sends a new one', async () => {
     const w = await mountGuest()
     h.buyPerkMock
@@ -357,22 +413,18 @@ describe('RoomView perk panel', () => {
     expect(ids[1]).not.toBe(ids[0])
   })
 
-  it('a 5xx answer is an unknown outcome: reads the cards again, asks to retry, and the retry reuses the id', async () => {
+  it('a 5xx answer is an unknown outcome too: resent with the same id', async () => {
     const w = await mountGuest()
     h.buyPerkMock
       .mockRejectedValueOnce(axiosError(502, 'Bad Gateway'))
       .mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
-    h.getInventoryMock.mockResolvedValue(inv({ [KNIFE]: 1 })) // the buy went through behind the gateway
-    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
-    await flushPromises()
-    expect(w.get(`[data-testid="perk-count-${KNIFE}"]`).text()).toBe('×1')
-    expect(w.get('[data-testid="perk-error"]').text()).toBe('網路不穩，請重試')
     await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
     const ids = h.buyPerkMock.mock.calls.map((c) => c[2])
+    expect(ids).toHaveLength(2)
     expect(ids[1]).toBe(ids[0])
+    expect(w.get('[data-testid="perk-success"]').text()).toBe('購買成功')
   })
-
   it('a slow balance read after a too-few-coins refusal keeps the cards off until the message shows', async () => {
     h.buyPerkMock.mockRejectedValue(axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'))
     const w = await mountGuest()

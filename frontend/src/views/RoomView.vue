@@ -186,7 +186,14 @@
             {{ $t('room.perkBuy') }}
           </button>
         </div>
-        <div v-if="perkError" class="perk-error-row" :class="{ short: perkTopUp !== null }">
+        <p v-if="perkBought" class="perk-done" data-testid="perk-success">
+          {{ $t('room.perkBought') }}
+        </p>
+        <div
+          v-if="perkError"
+          class="perk-error-row"
+          :class="{ short: perkTopUp !== null || perkUnconfirmed }"
+        >
           <p class="perk-error" data-testid="perk-error">{{ perkError }}</p>
           <button
             v-if="perkTopUp !== null"
@@ -389,6 +396,8 @@ const perks = ref<Perk[]>([])
 const inventory = ref<PerkInventory | null>(null)
 const perkBusy = ref(false)
 const perkError = ref('')
+const perkBought = ref(false) // 「購買成功」 after the server's answer
+const perkUnconfirmed = ref(false) // no answer twice: shown in the box, like the prototype
 // Set after a too-few-coins refusal: the price the 去充值 button buys for.
 const perkTopUp = ref<number | null>(null)
 // The price the buy sheet was opened for; null = closed.
@@ -455,7 +464,8 @@ function readBuyIds(): Record<string, string> {
 }
 function saveBuyIds() {
   try {
-    sessionStorage.setItem(BUY_IDS_KEY, JSON.stringify(buyIds))
+    if (Object.keys(buyIds).length) sessionStorage.setItem(BUY_IDS_KEY, JSON.stringify(buyIds))
+    else sessionStorage.removeItem(BUY_IDS_KEY)
   } catch {
     // storage blocked or full: only the memory across a reload is lost
   }
@@ -469,20 +479,28 @@ async function handleBuyPerk(perkCode: string) {
   if (!roomStore.room) return
   const roomId = roomStore.room.roomId
   perkError.value = ''
+  perkBought.value = false
+  perkUnconfirmed.value = false
   perkTopUp.value = null
   perkBusy.value = true
   // randomUUID exists only on https and localhost; a dev build on a LAN address has no crypto.randomUUID.
   const requestId = (buyIds[perkCode] ??=
     crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
   saveBuyIds()
+  const send = () => roomService.buyPerk(roomId, perkCode, requestId)
   try {
-    inventory.value = await roomService.buyPerk(roomId, perkCode, requestId)
+    // No answer: ask again at once with the same id; the server answers without charging twice.
+    inventory.value = await send().catch((err) =>
+      outcomeUnknown(err) ? send() : Promise.reject(err),
+    )
     delete buyIds[perkCode]
     saveBuyIds()
+    perkBought.value = true
     await userStore.refreshWallet()
   } catch (err) {
     if (outcomeUnknown(err)) {
-      perkError.value = t('room.perkRetry')
+      perkError.value = t('room.perkUnconfirmed')
+      perkUnconfirmed.value = true
       await Promise.all([
         roomService.getPerkInventory(roomId).then(
           (v) => (inventory.value = v),
@@ -505,6 +523,8 @@ async function beginWithPerks(then: 'ready' | 'start') {
   if (!roomStore.room) return
   if (perksOff.value) return finish(then)
   perkError.value = ''
+  perkBought.value = false
+  perkUnconfirmed.value = false
   perkTopUp.value = null
   perkBusy.value = true
   try {
@@ -1187,6 +1207,17 @@ onUnmounted(() => {
   color: var(--red);
   font-size: 0.6875rem;
   margin: 0.375rem 0 0;
+}
+
+.perk-done {
+  margin: 0.375rem 0 0;
+  background: #e7f1ea;
+  border: 1px solid #c5dccb;
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .perk-error-row.short {

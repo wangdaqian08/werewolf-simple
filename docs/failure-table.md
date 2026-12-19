@@ -268,9 +268,9 @@ Links:
 | wrong-caller | Cancelled payment | Same return button; balance unchanged | `FE/PayResultView.test.ts › a cancelled payment offers the same way back` |
 | rule | Unlock after a top-up | The first unlock was refused for too few credits; after the top-up the next unlock charges once and shows the view | `BE/integration/VoteInsightServiceIntegrationTest.kt › after a top-up the next unlock charges and unlocks` |
 
-## Too few coins for a perk — `frontend/src/views/RoomView.vue` (`handleBuyPerk`)
+## Buying a perk card (success, refusal, no answer) — `frontend/src/views/RoomView.vue` (`handleBuyPerk`)
 
-Rule: after a refusal with code `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); if that balance read fails, say so with no number (「金幣不足（暫時無法讀取餘額）」). Any other refusal shows the translation of its code (`room.perkErrors.*`), and 操作失敗 (`room.actionFailed`) for an unknown or missing code. With no answer or a 5xx answer, the outcome is unknown: read the cards and the balance again and ask to retry; each buy carries a request id, and a retry after an unknown outcome reuses it (owner 2026-12-19). The backend's English text is never shown.
+Rule: a buy that goes through says 「購買成功」, and ×N and the balance are the server's numbers (from the database). A refusal shows its reason: for `INSUFFICIENT_CREDITS`, read the balance from the server, and only if it is still short show 「金幣不足，還差 ◈N」 with 去充值 (buy sheet for the perk price); if that balance read fails, 「金幣不足（暫時無法讀取餘額）」 with no number. Any other refusal shows the translation of its code (`room.perkErrors.*`), and 操作失敗 (`room.actionFailed`) for an unknown or missing code. No answer or a 5xx answer: send once more at once with the same request id (the server charges once per id), and show that answer. No answer again: 「網路不穩，無法確認是否購買成功。請重試，不會重複扣款。」, read the cards and the balance again, and keep the id for the next tap (owner 2026-12-19; prototype `design/perk-backpack-prototype.html`, switch 網路：購買沒有回應). The backend's English text is never shown.
 
 Links:
 
@@ -286,15 +286,20 @@ Links:
 | fails | Refused for another reason | The translation of the code; no 去充值 | `FE/RoomViewPerks.test.ts › other refusals show the translated code and no 去充值 button` |
 | fails | Refused with an unknown or missing code | 操作失敗, never the backend text | `FE/RoomViewPerks.test.ts › an unknown or missing code shows 操作失敗, never the backend text` |
 | fails | Refused: too few coins, and the balance read after it fails | 「金幣不足（暫時無法讀取餘額）」: no number from a balance kept in the browser, no 去充值 (owner 2026-12-19) | `FE/RoomViewPerks.test.ts › too few coins, and the balance read fails: says so, with no number and no 去充值` |
-| fails | No answer, or a 5xx answer (network, timeout, a gateway cut): the buy may have gone through | Read the cards and the balance again, so the counts are true; 「網路不穩，請重試」; the next tap of the same card sends the same request id | `FE/RoomViewPerks.test.ts › a buy with no answer reads the cards again and asks to retry` |
-| fails | A 5xx answer (a gateway cut a buy that may have gone through) | Same as no answer: read the cards and the balance again, 「網路不穩，請重試」, the retry reuses the id | `FE/RoomViewPerks.test.ts › a 5xx answer is an unknown outcome: reads the cards again, asks to retry, and the retry reuses the id` |
+| rule | A buy goes through | 「購買成功」; ×N is the server's answer, the balance is read again | `FE/RoomViewPerks.test.ts › a buy that goes through says 購買成功, with the count from the server` |
+| fails | No answer; the resend with the same id goes through | 「購買成功」 with the server's count; both sends carry one id | `FE/RoomViewPerks.test.ts › no answer, then the resend with the same id goes through: 購買成功` |
+| fails | No answer; the resend is refused | The reason of the refusal | `FE/RoomViewPerks.test.ts › no answer, then the resend is refused: shows the reason` |
+| fails | No answer twice | 「網路不穩，無法確認是否購買成功。請重試，不會重複扣款。」; the cards and the balance are read again; the next tap reuses the id | `FE/RoomViewPerks.test.ts › no answer twice: says the purchase is unconfirmed, reads the cards again, and the next tap reuses the id` |
+| fails | A 5xx answer (a gateway cut a buy that may have gone through) | Same as no answer: resent with the same id | `FE/RoomViewPerks.test.ts › a 5xx answer is an unknown outcome too: resent with the same id` |
 | rule | A refusal (4xx) | Ends the request id; the next buy sends a new one | `FE/RoomViewPerks.test.ts › a refusal ends the request id: the next buy sends a new one` |
 | fails | The stored ids are damaged (`null`, a number, an id that is not text) | Ignored; the buy is sent with a fresh id | `FE/RoomViewPerks.test.ts › damaged stored buy ids are ignored: the buy is sent with a fresh id` |
 | fails | The browser refuses to save the ids (private mode, quota) | The buy runs as usual; only the reload memory is lost | `FE/RoomViewPerks.test.ts › storage that refuses to save does not block or confuse a buy` |
+| fails | The browser throws when the ids are read (Safari security settings) | The buy runs with a fresh id | `FE/RoomViewPerks.test.ts › storage that throws on read does not block a buy` |
+| rule | Every pending id is answered | The stored key is removed, not left as an empty `{}` | `FE/RoomViewPerks.test.ts › no pending id leaves no stored key behind` |
 | rule | An answered buy (success or refusal), then a reload | The id is gone: the next tap sends a new id | `FE/RoomViewPerks.test.ts › an answered buy is forgotten across a reload: the next tap sends a new id` |
-| wrong-caller | A pending id, then a logout and another player logs in on the same tab | Each player has their own stored ids: the other player gets a new id, and the first player gets theirs back after logging in again | `FE/RoomViewPerks.test.ts › a pending id belongs to its player: another player on the same tab gets a new id, the first gets theirs back` |
+| wrong-caller | A pending id, then a logout and another player logs in on the same tab | Each player has their own stored ids: the other player gets a new id, and the first player gets theirs back after logging in again | `FE/RoomViewPerks.test.ts › a pending id belongs to its player: after a real logout another player gets a new id, the first gets theirs back` |
 | teardown | A buy with no answer went through; the player reloads or leaves, comes back and taps the same card | The pending id is kept in `sessionStorage`, so the tap reuses it and the server charges once (owner 2026-12-19) | `FE/RoomViewPerks.test.ts › a buy with no answer keeps its id across a reload: the next tap reuses it` |
-| two-at-once | Retry after a buy with no answer | The same request id is sent again, so the server charges once | `FE/RoomViewPerks.test.ts › a retry after a buy with no answer sends the same request id; a new buy after an answer sends a new one` |
+| two-at-once | The automatic resend after no answer | It carries the same request id, so the server charges once | `FE/RoomViewPerks.test.ts › no answer, then the resend with the same id goes through: 購買成功` |
 | slow | The balance read after the refusal is slow | Cards stay off until the message shows | `FE/RoomViewPerks.test.ts › a slow balance read after a too-few-coins refusal keeps the cards off until the message shows` |
 | order | The balance read after the refusal already covers the price | 「金幣不足」 (the code's translation); no 去充值 | `FE/RoomViewPerks.test.ts › too few coins, but the server balance now covers the price: the translated text, no 去充值` |
 | teardown | The room unmounts during the balance read | Nothing | N/A — the message only sets this view's refs; nothing navigates |
@@ -384,7 +389,7 @@ Links:
 | fails | Reading the counts on 準備 fails | A message; not ready | `FE/RoomViewPerks.test.ts › the counts fail to load on 準備: a message, and no ready` |
 | fails | Saving the choice fails | The code's translation in the sheet; not ready | `FE/RoomViewPerks.test.ts › a refused choice shows the message and does not get ready` |
 | slow | Reading the counts on 準備 is slow | 準備 is off until it answers; one ready | `FE/RoomViewPerks.test.ts › a slow count read on 準備 keeps the button off and sends ready once` |
-| order | A buy answers | The count is read again from the server | `FE/RoomViewPerks.test.ts › after a buy the count comes from the server` |
+| order | A buy answers | The count is read again from the server | `FE/RoomViewPerks.test.ts › a buy that goes through says 購買成功, with the count from the server` |
 | teardown | The game starts while the sheet is open | Nothing | N/A — the room view and its sheet unmount on the route change; a late answer only sets their refs |
 | two-at-once | Confirm tapped twice | One choice and one ready | `FE/RoomViewPerks.test.ts › confirm tapped twice sends one choice and one ready` |
 | wrong-caller | Room with perks off | 購買 disabled with the note; 準備 sends ready without the sheet | `FE/RoomViewPerks.test.ts › perks off: 購買 is disabled with the note, and 準備 gets ready without the sheet` |

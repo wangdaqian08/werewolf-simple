@@ -54,6 +54,7 @@ body.nomark .new{outline:none}
 .seat.ready{border-color:#a9c7b2;background:#eef5f0}
 .footer{padding:10px 16px 16px;background:var(--bg);border-top:1px solid var(--border-l)}
 .short{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fbeeeb;border:1px solid #efcfc9;border-radius:10px;padding:8px 10px;color:var(--red);font-size:14px}
+.done{background:#e7f1ea;border:1px solid #c5dccb;border-radius:10px;padding:8px 10px;color:var(--green);font-size:14px;font-weight:700}
 .btn-topup{border:0;background:var(--gold);color:#fff;border-radius:999px;padding:8px 16px;font-size:15px;font-weight:700;white-space:nowrap;min-height:40px}
 
 /* ready sheet */
@@ -87,6 +88,7 @@ body.nomark .new{outline:none}
   <button data-bag="many">多張（免死1 免毒2 免查1）</button><button data-bag="one">一張（免毒1）</button><button data-bag="none">沒有</button>
   <b>房主設定 · 其他</b>
   <button data-perks="on">道具：開</button><button data-perks="off">道具：關</button>
+  <button data-net="ok">網路：正常</button><button data-net="lost">網路：購買沒有回應</button>
   <span>｜</span>
   <button id="markBtn" class="on">藍框 = 改動</button>
 </div>
@@ -107,7 +109,7 @@ const CARDS = [
   { code: 'CHECK', n: '首夜免查', p: 20, d: '第一夜預言家查你，看不到結果。', night1: false },
 ]
 const BAGS = { many: { IMM: 1, POISON: 2, CHECK: 1 }, one: { POISON: 1 }, none: {} }
-const S = { screen: 'room', bag: 'many', perks: true, mark: true, ready: false, sheet: false, balance: 25, short: null, pickN1: undefined, pickCheck: undefined, bought: {} }
+const S = { screen: 'room', bag: 'many', perks: true, mark: true, ready: false, sheet: false, balance: 25, short: null, pickN1: undefined, pickCheck: undefined, bought: {}, net: 'ok', msg: null }
 const $ = (id) => document.getElementById(id)
 const N = (html) => `<div class="new">${html}</div>`
 const bag = () => { const b = { ...BAGS[S.bag] }; for (const k in S.bought) b[k] = (b[k] || 0) + S.bought[k]; return b }
@@ -127,10 +129,14 @@ const usingText = () => {
   return parts.length ? parts.join(' ＋ ') : '不使用道具'
 }
 
+// The count and the balance shown after a buy are the server's answer (read from the database).
+// No answer: the page resends once with the same id (never charged twice); 'lost' = the resend gets no answer too.
 function buy(code) {
   const c = card(code)
+  S.short = null; S.msg = null
+  if (S.net === 'lost') { S.msg = 'unknown'; return render() }
   if (S.balance < c.p) { S.short = { code, need: c.p - S.balance }; return render() }
-  S.balance -= c.p; S.bought[code] = (S.bought[code] || 0) + 1; S.short = null; render()
+  S.balance -= c.p; S.bought[code] = (S.bought[code] || 0) + 1; S.msg = 'done'; render()
 }
 
 // ── 1 room ─────────────────────────────────────────────────────────────────
@@ -145,6 +151,8 @@ function room() {
     </div>`
   }).join('')
   const short = S.short ? `<div class="short"><span>金幣不足，還差 ◈${S.short.need}</span><button class="btn-topup" onclick="alert('打開充值面板（PR #256）')">去充值</button></div>` : ''
+  const msg = S.msg === 'done' ? `<div class="done">購買成功</div>`
+    : S.msg === 'unknown' ? `<div class="short"><span>網路不穩，無法確認是否購買成功。請重試，不會重複扣款。</span></div>` : ''
   const using = S.ready && S.perks ? `<div class="using"><span>本局使用：<b>${usingText()}</b></span><span class="muted" style="font-size:12px">取消準備可改</span></div>` : ''
   const off = S.perks ? '' : `<div class="off-note">本房間未開放道具：本局不能使用，也不能購買。你的道具會保留。</div>`
   return `
@@ -153,7 +161,7 @@ function room() {
     ${N(`<div class="panel">
       <div class="head"><span>道具</span><span>餘額 ◈${S.balance}</span></div>
       <div class="sub">沒用上的道具下一局還能用。準備時選這一局用哪張。</div>
-      ${off}${rows}${short}${using}
+      ${off}${rows}${short}${msg}${using}
     </div>`)}`
 }
 function roomFooter() {
@@ -209,7 +217,7 @@ function account() {
 
 // ── explanations ───────────────────────────────────────────────────────────
 const EXPLAIN = {
-  room: ['「背包」只是後台概念，玩家看不到這個詞。標題仍叫「道具」，每張卡只顯示「×N」和「購買」。', '購買：扣金幣，×N 加 1。已有的卡<b>不退款</b>，也不會被替換。', '錢不夠：「金幣不足，還差 ◈N」+「去充值」（用 PR #256 的充值面板）。', '開局前，房間裡看不到別人選了什麼卡（刪掉現在的「已被 {名字} 啟用」）。', '房主關閉道具（上面切換）：沿用現有文字「本房間未開放道具」，所有「購買」按鈕變灰，準備時不彈出選擇。', '準備以後只有自己看到「本局使用：…」，取消準備才能改。'],
+  room: ['「背包」只是後台概念，玩家看不到這個詞。標題仍叫「道具」，每張卡只顯示「×N」和「購買」。', '購買成功：顯示「購買成功」；×N 和餘額是伺服器從資料庫查出的數字。已有的卡<b>不退款</b>，也不會被替換。', '購買沒有回應：頁面用同一個編號自動再送一次（不會重複扣款）。成功 →「購買成功」；被拒 → 顯示原因；再次沒有回應 →「網路不穩，無法確認是否購買成功。請重試，不會重複扣款。」，並重新讀取 ×N 和餘額。', '錢不夠：「金幣不足，還差 ◈N」+「去充值」（用 PR #256 的充值面板）。', '開局前，房間裡看不到別人選了什麼卡（刪掉現在的「已被 {名字} 啟用」）。', '房主關閉道具（上面切換）：沿用現有文字「本房間未開放道具」，所有「購買」按鈕變灰，準備時不彈出選擇。', '準備以後只有自己看到「本局使用：…」，取消準備才能改。'],
   ready: ['點「準備」時彈出。沒有道具，或房主關閉了道具，就直接準備，不彈出。', '一張和多張用同一個面板。首夜卡單選（一局一張），預設選最強的一張並標「預設」；免查是另外的勾選。', '幾個人選了同一種卡也可以，不提示任何人。'],
   result: ['開局時：選了同一種卡的人裡隨機抽一人。對身份沒用的卡（女巫的免毒、預言家的免查、狼美人的免刀）不參加抽籤，卡保留。免死、免刀、免毒是三種卡，各自抽。', '狼人的卡也有效：免刀擋自刀，免毒擋女巫的毒，免死兩樣都擋。', '救了你的卡：用掉，×N 減 1。', '沒起作用、沒被抽中、遊戲取消：卡保留，下一局還能用。沒被抽中的人在結束時才看到，和「沒起作用」是同一句話。'],
   account: ['「我的賬戶」加「我的道具」：每種卡 ×N。', '道具記錄寫「買入 / 已用掉 / 沒有用上，保留」。'],
@@ -226,16 +234,18 @@ function render() {
   $('explain').innerHTML = `<ul>${EXPLAIN[S.screen].map((t) => `<li>${t}</li>`).join('')}${QUESTIONS}</ul>`
   document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('on', b.dataset.screen === S.screen))
   document.querySelectorAll('[data-bag]').forEach((b) => b.classList.toggle('on', b.dataset.bag === S.bag))
+  document.querySelectorAll('[data-net]').forEach((b) => b.classList.toggle('on', b.dataset.net === S.net))
   document.querySelectorAll('[data-perks]').forEach((b) => b.classList.toggle('on', (b.dataset.perks === 'on') === S.perks))
 }
 
 document.querySelector('.proto').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return
   const d = b.dataset
-  const reset = () => { S.ready = false; S.sheet = false; S.short = null; S.pickN1 = undefined; S.pickCheck = undefined; S.bought = {}; S.balance = 25 }
+  const reset = () => { S.ready = false; S.sheet = false; S.short = null; S.msg = null; S.pickN1 = undefined; S.pickCheck = undefined; S.bought = {}; S.balance = 25 }
   if (d.screen) { S.screen = d.screen; reset() }
   if (d.bag) { S.bag = d.bag; reset() }
   if (d.perks) { S.perks = d.perks === 'on'; reset() }
+  if (d.net) { S.net = d.net; S.msg = null; S.short = null }
   if (b.id === 'markBtn') { S.mark = !S.mark; document.body.classList.toggle('nomark', !S.mark); b.classList.toggle('on', S.mark) }
   render()
 })
