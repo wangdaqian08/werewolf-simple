@@ -36,8 +36,10 @@ export function createMockSpeech(
     const e = s.sheriffElection
     if (s.phase === 'SHERIFF_ELECTION' && e?.subPhase === 'SPEECH' && e.currentSpeakerId) {
       const quit = new Set(e.candidates.filter((c) => c.status === 'QUIT').map((c) => c.userId))
-      const order = e.speakingOrder.map((id) => ({ ...seat(id), out: quit.has(id) }))
-      return { stage: 'SHERIFF', order, idx: e.speakingOrder.indexOf(e.currentSpeakerId) }
+      // Round 2 after a tie: only the tied speak (as SheriffElection.currentSpeechOrder).
+      const ids = e.pkCandidates ?? e.speakingOrder
+      const order = ids.map((id) => ({ ...seat(id), out: quit.has(id) }))
+      return { stage: 'SHERIFF', order, idx: ids.indexOf(e.currentSpeakerId) }
     }
     if (
       s.phase === 'DAY_DISCUSSION' &&
