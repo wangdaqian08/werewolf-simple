@@ -99,9 +99,14 @@ const cards: { value: RolePickChoice; icon: string; name: string; desc: string }
   },
 ]
 
-// The 混血兒 card only exists in a room that has one.
+// The 混血兒 card only exists in a room that has one, or for the player who already chose it.
 const shownCards = computed(() =>
-  cards.filter((c) => c.value !== 'MIXED_BLOOD' || props.view.seats.MIXED_BLOOD > 0),
+  cards.filter(
+    (c) =>
+      c.value !== 'MIXED_BLOOD' ||
+      props.view.seats.MIXED_BLOOD > 0 ||
+      props.view.choice === 'MIXED_BLOOD',
+  ),
 )
 
 const paid = computed<PaidRolePick | null>(() =>

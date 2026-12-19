@@ -105,7 +105,9 @@ describe('GameView role-reveal — role-pick result band', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('a card that took effect: hit band with the camp and the price spent', async () => {
-    const w = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 25 }))
+    const w = await mountWith(
+      revealState({ choice: 'GOD', tookEffect: true, noSeats: false, price: 25 }),
+    )
     expect(readBand(w)).toEqual({
       state: ['hit'],
       title: '✓ 點將卡生效',
@@ -114,11 +116,35 @@ describe('GameView role-reveal — role-pick result band', () => {
   })
 
   it('a card that missed: miss band with the camp and the refund', async () => {
-    const w = await mountWith(revealState({ choice: 'WOLF', tookEffect: false, price: 30 }))
+    const w = await mountWith(
+      revealState({ choice: 'WOLF', tookEffect: false, noSeats: false, price: 30 }),
+    )
     expect(readBand(w)).toEqual({
       state: ['miss'],
       title: '點將卡未抽中',
       detail: '你點了「狼人」· 30◈ 已退回',
+    })
+  })
+
+  it('says the board had no such role when the card was refunded for that reason, not 未抽中', async () => {
+    const w = await mountWith(
+      revealState({ choice: 'MIXED_BLOOD', tookEffect: false, noSeats: true, price: 30 }),
+    )
+    expect(readBand(w)).toEqual({
+      state: ['miss'],
+      title: '本局無此陣營',
+      detail: '你點了「混血兒」· 30◈ 已退回',
+    })
+  })
+
+  it('en: a card refunded because the board had no such role', async () => {
+    setLocale('en')
+    const w = await mountWith(
+      revealState({ choice: 'MIXED_BLOOD', tookEffect: false, noSeats: true, price: 30 }),
+    )
+    expect(readBand(w)).toMatchObject({
+      title: 'Not on this board',
+      detail: 'You picked Mixed Blood · 30◈ refunded',
     })
   })
 
@@ -128,18 +154,22 @@ describe('GameView role-reveal — role-pick result band', () => {
     ['WOLF', '狼人'],
     ['MIXED_BLOOD', '混血兒'],
   ] as const)('names the camp of a %s card', async (choice, camp) => {
-    const w = await mountWith(revealState({ choice, tookEffect: true, price: 10 }))
+    const w = await mountWith(revealState({ choice, tookEffect: true, noSeats: false, price: 10 }))
     expect(readBand(w).detail).toBe(`你點了「${camp}」· 花費 10◈`)
   })
 
   it('en: a hit and a miss', async () => {
     setLocale('en')
-    const hit = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 25 }))
+    const hit = await mountWith(
+      revealState({ choice: 'GOD', tookEffect: true, noSeats: false, price: 25 }),
+    )
     expect(readBand(hit)).toMatchObject({
       title: '✓ Role-pick card took effect',
       detail: 'You picked God · 25◈ spent',
     })
-    const miss = await mountWith(revealState({ choice: 'WOLF', tookEffect: false, price: 30 }))
+    const miss = await mountWith(
+      revealState({ choice: 'WOLF', tookEffect: false, noSeats: false, price: 30 }),
+    )
     expect(readBand(miss)).toMatchObject({
       title: 'Role-pick card not drawn',
       detail: 'You picked Werewolf · 30◈ refunded',
@@ -147,19 +177,26 @@ describe('GameView role-reveal — role-pick result band', () => {
   })
 
   it('is inside the role card, above the role name', async () => {
-    const w = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 25 }))
+    const w = await mountWith(
+      revealState({ choice: 'GOD', tookEffect: true, noSeats: false, price: 25 }),
+    )
     const card = w.get('[data-testid="role-reveal-card"]')
     expect(card.element.firstElementChild).toBe(w.get(BAND).element)
     expect(card.text().indexOf('點將卡生效')).toBeLessThan(card.text().indexOf('預言家'))
   })
 
   it('shows no band before the flip', async () => {
-    const w = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 25 }), false)
+    const w = await mountWith(
+      revealState({ choice: 'GOD', tookEffect: true, noSeats: false, price: 25 }),
+      false,
+    )
     expect(w.find(BAND).exists()).toBe(false)
   })
 
   it('shows no band after 隱藏', async () => {
-    const w = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 25 }))
+    const w = await mountWith(
+      revealState({ choice: 'GOD', tookEffect: true, noSeats: false, price: 25 }),
+    )
     expect(w.find(BAND).exists()).toBe(true)
     await w.get('.hide-btn').trigger('click')
     expect(w.find(BAND).exists()).toBe(false)

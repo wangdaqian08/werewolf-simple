@@ -63,13 +63,14 @@ th,td{border-bottom:1px solid var(--border,#ddd);text-align:left;padding:6px 8px
   <tr><th>情況</th><th>本人看到</th><th>其他玩家看到</th></tr>
   <tr><td>點將卡生效</td><td>綠色：✓ 點將卡生效 / 你點了「神」· 花費 25◈</td><td>什麼都沒有</td></tr>
   <tr><td>點將卡未抽中</td><td>金色：點將卡未抽中 / 你點了「狼人」· 30◈ 已退回</td><td>什麼都沒有</td></tr>
+  <tr><td>房主開局前撤掉了你點的陣營（沒有抽籤）</td><td>金色：本局無此陣營 / 你點了「混血兒」· 30◈ 已退回</td><td>什麼都沒有</td></tr>
   <tr><td>選了「不使用」</td><td>不顯示這一塊</td><td>什麼都沒有</td></tr>
   <tr><td>還沒翻牌，或按了「隱藏」</td><td>不顯示這一塊（避免旁人先看到陣營）</td><td>什麼都沒有</td></tr>
 </table>
 <script>
 const S = { sit: 'hit', h: 664, lang: 'zh' }
 const CTL = [
-  ['情況', 'sit', [['hit', '生效 · 神'], ['miss', '未抽中 · 狼人'], ['wolf', '生效 · 狼人（有隊友）'], ['long', '生效 · 機械狼（說明最長）'], ['none', '不使用'], ['hidden', '還沒翻牌'], ['other', '其他玩家的手機']]],
+  ['情況', 'sit', [['hit', '生效 · 神'], ['miss', '未抽中 · 狼人'], ['noseat', '本局無此陣營 · 混血兒'], ['wolf', '生效 · 狼人（有隊友）'], ['long', '生效 · 機械狼（說明最長）'], ['none', '不使用'], ['hidden', '還沒翻牌'], ['other', '其他玩家的手機']]],
   ['手機高度', 'h', [[664, '一般'], [553, '小屏']]],
   ['語言', 'lang', [['zh', '中文'], ['en', 'English']]],
 ]
@@ -81,22 +82,23 @@ const R = {
 }
 const SIT = {
   hit: ['seer', { hit: 1, zh: '神', en: 'God', p: 25 }], miss: ['villager', { hit: 0, zh: '狼人', en: 'Werewolf', p: 30 }],
+  noseat: ['villager', { hit: 0, noSeats: 1, zh: '混血兒', en: 'Mixed Blood', p: 30 }],
   wolf: ['wolf', { hit: 1, zh: '狼人', en: 'Werewolf', p: 30 }], long: ['mech', { hit: 1, zh: '狼人', en: 'Werewolf', p: 30 }],
   none: ['villager', null], hidden: ['seer', null], other: ['villager', null],
 }
 const T = {
   zh: { my: '你的身份', as: '身份已分配', mt: '你的身份已分配', mh: '獨自查看，注意保密', mates: '你的隊友是：', task: '本局任務', pts: '戰績分', ok: '知道了', hide: '隱藏', reveal: '揭示我的身份',
     oldHit: p => `點將卡生效，已花費 ${p}◈`, oldMiss: p => `點將卡未抽中，${p}◈ 已退回`,
-    hit: '✓ 點將卡生效', miss: '點將卡未抽中', hitSub: r => `你點了「${r.zh}」· 花費 ${r.p}◈`, missSub: r => `你點了「${r.zh}」· ${r.p}◈ 已退回` },
+    hit: '✓ 點將卡生效', miss: '點將卡未抽中', noSeats: '本局無此陣營', hitSub: r => `你點了「${r.zh}」· 花費 ${r.p}◈`, missSub: r => `你點了「${r.zh}」· ${r.p}◈ 已退回` },
   en: { my: 'Your role', as: 'Roles are dealt', mt: 'Your role is dealt', mh: 'Look alone, keep it secret', mates: 'Your team: ', task: 'Task', pts: 'pts', ok: 'Got it', hide: 'Hide', reveal: 'Reveal Role',
     oldHit: p => `Role-pick card took effect: ${p}◈ spent`, oldMiss: p => `Role-pick card missed: ${p}◈ refunded`,
-    hit: '✓ Role-pick card took effect', miss: 'Role-pick card not drawn', hitSub: r => `You picked ${r.en} · ${r.p}◈ spent`, missSub: r => `You picked ${r.en} · ${r.p}◈ refunded` },
+    hit: '✓ Role-pick card took effect', miss: 'Role-pick card not drawn', noSeats: 'Not on this board', hitSub: r => `You picked ${r.en} · ${r.p}◈ spent`, missSub: r => `You picked ${r.en} · ${r.p}◈ refunded` },
 }
 function screen(mode) {
   const L = T[S.lang], [key, pick] = SIT[S.sit], r = R[key], [name, desc] = r[S.lang]
   const head = s => `<div class="head"><small>${S.lang === 'zh' ? '遊戲開始 · ' : ''}GAME START</small>${s}</div>`
   if (S.sit === 'hidden') return `<div class="wrap">${head(L.as)}<div class="role"><div class="glyph">?</div><div class="mt">${L.mt}</div><p class="desc">${L.mh}</p></div><button class="b gold">${L.reveal}</button><div class="foot">ROLE — ?</div></div>`
-  const box = pick ? `<div class="res ${pick.hit ? 'hit' : 'miss'}" data-res><strong>${pick.hit ? L.hit : L.miss}</strong>${pick.hit ? L.hitSub(pick) : L.missSub(pick)}</div>` : ''
+  const box = pick ? `<div class="res ${pick.hit ? 'hit' : 'miss'}" data-res><strong>${pick.hit ? L.hit : pick.noSeats ? L.noSeats : L.miss}</strong>${pick.hit ? L.hitSub(pick) : L.missSub(pick)}</div>` : ''
   const old = pick ? `<p class="old" data-res>${pick.hit ? L.oldHit(pick.p) : L.oldMiss(pick.p)}</p>` : ''
   const top = mode === 'new' ? box : ''
   return `<div class="wrap">${head(L.my)}<div class="role ${top ? 'has' : ''}">${top}<div class="emoji">${r.e}</div><div class="name">${name}</div><div class="tag ${r.v ? 'v' : ''}">${r.t}</div><p class="desc">${desc}</p>${r.mates ? `<p class="mates">${L.mates}<b>小紅 · 阿強 · 大偉</b></p>` : ''}</div>${mode === 'old' ? old : ''}<div class="task"><i>${L.task}</i><b>${r.task[S.lang === 'zh' ? 0 : 1]}</b><em>+${r.task[2]} ${L.pts}</em></div><button class="b red" data-ok>${L.ok}</button><button class="b sec">${L.hide}</button><div class="foot">ROLE — ${r.t} ${name}</div></div>`
