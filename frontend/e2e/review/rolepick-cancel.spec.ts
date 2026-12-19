@@ -8,7 +8,7 @@
  */
 import { writeFileSync } from 'fs'
 import { expect, test, type Page } from '@playwright/test'
-import { setupGame } from '../real/helpers/multi-browser'
+import { setupGame, startGameAsHost } from '../real/helpers/multi-browser'
 import { act, readStateFile, type RoleName } from '../real/helpers/shell-runner'
 import { hostStartsNight } from '../real/helpers/night-driver'
 import { completeNight } from '../real/helpers/flow-drivers'
@@ -110,9 +110,7 @@ test.describe('点将卡 / 投票倾向 — cancelled games and a second game in
       await host.getByTestId('role-pick-GOD').click()
       await expect(host.getByTestId('role-pick-GOD')).toHaveClass(/rp-sel/, { timeout: 15_000 })
       const w2a = (await get(host, '/wallet')).balance
-      await host.getByTestId('start-game-btn').click({ timeout: 15_000 })
-      await host.waitForURL(/\/game\/\d+/, { timeout: 30_000 })
-      const g2 = host.url().match(/\/game\/(\d+)/)![1]!
+      const g2 = await startGameAsHost(host)
       expect(await waitForPhase(host, g2, 'ROLE_REVEAL')).toBe(true)
       const s2 = await fetchGameState(host, g2)
       const w2 = (await get(host, '/wallet')).balance

@@ -147,6 +147,30 @@ export async function choosePerksInSheet(
 }
 
 /**
+ * The host taps Start Game in the room and lands in the game; returns the game id.
+ * A host who owns 道具 cards gets the card sheet first: it takes [choice] (default: no card).
+ * Every `setupGame` host is the shared guest `Host`, so its kept cards depend on earlier specs.
+ */
+export async function startGameAsHost(
+  hostPage: Page,
+  choice: { night: string | null; check: boolean } = { night: null, check: false },
+): Promise<string> {
+  // By test id: the card sheet's own button is also 開始遊戲.
+  const startBtn = hostPage.getByTestId('start-game-btn')
+  await expect(startBtn).toBeEnabled({ timeout: 15_000 })
+  await startBtn.click()
+  const opened = await Promise.race([
+    hostPage.getByTestId('perk-sheet').waitFor({ state: 'visible', timeout: 15_000 }).then(() => true),
+    hostPage.waitForURL(/\/game\//, { timeout: 15_000 }).then(() => false),
+  ])
+  if (opened) await choosePerksInSheet(hostPage, choice)
+  await hostPage.waitForURL(/\/game\//, { timeout: 15_000 })
+  const gameId = hostPage.url().match(/\/game\/(\d+)/)?.[1]
+  if (!gameId) throw new Error(`Could not extract gameId from URL: ${hostPage.url()}`)
+  return gameId
+}
+
+/**
  * Set up a complete game with multi-browser contexts.
  *
  * 1. Host logs in + creates room via browser UI
@@ -473,26 +497,7 @@ export async function setupGame(
   if (opts.beforeStart) await opts.beforeStart(hostPage, roomCode)
 
   // Host has no Ready button (only guests do). Claiming the seat auto-readies the host.
-  // Wait for Start Game to become enabled. By test id: the card sheet's own button is also 開始遊戲.
-  const startBtn = hostPage.getByTestId('start-game-btn')
-  await expect(startBtn).toBeEnabled({ timeout: 15_000 })
-  await startBtn.click()
-
-  // A host who owns 道具 cards gets the card sheet first.
-  const sheet = hostPage.getByTestId('perk-sheet')
-  const opened = await Promise.race([
-    sheet.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true),
-    hostPage.waitForURL(/\/game\//, { timeout: 15_000 }).then(() => false),
-  ])
-  if (opened) await choosePerksInSheet(hostPage, opts.hostPerkChoice ?? { night: null, check: false })
-
-  // Wait for redirect to game view
-  await hostPage.waitForURL(/\/game\//, { timeout: 15_000 })
-
-  // Extract gameId from URL
-  const gameIdMatch = hostPage.url().match(/\/game\/(\d+)/)
-  if (!gameIdMatch) throw new Error(`Could not extract gameId from URL: ${hostPage.url()}`)
-  const gameId = gameIdMatch[1]
+  const gameId = await startGameAsHost(hostPage, opts.hostPerkChoice)
 
   // ── Step 5: All bots confirm roles ─────────────────────────────────────
   // Note: this confirms ALL users in the state file, including the host.
