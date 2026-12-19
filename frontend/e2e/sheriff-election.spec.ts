@@ -342,3 +342,27 @@ test('debug panel Voting and Tied buttons open those sheriff sub-phases', async 
   await expect(wrap).toHaveAttribute('data-phase-sub', 'TIED')
   await expect(page.getByTestId('sheriff-appoint')).toBeVisible()
 })
+
+// ── Round 2 after a tie: the tied candidates speak again, then the re-vote ─────
+// The backend sends pkCandidates; the screen shows the round-2 banner and lets a
+// voter pick only a tied candidate.
+
+test('round 2: tie speeches show the banner and the tie-break hint, the re-vote lists only the tied', async ({
+  page,
+}) => {
+  await goToSheriffSignup(page)
+  const wrap = page.locator('.game-wrap')
+
+  await page.getByTestId('debug-sheriff-revote-speech').click()
+  await expect(wrap).toHaveAttribute('data-phase-sub', 'SPEECH')
+  await expect(page.getByTestId('sheriff-round2-banner')).toBeVisible()
+  await expect(page.getByTestId('sheriff-pk-speech-hint')).toBeVisible()
+  await expect(page.getByTestId('sheriff-quit')).toHaveCount(0)
+
+  await page.getByTestId('debug-sheriff-revote').click()
+  await expect(wrap).toHaveAttribute('data-phase-sub', 'VOTING')
+  await expect(page.getByTestId('sheriff-round2-banner')).toBeVisible()
+  await expect(page.getByTestId('sheriff-vote-row')).toHaveCount(2)
+  await page.getByTestId('sheriff-vote-row').first().click()
+  await expect(page.getByTestId('sheriff-vote')).toBeEnabled()
+})

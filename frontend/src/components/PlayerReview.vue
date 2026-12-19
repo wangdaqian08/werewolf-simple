@@ -296,7 +296,8 @@ function nightLines(n: PlayerNight): Line[] {
 function voteHead(v: PlayerVote): Seg[] {
   if (v.kind === 'SHERIFF') {
     const head = pill(t('rv.sheriff'))
-    if (!v.result) return [head, seg(t('rv.noSheriff'))]
+    // Only a first-round tie is logged with no winner (SheriffService.openRevote).
+    if (!v.result) return [head, seg(t('sheriff.tieRound2'))]
     if (!v.appointed) return [head, name(v.result), seg(t('rv.elected'))]
     const why = v.tally.length ? t('rv.tiedAppoint') : t('rv.noVoteAppoint')
     return [head, seg(why), name(v.result), seg(t('rv.asSheriff'))]

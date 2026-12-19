@@ -549,6 +549,34 @@ export const MOCK_SHERIFF_TIED: SheriffElectionState = {
   },
 }
 
+// Round 2 after a tie: Alice (u2) and Tom (u6) tied, Bob (u3) ran but is out of the tie.
+const REVOTE_CANDIDATES: SheriffElectionState['candidates'] = [
+  { userId: 'u2', nickname: 'Alice', avatar: '😊', status: 'RUNNING' },
+  { userId: 'u3', nickname: 'Bob', avatar: '🎭', status: 'RUNNING' },
+  { userId: 'u6', nickname: 'Tom', avatar: '🐯', status: 'RUNNING' },
+]
+
+export const MOCK_SHERIFF_REVOTE_SPEECH: SheriffElectionState = {
+  subPhase: 'SPEECH',
+  timeRemaining: 0,
+  candidates: REVOTE_CANDIDATES,
+  speakingOrder: ['u2', 'u3', 'u6'],
+  pkCandidates: ['u2', 'u6'],
+  currentSpeakerId: 'u2',
+  canVote: true,
+}
+
+export const MOCK_SHERIFF_REVOTE: SheriffElectionState = {
+  subPhase: 'VOTING',
+  timeRemaining: 0,
+  candidates: REVOTE_CANDIDATES,
+  speakingOrder: ['u2', 'u3', 'u6'],
+  pkCandidates: ['u2', 'u6'],
+  canVote: true,
+  allVoted: false,
+  voteProgress: { voted: 3, total: 8 },
+}
+
 // 混血兒 (u1) with Alice (u2, a wolf) as 榜樣.
 const MIXED_BLOOD_MENTOR_SEAT = { userId: 'u2', seatIndex: 2, nickname: 'Alice' }
 const MIXED_BLOOD_NO_MENTOR: NonNullable<GameState['mixedBlood']> = {

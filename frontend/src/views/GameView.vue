@@ -107,7 +107,7 @@
       v-else-if="gameStore.state?.phase === 'SHERIFF_ELECTION' && gameStore.state?.sheriffElection"
     >
       <SheriffElection
-        :key="`sheriff-${gameStore.state.sheriffElection.subPhase}`"
+        :key="`sheriff-${gameStore.state.sheriffElection.subPhase}-${gameStore.state.sheriffElection.pkCandidates ? 2 : 1}`"
         :role-history="gameStore.state?.roleHistory ?? null"
         :my-task="gameStore.state?.myTask ?? null"
         :mentor="gameStore.state?.mixedBlood?.mentor ?? null"
@@ -550,6 +550,20 @@
         </button>
         <button class="debug-btn" data-testid="debug-sheriff-tied" @click="debugSheriff('TIED')">
           Tied
+        </button>
+        <button
+          class="debug-btn"
+          data-testid="debug-sheriff-revote-speech"
+          @click="debugSheriff('REVOTE_SPEECH')"
+        >
+          Round 2: Speech
+        </button>
+        <button
+          class="debug-btn"
+          data-testid="debug-sheriff-revote"
+          @click="debugSheriff('REVOTE')"
+        >
+          Round 2: Vote
         </button>
         <button
           class="debug-btn debug-btn-exit"

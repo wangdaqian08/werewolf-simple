@@ -917,6 +917,8 @@ export interface SheriffElectionState {
   speakingOrder: string[] // userIds in order
   // Host-chosen speaking order direction (default ASC); set during SIGNUP
   currentSpeakerId?: string
+  /** Round 2 after a tie: the only candidates still in the race (also the speech order). Null in round 1. */
+  pkCandidates?: string[] | null
   hasPassed?: boolean // true if I chose to pass on signup
   myVote?: string // userId I voted for
   abstained?: boolean

@@ -354,6 +354,92 @@ describe('SheriffElection — VOTING sub-phase interactions', () => {
   })
 })
 
+// ── Round 2: a tied election re-votes (pkCandidates from the backend) ──────────
+describe('SheriffElection — round 2 after a tie', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const THREE = [
+    ...CANDIDATES,
+    { userId: 'u4', nickname: 'Carol', avatar: '🌙', status: 'RUNNING' as const },
+  ]
+  const PLAYERS = [
+    { userId: 'u1', seatIndex: 1 },
+    { userId: 'u2', seatIndex: 2 },
+    { userId: 'u3', seatIndex: 3 },
+    { userId: 'u4', seatIndex: 4 },
+  ].map((p) => ({ ...p, nickname: p.userId, isAlive: true, isSheriff: false })) as never
+
+  it('round 2: the banner lists the tied seats and only they can be voted for', async () => {
+    const wrapper = mount(SheriffElection, {
+      props: {
+        election: makeElection({
+          subPhase: 'VOTING',
+          candidates: THREE,
+          speakingOrder: ['u2', 'u3', 'u4'],
+          pkCandidates: ['u2', 'u3'],
+        }),
+        ...DEFAULT_PROPS,
+        players: PLAYERS,
+      },
+    })
+    const banner = wrapper.find('[data-testid="sheriff-round2-banner"]')
+    expect(banner.text()).toContain('第二輪投票')
+    expect(banner.text()).toContain('2號 · 3號')
+    const rows = wrapper.findAll('.vote-list .vote-row')
+    expect(rows.map((r) => r.text()).join()).toContain('Alice')
+    expect(rows.map((r) => r.text()).join()).toContain('Bob')
+    expect(rows.map((r) => r.text()).join()).not.toContain('Carol')
+    expect(wrapper.text()).toContain('候選人 (2)')
+  })
+
+  it('round 1 has no round-2 banner and lists every running candidate', () => {
+    const wrapper = mount(SheriffElection, {
+      props: {
+        election: makeElection({ subPhase: 'VOTING', candidates: THREE, pkCandidates: null }),
+        ...DEFAULT_PROPS,
+        players: PLAYERS,
+      },
+    })
+    expect(wrapper.find('[data-testid="sheriff-round2-banner"]').exists()).toBe(false)
+    expect(wrapper.findAll('.vote-list .vote-row')).toHaveLength(3)
+  })
+
+  it('round 2 tie speeches: only a tied candidate may quit, everyone else sees the tie-break hint', () => {
+    const at = (me: string, pkCandidates: string[] | null) =>
+      mount(SheriffElection, {
+        props: {
+          election: makeElection({
+            subPhase: 'SPEECH',
+            candidates: THREE,
+            speakingOrder: ['u2', 'u3', 'u4'],
+            currentSpeakerId: 'u2',
+            pkCandidates,
+          }),
+          ...DEFAULT_PROPS,
+          isHost: false,
+          myUserId: me,
+          players: PLAYERS,
+        },
+      })
+    // Tied candidate: may withdraw.
+    expect(at('u3', ['u2', 'u3']).find('[data-testid="sheriff-quit"]').exists()).toBe(true)
+    // Running, but out of the tie: nothing to withdraw from.
+    const outside = at('u4', ['u2', 'u3'])
+    expect(outside.find('[data-testid="sheriff-quit"]').exists()).toBe(false)
+    expect(outside.find('[data-testid="sheriff-pk-speech-hint"]').text()).toBe('平票發言中')
+    expect(at('u1', ['u2', 'u3']).find('[data-testid="sheriff-pk-speech-hint"]').exists()).toBe(
+      true,
+    )
+    expect(at('u1', ['u2', 'u3']).find('[data-testid="sheriff-round2-banner"]').exists()).toBe(true)
+    // Round 1: every running candidate may quit; no tie-break hint.
+    const round1 = at('u4', null)
+    expect(round1.find('[data-testid="sheriff-quit"]').exists()).toBe(true)
+    expect(at('u1', null).find('[data-testid="sheriff-pk-speech-hint"]').exists()).toBe(false)
+  })
+})
+
 // ── Layout regression: Action chip lives in the header, right-aligned ──────────
 // (A row of its own pushed the footer action under the volume button.)
 describe('SheriffElection — header layout (Action chip on the right)', () => {
