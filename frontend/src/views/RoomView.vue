@@ -136,6 +136,7 @@
         :busy="rolePickBusy"
         :immunity-price="immunityPrice"
         @choose="handleChooseRolePick"
+        @top-up="buyFor = $event"
       />
       <div
         v-if="perksEnabled && rolePickLoadFailed"
@@ -205,7 +206,18 @@
             </svg>
           </span>
         </button>
-        <p v-if="perkError" class="perk-error" data-testid="perk-error">{{ perkError }}</p>
+        <div v-if="perkError" class="perk-error-row" :class="{ short: perkTopUp !== null }">
+          <p class="perk-error" data-testid="perk-error">{{ perkError }}</p>
+          <button
+            v-if="perkTopUp !== null"
+            type="button"
+            class="perk-topup"
+            data-testid="perk-topup"
+            @click="buyFor = perkTopUp"
+          >
+            {{ $t('buy.topUp') }}
+          </button>
+        </div>
       </section>
 
       <!-- Debug panel (mock mode only) -->
@@ -292,6 +304,7 @@
         </template>
       </div>
     </div>
+    <BuyCreditsSheet v-if="buyFor !== null" :need="buyFor" @close="buyFor = null" />
   </div>
 </template>
 
@@ -300,6 +313,7 @@ import { i18n, t } from '@/i18n'
 import axios from 'axios'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import http from '@/services/http'
+import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
 import RolePickPanel from '@/components/RolePickPanel.vue'
 import type { Perk, PerkActivation, RolePickChoice, RolePickView, RoomPlayer } from '@/types'
 import { useRoute, useRouter } from 'vue-router'
@@ -378,6 +392,10 @@ const closeSetup = () => router.replace({ query: {} })
 const perks = ref<Perk[]>([])
 const perkBusy = ref(false)
 const perkError = ref('')
+// Set after a too-few-coins refusal: the price the 去充值 button buys for.
+const perkTopUp = ref<number | null>(null)
+// The price the buy sheet was opened for; null = closed.
+const buyFor = ref<number | null>(null)
 
 const perksEnabled = computed(
   () => roomStore.room?.status === 'WAITING' && roomStore.room?.config.perksAllowed !== false,
@@ -429,6 +447,7 @@ function rolePickErrorMessage(err: unknown): string {
 async function handleActivatePerk(perkCode: string) {
   if (!roomStore.room) return
   perkError.value = ''
+  perkTopUp.value = null
   perkBusy.value = true
   try {
     await roomService.activatePerk(roomStore.room.roomId, perkCode)
@@ -436,10 +455,23 @@ async function handleActivatePerk(perkCode: string) {
     // PERK_UPDATE lands via STOMP; refresh balance for the panel chip.
     await userStore.refreshWallet()
   } catch (err) {
-    perkError.value = perkErrorMessage(err)
+    perkError.value = (await shortfallMessage(err, perkCode)) ?? perkErrorMessage(err)
   } finally {
     perkBusy.value = false
   }
+}
+
+// A too-few-coins refusal: how many are missing, from the balance the server has now.
+async function shortfallMessage(err: unknown, perkCode: string): Promise<string | null> {
+  const code = axios.isAxiosError(err)
+    ? (err.response?.data as { code?: string } | undefined)?.code
+    : undefined
+  if (code !== 'INSUFFICIENT_CREDITS') return null
+  await userStore.refreshWallet()
+  const price = perks.value.find((p) => p.perkCode === perkCode)?.priceCredits
+  if (price === undefined || userStore.credits === null || price <= userStore.credits) return null
+  perkTopUp.value = price
+  return t('buy.short', { n: price - userStore.credits })
 }
 
 // ── 点将卡 (role pick) ───────────────────────────────────────────────────────
@@ -497,6 +529,7 @@ watch(() => {
 async function handleWithdrawPerk(perkCode: string) {
   if (!roomStore.room) return
   perkError.value = ''
+  perkTopUp.value = null
   perkBusy.value = true
   try {
     await roomService.withdrawPerk(roomStore.room.roomId, perkCode)
@@ -1073,6 +1106,36 @@ onUnmounted(() => {
   color: var(--red);
   font-size: 0.6875rem;
   margin: 0.375rem 0 0;
+}
+
+.perk-error-row.short {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fbeeeb;
+  border: 1px solid #efcfc9;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.perk-error-row.short .perk-error {
+  font-size: 14px;
+  margin: 0;
+}
+
+.perk-topup {
+  border: 0;
+  background: var(--gold);
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  min-height: 40px;
+  cursor: pointer;
 }
 
 /* Shield badge on a seat tile for players holding an active perk. */

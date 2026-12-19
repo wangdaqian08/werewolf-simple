@@ -75,7 +75,9 @@
                 :confirming="confirming"
                 :buying="buying"
                 :error="buyError"
+                :top-up="topUpPrice !== null"
                 @unlock="onUnlock"
+                @top-up="buyFor = topUpPrice"
               />
             </div>
 
@@ -133,7 +135,9 @@
                   :confirming="confirming"
                   :buying="buying"
                   :error="buyError"
+                  :top-up="topUpPrice !== null"
                   @unlock="onUnlock"
+                  @top-up="buyFor = topUpPrice"
                 />
                 <div v-else-if="threats.length === 0" class="empty threats-empty">
                   {{ $t('notes.noThreats') }}
@@ -177,12 +181,14 @@
       </div>
     </Transition>
   </Teleport>
+  <BuyCreditsSheet v-if="buyFor !== null" :need="buyFor" in-game @close="buyFor = null" />
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useScrollLock } from '@/composables/useScrollLock'
+import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
 import InsightLock from '@/components/InsightLock.vue'
 import { gameService } from '@/services/gameService'
 import { useUserStore } from '@/stores/userStore'
@@ -233,6 +239,10 @@ function pick(userId: string) {
 const confirming = ref(false)
 const buying = ref(false)
 const buyError = ref('')
+// Set after a too-few-coins refusal: the price 去充值 buys for.
+const topUpPrice = ref<number | null>(null)
+// The price the buy sheet was opened for; null = closed.
+const buyFor = ref<number | null>(null)
 const draft = ref('')
 const saved = ref(false)
 const saveFailed = ref(false)
@@ -328,6 +338,7 @@ function resetDraft() {
   expanded.value = false
   confirming.value = false
   buyError.value = ''
+  topUpPrice.value = null
   saved.value = false
   saveFailed.value = false
   fillDraft()
@@ -399,6 +410,7 @@ async function onUnlock() {
   }
   buying.value = true
   buyError.value = ''
+  topUpPrice.value = null
   try {
     const unlocked = await gameService.unlockVoteInsight(props.gameId)
     insightAsk++ // a view asked for before the purchase is out of date now
@@ -407,11 +419,20 @@ async function onUnlock() {
   } catch (err: unknown) {
     const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code
     buyError.value =
-      code === 'INSUFFICIENT_CREDITS' ? t('notes.insufficient') : t('notes.unlockFailed')
+      (code === 'INSUFFICIENT_CREDITS' && (await shortfall())) || t('notes.unlockFailed')
   } finally {
     buying.value = false
     confirming.value = false
   }
+}
+
+// A too-few-coins refusal: how many are missing, from the balance the server has now.
+async function shortfall(): Promise<string | null> {
+  const price = insight.value?.price
+  await userStore.refreshWallet()
+  if (price == null || userStore.credits === null || price <= userStore.credits) return null
+  topUpPrice.value = price
+  return t('buy.short', { n: price - userStore.credits })
 }
 
 // Only the answer to the newest question counts; a failed one keeps the view I already have.

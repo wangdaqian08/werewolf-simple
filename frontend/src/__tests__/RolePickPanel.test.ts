@@ -69,7 +69,7 @@ describe('RolePickPanel', () => {
     const w = await mountPanel({ balance: 10 })
     expect(disabled(w, 'GOD')).toBe(true)
     expect(card(w, 'GOD').text()).toContain('餘額不足')
-    expect(w.find('[data-testid="role-pick-topup-GOD"]').attributes('href')).toBe('/account')
+    expect(w.find('[data-testid="role-pick-topup-GOD"]').text()).toBe('去充值')
     expect(disabled(w, 'NONE')).toBe(false)
   })
 
@@ -140,13 +140,14 @@ describe('RolePickPanel', () => {
     expect(g.find('[data-testid="role-pick-immunity-hint"]').exists()).toBe(false)
   })
 
-  it('renders the top-up link outside any button and it navigates to account', async () => {
+  it('renders the top-up link outside the card button; a tap asks to top up with that card price', async () => {
     const w = await mountPanel({ balance: 10 })
     const link = w.find('[data-testid="role-pick-topup-GOD"]')
-    expect(link.element.closest('button')).toBeNull()
+    expect(link.element.parentElement?.closest('button')).toBeNull()
     await link.trigger('click')
     await flushPromises()
-    expect(w.vm.$router.currentRoute.value.name).toBe('account')
+    expect(w.emitted('topUp')).toEqual([[20]])
+    expect(link.attributes('href')).toBeUndefined()
   })
 })
 

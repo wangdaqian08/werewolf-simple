@@ -44,10 +44,10 @@ function makeJwt(expSecondsFromNow: number): string {
   return `${header}.${payload}.sig`
 }
 
-async function mountLobby(opts: { loggedIn?: boolean } = {}) {
+async function mountLobby(opts: { loggedIn?: boolean; guest?: boolean } = {}) {
   if (opts.loggedIn !== false) {
     localStorage.setItem('jwt', makeJwt(3600))
-    localStorage.setItem('userId', 'google:abc')
+    localStorage.setItem('userId', opts.guest ? 'guest:abc' : 'google:abc')
     localStorage.setItem('nickname', 'Daniel')
   }
   const pinia = createPinia()
@@ -63,7 +63,9 @@ async function mountLobby(opts: { loggedIn?: boolean } = {}) {
   })
   await router.push('/')
   await router.isReady()
-  const wrapper = mount(LobbyView, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(LobbyView, {
+    global: { plugins: [pinia, router], stubs: { Teleport: true } },
+  })
   await flushPromises()
   return { wrapper, router }
 }
@@ -185,6 +187,29 @@ describe('LobbyView buy sheet and legal links', () => {
     ])
   })
   afterEach(() => vi.clearAllMocks())
+
+  it('the ＋ 充值 button opens the shared buy sheet, and its close button closes it', async () => {
+    const { wrapper } = await mountLobby()
+    const btn = wrapper.get('[data-testid="buy-credits-toggle"]')
+    expect(btn.text()).toBe('＋ 充值')
+    expect(wrapper.find('[data-testid="buy-sheet"]').exists()).toBe(false)
+    await btn.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="buy-sheet-title"]').text()).toBe('充值金幣')
+    await wrapper.get('[data-testid="buy-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="buy-sheet"]').exists()).toBe(false)
+  })
+
+  it('a guest sees the ＋ 充值 button; the sheet shows the guest note and no packs', async () => {
+    const { wrapper } = await mountLobby({ guest: true })
+    await wrapper.get('[data-testid="buy-credits-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="buy-guest-note"]').text()).toBe(
+      '訪客賬號無法充值，請使用 Google 登錄。',
+    )
+    expect(wrapper.find('[data-testid="buy-value"]').exists()).toBe(false)
+    expect(h.getProducts).not.toHaveBeenCalled()
+  })
 
   it('shows AUD prices, the AUD line and the Terms / Refund Policy links', async () => {
     const { wrapper } = await mountLobby()

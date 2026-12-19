@@ -377,6 +377,22 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
+    fun `after a top-up the next unlock charges and unlocks`() {
+        fund(price - 1)
+        vote(a, me, day = 1)
+        assertThatThrownBy { insight.unlock(gameId, me) }.isInstanceOf(InsufficientCreditsException::class.java)
+
+        // The player left for Stripe and came back: the purchase is in the wallet in the database.
+        walletService.credit(me, 165, CreditTxType.PURCHASE, note = "test-topup")
+        insight.unlock(gameId, me)
+
+        val view = insight.view(gameId, me)
+        assertThat(view.unlocked).isTrue()
+        assertThat(view.votes?.get(a)).hasSize(1)
+        assertThat(walletService.balance(me)).isEqualTo(price - 1 + 165 - price)
+    }
+
+    @Test
     fun `a buyer keeps the view when the perk is switched off after the purchase`() {
         fund(price)
         vote(a, me, day = 1)

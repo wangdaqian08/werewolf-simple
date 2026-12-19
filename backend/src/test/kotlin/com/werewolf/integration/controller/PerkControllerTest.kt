@@ -164,7 +164,7 @@ class PerkControllerTest {
     }
 
     @Test
-    fun `POST activate returns 400 when the player has insufficient credits`() {
+    fun `POST activate returns 400 with code INSUFFICIENT_CREDITS when the player has too few credits`() {
         val (token, userId) = login("PerkBroke")
         val (roomId, _) = createRoom(token)
         walletService.credit(userId, 10, com.werewolf.model.CreditTxType.GAME_REWARD) // perk costs 30
@@ -173,7 +173,10 @@ class PerkControllerTest {
 
         assertThat(resp.statusCode).isEqualTo(HttpStatus.BAD_REQUEST)
         @Suppress("UNCHECKED_CAST")
-        assertThat((resp.body!! as Map<String, Any?>)["error"] as String).contains("Insufficient")
+        val body = resp.body!! as Map<String, Any?>
+        assertThat(body["error"] as String).contains("Insufficient")
+        // The client shows its own text for this code.
+        assertThat(body["code"]).isEqualTo("INSUFFICIENT_CREDITS")
     }
 
     @Test

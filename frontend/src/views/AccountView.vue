@@ -41,9 +41,15 @@
         <!-- ── Section 1: credits + ledger ─────────────────────────────── -->
         <section class="section" data-testid="account-wallet">
           <h2 class="section-title">{{ $t('account.credits') }}</h2>
-          <p v-if="!walletError" class="balance" data-testid="account-balance">
-            ◈ {{ balanceText }}
-          </p>
+          <div class="balance-row">
+            <p v-if="!walletError" class="balance" data-testid="account-balance">
+              ◈ {{ balanceText }}
+            </p>
+            <button class="btn-topup" data-testid="account-buy" @click="showBuy = true">
+              {{ $t('buy.open') }}
+            </button>
+          </div>
+          <BuyCreditsSheet v-if="showBuy" @close="showBuy = false" />
           <p
             v-if="!walletError && balance !== null && balance < 0"
             class="error-msg"
@@ -248,6 +254,7 @@ import { walletService } from '@/services/walletService'
 import { paymentService, type PaymentOrderStatus } from '@/services/paymentService'
 import { adminService } from '@/services/adminService'
 import { userService } from '@/services/userService'
+import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
 import StatsCard from '@/components/StatsCard.vue'
 import type {
   CreditTxType,
@@ -260,6 +267,7 @@ import type {
 
 const router = useRouter()
 const userStore = useUserStore()
+const showBuy = ref(false)
 
 const loading = ref(false)
 const wallet = ref<Wallet | null>(null)
@@ -584,7 +592,30 @@ async function recheckProcessing(list: PaymentOrderSummary[]) {
   font-size: 1.5rem;
   color: var(--gold);
   font-weight: 600;
+  margin: 0;
+}
+
+.balance-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
   margin: 0 0 0.5rem;
+}
+
+.btn-topup {
+  margin-left: auto;
+  border: 0;
+  background: var(--gold);
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+  min-height: 40px;
+  cursor: pointer;
 }
 
 .rows {

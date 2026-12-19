@@ -146,7 +146,9 @@ async function mountAccount(userId = 'google:abc') {
   })
   await router.push('/account')
   await router.isReady()
-  const wrapper = mount(AccountView, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(AccountView, {
+    global: { plugins: [pinia, router], stubs: { BuyCreditsSheet: true } },
+  })
   await flushPromises()
   return { wrapper, router }
 }
@@ -210,6 +212,24 @@ describe('AccountView', () => {
     expect(wrapper.find('[data-testid="order-row"]').exists()).toBe(false)
     expect(h.listOrdersMock).not.toHaveBeenCalled()
   })
+
+  it('the ＋ 充值 button next to the balance opens the buy sheet, for a guest too', async () => {
+    for (const userId of ['google:abc', 'guest:abc']) await expectBuyButtonOpensSheet(userId)
+  })
+
+  async function expectBuyButtonOpensSheet(userId: string) {
+    const { wrapper } = await mountAccount(userId)
+    const btn = wrapper.get('[data-testid="account-buy"]')
+    expect(btn.text()).toBe('＋ 充值')
+    expect(wrapper.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
+    await btn.trigger('click')
+    const sheet = wrapper.findComponent({ name: 'BuyCreditsSheet' })
+    expect(sheet.exists()).toBe(true)
+    sheet.vm.$emit('close')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(false)
+    wrapper.unmount()
+  }
 
   it('back button navigates to the lobby', async () => {
     const { wrapper, router } = await mountAccount()

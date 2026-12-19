@@ -40,14 +40,16 @@
           <span class="rp-desc">{{ $t(c.desc) }}</span>
           <span v-if="c.value !== 'NONE'" class="rp-seats">{{ reason(c.value) }}</span>
         </button>
-        <!-- sibling, not a child: a disabled button swallows clicks and <a> in <button> is invalid -->
-        <RouterLink
+        <!-- sibling, not a child: a disabled button swallows clicks -->
+        <button
           v-if="c.value !== 'NONE' && tooPoor(c.value)"
-          :to="{ name: 'account' }"
+          type="button"
           class="rp-topup"
           :data-testid="`role-pick-topup-${c.value}`"
-          >{{ $t('rolePick.topUp') }}</RouterLink
+          @click="emit('topUp', view.prices[c.value] ?? 0)"
         >
+          {{ $t('buy.topUp') }}
+        </button>
       </div>
     </div>
 
@@ -86,7 +88,11 @@ const props = defineProps<{
   busy: boolean
   immunityPrice: number | null
 }>()
-const emit = defineEmits<{ choose: [choice: RolePickChoice] }>()
+const emit = defineEmits<{
+  choose: [choice: RolePickChoice]
+  /** Not enough coins for a card: open the buy sheet for its price. */
+  topUp: [price: number]
+}>()
 
 const cards: { value: RolePickChoice; icon: string; name: string; desc: string }[] = [
   { value: 'NONE', icon: '', name: 'rolePick.none', desc: 'rolePick.noneDesc' },
@@ -242,9 +248,14 @@ function reason(c: PaidRolePick): string {
   opacity: 1;
 }
 .rp-topup {
-  font-size: 0.625rem;
+  border: 0;
+  background: none;
+  padding: 0.25rem 0;
+  font-family: inherit;
+  font-size: 0.75rem;
   color: var(--red);
   text-decoration: underline;
+  cursor: pointer;
 }
 .rp-note {
   font-size: 0.65rem;
