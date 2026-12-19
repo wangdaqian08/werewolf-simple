@@ -46,11 +46,12 @@ async function loginBuyer(page: Page, request: APIRequestContext): Promise<Buyer
   return { token }
 }
 
+// Stripe's hosted page changed (failing since 2026-12-05): new field names, card item is an accordion.
 // AUD shows card / Klarna / Zip collapsed; USD shows the card form directly.
-const CARD_FIELD = 'input[name="number"]'
-const CARD_OPTION = '[role="button"][data-value="card"]'
+const CARD_FIELD = 'input[name="cardNumber"]'
+const CARD_OPTION = '[data-testid="card-accordion-item"]'
 
-/** The Payment Element frame on Stripe's hosted page (the form lives in an iframe), card form open. */
+/** The frame on Stripe's hosted page that holds the payment form, card form open. */
 async function checkoutForm(page: Page): Promise<Frame> {
   let form: Frame | undefined
   await expect
@@ -97,31 +98,23 @@ async function buyValuePack(
   const form = await checkoutForm(page)
   // A fresh email each run, so Stripe never routes us into a returning-Link-user OTP screen.
   await form.fill('input[name="email"]', `payment-e2e-${Date.now()}@example.com`)
-  await form.locator('input[name="number"]').focus()
-  // Stripe then ticks "save my information" (Link) and asks for a phone number. Toggling its styled
-  // box from a test leaves Stripe's own state out of step and the pay button silently does nothing
-  // (2026-11-22), so wait for the tick and give it a test phone number (sandbox Link only).
-  const linkOptIn = form.locator('input[name="linkOptIn"]')
-  await expect(linkOptIn, 'Stripe ticks the Link box after looking up the email').toHaveAttribute(
-    'aria-checked',
-    'true',
-    { timeout: 20_000 },
-  )
-  const linkPhone = form.locator('input[name="linkMobilePhone"]')
-  await linkPhone.waitFor({ state: 'visible' })
-  await form.selectOption('select[name="linkMobilePhoneCountry"]', 'US')
-  await linkPhone.fill('2015550123')
-  await form.fill('input[name="number"]', card)
-  await form.fill('input[name="expiry"]', '12 / 34')
-  await form.fill('input[name="cvc"]', '123')
-  await form.fill('input[name="name"]', 'E2E Buyer')
+  // Stripe ticks "save my information" (Link) and then needs a phone number. Unticking it from a test
+  // left Stripe's state out of step before (2026-11-22), so give it a test phone number (sandbox Link only).
+  const linkOptIn = form.locator('input[name="enableStripePass"]')
+  await expect(linkOptIn, 'Stripe ticks the Link box').toBeChecked()
+  await form.selectOption('select[name="phoneNumberCountryCode"]', 'US')
+  await form.fill('input[name="phoneNumber"]', '2015550123')
+  await form.fill('input[name="cardNumber"]', card)
+  await form.fill('input[name="cardExpiry"]', '12 / 34')
+  await form.fill('input[name="cardCvc"]', '123')
+  await form.fill('input[name="billingName"]', 'E2E Buyer')
   // The country defaults to the runner's location: pin US + ZIP so local and CI match.
-  await form.selectOption('select[name="country"]', 'US')
-  await form.fill('input[name="postalCode"]', '12345')
-  const terms = form.locator('input[name="termsOfServiceConsent"]')
-  await form.locator('label', { has: terms }).click({ position: { x: 5, y: 5 } })
-  await expect(terms).toHaveAttribute('aria-checked', 'true')
-  await form.click('[data-testid="payment-form-submit-button"]')
+  await form.selectOption('select[name="billingCountry"]', 'US')
+  await form.fill('input[name="billingPostalCode"]', '12345')
+  const terms = form.locator('input[name="termsOfServiceConsentCheckbox"]')
+  await terms.check()
+  await expect(terms).toBeChecked()
+  await form.click('[data-testid="hosted-payment-submit-button"]')
 
   await page.waitForURL(/\/pay\/result\?.*status=success.*orderNo=/, { timeout: 90_000 })
   const orderNo = new URL(page.url()).searchParams.get('orderNo') ?? ''
