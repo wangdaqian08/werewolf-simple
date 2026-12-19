@@ -818,7 +818,8 @@ class PerkServiceIntegrationTest {
         assertThat(row.status).isEqualTo(PerkActivationStatus.REFUNDED)
         assertThat(row.triggeredAt).isNull()
         assertThat(walletService.balance(a)).isEqualTo(20)
-        assertThat(perkService.myRolePick(gameId, a)).isEqualTo(mapOf("choice" to "GOD", "tookEffect" to false, "price" to 20))
+        assertThat(perkService.myRolePick(gameId, a, listOf(PlayerRole.VILLAGER)))
+            .isEqualTo(mapOf("choice" to "GOD", "tookEffect" to false, "noSeats" to true, "price" to 20))
 
         perkSettlementService.settleForGame(gameId, cancelled = true)
         assertThat(walletService.balance(a)).isEqualTo(20)
@@ -937,8 +938,29 @@ class PerkServiceIntegrationTest {
             ),
         )
 
-        assertThat(perkService.myRolePick(gameId, a))
-            .isEqualTo(mapOf("choice" to "GOD", "tookEffect" to true, "price" to 20))
-        assertThat(perkService.myRolePick(gameId, b)).isNull()
+        val dealt = listOf(PlayerRole.SEER, PlayerRole.VILLAGER)
+        assertThat(perkService.myRolePick(gameId, a, dealt))
+            .isEqualTo(mapOf("choice" to "GOD", "tookEffect" to true, "noSeats" to false, "price" to 20))
+        assertThat(perkService.myRolePick(gameId, b, dealt)).isNull()
+    }
+
+    @Test
+    fun `myRolePick tells a lost draw from a board with no such role`() {
+        ensureRolePickPerks()
+        val a = newUser("a")
+        val b = newUser("b")
+        val roomId = newRoom(a)
+        join(roomId, b)
+        pick(roomId, a, "ROLE_PICK_GOD")
+        val gameId = 894_000 + seq
+        // The board has a god, but the deal gave it to b: a lost the draw.
+        val dealt = listOf(
+            GamePlayer(gameId = gameId, userId = a, seatIndex = 0, role = PlayerRole.VILLAGER),
+            GamePlayer(gameId = gameId, userId = b, seatIndex = 1, role = PlayerRole.SEER),
+        )
+        perkService.onGameStart(roomId, gameId, dealt)
+
+        assertThat(perkService.myRolePick(gameId, a, dealt.map { it.role }))
+            .isEqualTo(mapOf("choice" to "GOD", "tookEffect" to false, "noSeats" to false, "price" to 20))
     }
 }

@@ -334,13 +334,19 @@ class PerkService(
             .mapNotNull { a -> RolePickChoice.fromPerkCode(a.perkCode)?.let { a.userId to it } }
             .toMap()
 
-    /** The caller's own role-pick row for [gameId] (any status), or null. Owner-only data. */
+    /**
+     * The caller's own role-pick row for [gameId] (any status), or null. Owner-only data.
+     * noSeats: no [dealt] role is in the card's camp (the host took it off the board), so there was no draw.
+     */
     @Transactional(readOnly = true)
-    fun myRolePick(gameId: Int, userId: String): Map<String, Any>? {
+    fun myRolePick(gameId: Int, userId: String, dealt: Collection<PlayerRole>): Map<String, Any>? {
         val a = perkActivationRepository.findByGameId(gameId)
             .firstOrNull { it.userId == userId && isRolePickCode(it.perkCode) } ?: return null
         val choice = RolePickChoice.fromPerkCode(a.perkCode) ?: return null
-        return mapOf("choice" to choice.name, "tookEffect" to (a.triggeredAt != null), "price" to a.pricePaid)
+        return mapOf(
+            "choice" to choice.name, "tookEffect" to (a.triggeredAt != null),
+            "noSeats" to dealt.none { choice.matches(it) }, "price" to a.pricePaid,
+        )
     }
 }
 

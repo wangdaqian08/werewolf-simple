@@ -91,17 +91,31 @@ describe('GameView role-reveal — role-pick result line', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('shows the deduction line when the card took effect', async () => {
-    const w = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 20 }))
+    const w = await mountWith(
+      revealState({ choice: 'GOD', tookEffect: true, noSeats: false, price: 20 }),
+    )
     expect(w.get('[data-testid="role-pick-result"]').text()).toBe('點將卡生效，已花費 20◈')
   })
 
   it('shows the refund line when the card missed', async () => {
-    const w = await mountWith(revealState({ choice: 'WOLF', tookEffect: false, price: 20 }))
+    const w = await mountWith(
+      revealState({ choice: 'WOLF', tookEffect: false, noSeats: false, price: 20 }),
+    )
     expect(w.get('[data-testid="role-pick-result"]').text()).toBe('點將卡未抽中，20◈ 已退回')
   })
 
+  it('says the board had no such role when the card was refunded for that reason, not 未抽中', async () => {
+    const w = await mountWith(
+      revealState({ choice: 'MIXED_BLOOD', tookEffect: false, noSeats: true, price: 30 }),
+    )
+    expect(w.get('[data-testid="role-pick-result"]').text()).toBe('本局無此陣營，點將卡 30◈ 已退回')
+  })
+
   it('hides the line while the role is still unrevealed', async () => {
-    const w = await mountWith(revealState({ choice: 'GOD', tookEffect: true, price: 20 }), false)
+    const w = await mountWith(
+      revealState({ choice: 'GOD', tookEffect: true, noSeats: false, price: 20 }),
+      false,
+    )
     expect(w.find('[data-testid="role-pick-result"]').exists()).toBe(false)
   })
 

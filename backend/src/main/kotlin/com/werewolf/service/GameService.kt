@@ -653,7 +653,7 @@ class GameService(
                     "done" to myPlayer.taskDone, "earned" to myPlayer.taskScore,
                 )
             },
-            "myRolePick" to perkService.myRolePick(gameId, requestingUserId),
+            "myRolePick" to perkService.myRolePick(gameId, requestingUserId, players.map { it.role }),
             // Private: only the 混血兒 itself gets its mentor; camp and result only once the game is over.
             "mixedBlood" to myPlayer?.takeIf { it.role == PlayerRole.MIXED_BLOOD }?.let { mb ->
                 val over = game.phase == GamePhase.GAME_OVER && game.winner != null
