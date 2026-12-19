@@ -349,6 +349,14 @@
         >
           {{ $t('sheriff.candidatesCanTVote') }}
         </button>
+        <button
+          v-else-if="cannotVoteReason === 'DEAD'"
+          class="btn btn-secondary"
+          data-testid="sheriff-dead-no-vote"
+          disabled
+        >
+          {{ $t('vote.votingDisabled') }}
+        </button>
         <button v-else class="btn btn-secondary" data-testid="sheriff-vote-forfeited" disabled>
           {{ $t('sheriff.voteForfeited') }}
         </button>
@@ -684,8 +692,9 @@ const myCandidateStatus = computed(
   () => props.election.candidates.find((c) => c.userId === props.myUserId)?.status ?? null,
 )
 
-const cannotVoteReason = computed<'CANDIDATE' | 'QUIT_SPEECH' | null>(() => {
+const cannotVoteReason = computed<'DEAD' | 'CANDIDATE' | 'QUIT_SPEECH' | null>(() => {
   if (props.election.canVote !== false) return null
+  if (props.players?.find((p) => p.userId === props.myUserId)?.isAlive === false) return 'DEAD'
   return myCandidateStatus.value === 'RUNNING' ? 'CANDIDATE' : 'QUIT_SPEECH'
 })
 

@@ -352,6 +352,24 @@ describe('SheriffElection — VOTING sub-phase interactions', () => {
     expect(wrapper.text()).toContain('已放棄投票')
     expect(wrapper.find('[data-testid="sheriff-candidate-no-vote"]').exists()).toBe(false)
   })
+
+  it('VOTING: a dead voter sees "投票已禁用", no vote or abstain', () => {
+    // Declared out by the host during the vote: the backend sends canVote=false and rejects a vote.
+    const wrapper = mount(SheriffElection, {
+      props: {
+        election: makeElection({ subPhase: 'VOTING', canVote: false }),
+        ...DEFAULT_PROPS,
+        players: [{ userId: 'u1', nickname: 'Me', seatIndex: 1, isAlive: false, isSheriff: false }],
+        isAlive: false,
+        myUserId: 'u1',
+        isHost: false,
+      },
+    })
+    expect(wrapper.find('[data-testid="sheriff-vote"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="sheriff-abstain"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="sheriff-dead-no-vote"]').text()).toBe('投票已禁用')
+    expect(wrapper.find('[data-testid="sheriff-vote-forfeited"]').exists()).toBe(false)
+  })
 })
 
 // ── Round 2: a tied election re-votes (pkCandidates from the backend) ──────────

@@ -350,6 +350,33 @@ Rule: one note per author, target and day, kept in memory. Only the author reads
 | rule | Many games | Notes are never evicted | ACCEPTED (owner 2026-12-18) — keep as it is: a few KB per game; marked `shortcut:` in the code |
 | rule | HTTP contract | A note is saved and read back; a rejected one is 400 with a code | `BE/integration/controller/GameNotesControllerTest.kt › a note is saved and read back, and a note on myself is 400 NOTE_REJECTED` |
 
+## Who may vote this round — `frontend/src/components/VotingPhase.vue`, `SheriffElection.vue` (the vote footers)
+
+Rule: a footer offers vote and abstain only when the backend's `canVote` for this round is true (`votingPhase.canVote`, `sheriffElection.canVote`); a player who may not vote sees one disabled "cannot vote" state that names the reason, so no tap the UI offers is rejected by the backend.
+
+Links:
+
+- Backend source of `canVote`: `GameService.kt` (day vote: alive, not a revealed idiot, not on the PK stage, not during PK speeches) and `SheriffService.buildState` (alive, not running, not a speech-quitter). The rejections it mirrors: `VotingPipeline.vote` and `SheriffService.vote` / `abstain`.
+- The same footer in other places: the host footer and the living-player footer in `VotingPhase`, the dead footer (投票已禁用), the PK-speech footer (no buttons), and the sheriff footer (候選人不參與投票 / 已放棄投票 / 投票已禁用). A seat tap is gated by the same `canVote` (`onVotingTap`, `SheriffElection` row tap).
+- Names: `vote.idiotNoVote`, `vote.pkNoVote` (new), `vote.youAreOnThe` (the PK banner above the grid), `vote.votingDisabled`, `sheriff.candidatesCanTVote`, `sheriff.voteForfeited`. Mock data mirrors the backend: `canVote` stays true after a vote (`mocks/index.ts`, `mocks/data.ts` `VOTING_VOTED`), and a mock PK candidate gets `canVote: false` in the re-vote (`mocks/speech.ts`).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| wrong-caller | A PK candidate in the re-vote taps the footer | No vote or abstain button; a disabled 「PK候選人不參與投票」 | `FE/votingPhase.test.ts › a PK candidate in the re-vote gets no vote or abstain button, only the cannot-vote state` |
+| wrong-caller | The host is a PK candidate | No vote or abstain button; the cannot-vote line and the reveal button | `FE/votingPhase.test.ts › a host on the PK stage gets no vote or abstain button and keeps the reveal button` |
+| wrong-caller | A revealed idiot | The idiot cannot-vote state, not the PK one | `FE/votingPhase.test.ts › a revealed idiot gets the idiot cannot-vote state` |
+| wrong-caller | A dead player in the day vote | Only the disabled 投票已禁用 | `FE/votingPhase.test.ts › a dead player gets only the disabled voting button` |
+| wrong-caller | A voter declared out during the sheriff vote: the state | The backend says `canVote: false` | `BE/unit/service/SheriffServiceTest.kt › buildState - canVote false when the player is dead` |
+| wrong-caller | A voter declared out during the sheriff vote: the footer | 投票已禁用, no vote or abstain | `FE/sheriffElection.test.ts › VOTING: a dead voter sees "投票已禁用", no vote or abstain` |
+| wrong-caller | A running sheriff candidate, a speech-quitter | 候選人不參與投票 / 已放棄投票 | `FE/sheriffElection.test.ts › VOTING: RUNNING candidate sees "候選人不參與投票" banner (not speech-quitter copy)` |
+| rule | A voter who is not on the PK stage, in the re-vote | Vote and abstain are there | `FE/votingPhase.test.ts › a voter who is not on the PK stage keeps vote and abstain` |
+| rule | I voted, then the state comes back | 撤銷 is there (the backend keeps `canVote` true after a vote) | `FE/votingPhase.test.ts › after my vote the footer offers unvote` |
+| fails | The state for the re-vote fails to load | The PK-speech screen stays: no vote button for anyone | `FE/votingPhase.test.ts › PK speeches: nobody has a vote, abstain or reveal button — only the card can be pressed` |
+| slow | A vote or abstain is on its way | Both buttons are off until it answers | `FE/votingPhase.test.ts › vote and abstain are off while an action is on its way` |
+| two-at-once | Double tap on 棄權 | One request: the buttons are off after the first tap | `FE/votingPhase.test.ts › vote and abstain are off while an action is on its way` |
+| order | State answers out of order | Not this unit's | N/A — the footer reads one state object that `GameView` replaces whole (`setState`); `canVote` and the sub-phase always come from the same answer |
+| teardown | Rebuilt on every sub-phase change (`GameView` keys it by sub-phase) | Not this unit's | N/A — the footer keeps no async work; the only local state is the picked seat, which a new sub-phase clears |
+
 ## Buy sheet — `frontend/src/components/BuyCreditsSheet.vue`
 
 Rule: one tap on a pack sends at most one checkout request, and the page leaves for Stripe only with a URL the backend returned while the sheet is still open. A guest sees the sheet but never sends a checkout request.

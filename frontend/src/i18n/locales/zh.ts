@@ -1162,6 +1162,7 @@ export default {
     histShot: '開槍 · 座位{n} {name}',
     history: '歷史',
     idiotNoVote: '🃏 已揭示白癡 · 無投票權',
+    pkNoVote: 'PK候選人不參與投票',
     idiotRevealed: '白癡翻牌',
     nameSeat: '{name} · 座位 {n}',
     night: '→ 進入夜晚',

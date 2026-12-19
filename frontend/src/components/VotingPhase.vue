@@ -253,9 +253,11 @@
           <!-- HOST: own vote (if alive) + reveal button -->
           <template v-if="viewRole === 'HOST'">
             <template v-if="hostIsAlive">
-              <!-- Idiot revealed: host lost voting right -->
+              <!-- No vote this round (revealed idiot, PK candidate) -->
               <template v-if="!myCanVote">
-                <p class="footer-hint idiot-no-vote">{{ $t('vote.idiotNoVote') }}</p>
+                <p class="footer-hint idiot-no-vote" data-testid="voting-no-vote">
+                  {{ $t(noVoteKey) }}
+                </p>
               </template>
               <template v-else-if="votingPhase.myVote || votingPhase.myVoteSkipped">
                 <button
@@ -309,10 +311,12 @@
             <button class="btn btn-secondary" disabled>{{ $t('vote.votingDisabled') }}</button>
           </template>
 
-          <!-- ALIVE: vote/skip or unvote (or no vote right if idiot revealed) -->
+          <!-- ALIVE: vote/skip or unvote (or no vote this round: revealed idiot, PK candidate) -->
           <template v-else-if="viewRole === 'ALIVE'">
             <template v-if="!myCanVote">
-              <button class="btn btn-secondary" disabled>{{ $t('vote.idiotNoVote') }}</button>
+              <button class="btn btn-secondary" data-testid="voting-no-vote" disabled>
+                {{ $t(noVoteKey) }}
+              </button>
             </template>
             <template v-else-if="votingPhase.myVote || votingPhase.myVoteSkipped">
               <button
@@ -837,11 +841,11 @@ const pkSeats = computed(() =>
     .sort((a, b) => a - b),
 )
 
-// false when idiot has been revealed (permanently lost voting right)
-const myCanVote = computed(() => {
-  const me = props.players.find((p) => p.userId === props.myUserId)
-  return me?.canVote !== false
-})
+// The backend decides who votes this round (revealed idiot, PK candidate); the stage only picks the words.
+const myCanVote = computed(() => props.votingPhase.canVote !== false)
+const noVoteKey = computed(() =>
+  pkStage.value.includes(props.myUserId) ? 'vote.pkNoVote' : 'vote.idiotNoVote',
+)
 
 const allVotesIn = computed(
   () =>
