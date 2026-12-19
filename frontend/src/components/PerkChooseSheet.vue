@@ -18,7 +18,7 @@
       >
         <span class="pcs-dot" aria-hidden="true" />
         <span class="pcs-info">
-          <b>{{ opt ? opt.name : $t('perkSheet.none') }}</b>
+          <b>{{ opt ? perkName(opt.perkCode, opt.name) : $t('perkSheet.none') }}</b>
           <span v-if="opt && opt.perkCode === strongest" class="pcs-tag">{{
             $t('perkSheet.default')
           }}</span>
@@ -40,7 +40,7 @@
       >
         <span class="pcs-box" aria-hidden="true">{{ check ? '✓' : '' }}</span>
         <span class="pcs-info">
-          <b>{{ checkCard.name }}</b>
+          <b>{{ perkName(checkCard.perkCode, checkCard.name) }}</b>
           <span class="pcs-count">×{{ counts[checkCard.perkCode] }}</span>
         </span>
       </button>
@@ -62,6 +62,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
 import type { Perk } from '@/types'
+import { perkName } from '@/utils/perkText'
 
 const CHECK = 'NIGHT1_CHECK_IMMUNITY'
 

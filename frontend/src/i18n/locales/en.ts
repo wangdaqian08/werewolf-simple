@@ -513,6 +513,29 @@ export default {
       'Still confirming your payment. You can leave; the coins will show in your balance and payments once they arrive.',
     waiting: 'Confirming your payment…',
   },
+  perkText: {
+    NIGHT1_IMMUNITY: {
+      name: 'First-night immunity',
+      desc: "On night 1 neither the wolves' knife nor the witch's poison can kill you (it looks the same as being saved). An unused perk stays for your next game.",
+    },
+    NIGHT1_KNIFE_IMMUNITY: {
+      name: 'First-night knife immunity',
+      desc: "On night 1 the wolves' knife cannot kill you (it looks the same as being saved). An unused perk stays for your next game.",
+    },
+    NIGHT1_POISON_IMMUNITY: {
+      name: 'First-night poison immunity',
+      desc: "On night 1 the witch's poison cannot kill you. An unused perk stays for your next game.",
+    },
+    NIGHT1_CHECK_IMMUNITY: {
+      name: 'First-night check immunity',
+      desc: "On night 1 a seer who checks you only sees \"Cannot be checked\". It works if you are a wolf too. The medium's and gargoyle's checks and the mechanical wolf's learning are not affected. An unused perk stays for your next game.",
+    },
+    VOTE_INSIGHT: { name: 'Voting tendency' },
+    ROLE_PICK_WOLF: { name: 'Role card · Wolf' },
+    ROLE_PICK_GOD: { name: 'Role card · Good' },
+    ROLE_PICK_VILLAGER: { name: 'Role card · Villager' },
+    ROLE_PICK_MIXED_BLOOD: { name: 'Role card · Mixed Blood' },
+  },
   perkSheet: {
     confirmReady: 'Confirm ready',
     default: 'Default',
