@@ -7,6 +7,7 @@ import { api, balance, buyInRoom, inventory, myPerks, openAsBot, pickInSheet } f
 import { joinBots, readStateFile } from '../real/helpers/shell-runner'
 import { cleanupRoomData, grantCredits } from '../real/helpers/test-support'
 import { recordPayloads } from '../real/helpers/role-leak'
+import { startGameAsHost } from '../real/helpers/multi-browser'
 import { rmSync } from 'fs'
 import { BASE_URL, stateFilePath } from '../real/helpers/e2e-env'
 
@@ -158,10 +159,7 @@ test('room taps: short of coins, buy, choose, un-choose, ready/unready, leave an
     // 8. Change the choice and get ready, host starts right after.
     await p.getByTestId('ready-btn').click()
     await pickInSheet(p, { night: 'NIGHT1_KNIFE_IMMUNITY', check: false })
-    await expect(host.getByTestId('start-game-btn')).toBeEnabled({ timeout: 15_000 })
-    await host.getByTestId('start-game-btn').click()
-    await host.waitForURL(/\/game\/\d+/, { timeout: 20_000 })
-    const gameId = host.url().match(/\/game\/(\d+)/)![1]!
+    const gameId = await startGameAsHost(host)
     const bound = await myPerks(p, gameId)
     console.warn(`[cards-room-taps] bound at start: ${JSON.stringify(bound.map((r) => [r.perkCode, r.status]))}`)
     expect.soft(bound.map((r) => r.perkCode)).toEqual(['NIGHT1_KNIFE_IMMUNITY'])

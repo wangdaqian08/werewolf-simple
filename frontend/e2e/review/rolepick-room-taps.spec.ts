@@ -6,6 +6,7 @@
 import { rmSync } from 'fs'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { joinBots } from '../real/helpers/shell-runner'
+import { startGameAsHost } from '../real/helpers/multi-browser'
 import { fetchGameState, waitForPhase } from '../real/helpers/state-polling'
 import { cleanupRoomData, grantCredits } from '../real/helpers/test-support'
 import { BASE_URL, stateFilePath } from '../real/helpers/e2e-env'
@@ -168,11 +169,7 @@ test.describe('点将卡 room taps', () => {
       await p2.getByTestId('role-pick-GOD').click()
       await expect(p2.getByTestId('role-pick-GOD')).toHaveClass(/rp-sel/, { timeout: UI })
       await p2.getByTestId('ready-btn').click()
-      const start = host.getByTestId('start-game-btn')
-      await expect(start).toBeEnabled({ timeout: UI })
-      await start.click()
-      await host.waitForURL(/\/game\/\d+/, { timeout: 30_000 })
-      const gameId = host.url().match(/\/game\/(\d+)/)![1]!
+      const gameId = await startGameAsHost(host)
       expect(await waitForPhase(p2, gameId, 'ROLE_REVEAL')).toBe(true)
       const s = await fetchGameState(p2, gameId)
       const w = await get(p2, '/wallet')

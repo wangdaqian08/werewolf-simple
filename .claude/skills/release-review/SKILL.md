@@ -110,7 +110,8 @@ the product is right: say why) · **Let through** (real, not reachable or extrem
   `"myRolePick":null`.
 - Every `setupGame` host is the guest user `Host`, shared by all specs on one backend: cards
   it bought stay in its backpack. `setupGame` takes no card in the start sheet unless
-  `hostPerkChoice` says so; compare wallets and backpacks relative to a reading taken in
+  `hostPerkChoice` says so; a spec that starts a later game itself uses `startGameAsHost`
+  (it handles the same sheet). Compare wallets and backpacks relative to a reading taken in
   the same test.
 - A card that can never help the dealt role is voided at the deal (`PerkService`
   `cardUseless`). `cardGame` gives the host 点将卡 · 村民 so the roll cannot void it, then
