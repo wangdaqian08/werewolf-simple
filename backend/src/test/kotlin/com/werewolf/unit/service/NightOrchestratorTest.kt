@@ -130,7 +130,7 @@ class NightOrchestratorTest {
             eq(GamePhase.DAY_DISCUSSION),
             eq(GamePhase.NIGHT),
             eq(null),
-            eq(initialSubPhase.name),
+            any(), // every night opens in WAITING; the role loop sends the first turn later
             eq(r)
         )).thenReturn(audioSequence)
     }
@@ -275,27 +275,6 @@ class NightOrchestratorTest {
         assertThat(captor.allValues.any { it is DomainEvent.PhaseChanged }).isTrue()
         val phaseChangedEvent = captor.allValues.first { it is DomainEvent.PhaseChanged } as DomainEvent.PhaseChanged
         assertThat(phaseChangedEvent.phase).isEqualTo(GamePhase.NIGHT)
-    }
-
-    @Test
-    fun `startNightPhase without withWaiting - first sub-phase is WEREWOLF_PICK (wolf always present)`() {
-        val wolfHandler = stubHandler(PlayerRole.WEREWOLF, NightSubPhase.WEREWOLF_PICK)
-        val orchestrator = makeOrchestrator(listOf(wolfHandler))
-        val wolf = player("u1", 1, PlayerRole.WEREWOLF)
-        val r = room()
-        val context = GameContext(game(), r, listOf(wolf))
-        whenever(contextLoader.load(gameId)).thenReturn(context)
-        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
-        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
-        mockAudioServiceForNightTransition(r, NightSubPhase.WEREWOLF_PICK)
-
-        runBlocking {
-            orchestrator.startNightPhase(gameId, newDayNumber = 1, withWaiting = false).join()
-        }
-
-        val captor = argumentCaptor<NightPhase>()
-        verify(nightPhaseRepository).save(captor.capture())
-        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.WEREWOLF_PICK)
     }
 
     @Test
@@ -570,7 +549,7 @@ class NightOrchestratorTest {
         assertThat(winner).isEqualTo(WinnerSide.VILLAGER)
     }
 
-    // ── nightSequence / firstSubPhase ────────────────────────────────────────
+    // ── nightSequence ────────────────────────────────────────
 
     @Test
     fun `nightSequence - wolves-only room returns only WEREWOLF_PICK`() {
@@ -869,7 +848,7 @@ class NightOrchestratorTest {
         val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.GargoyleHandler(nightPhaseRepository)))
         val r = gargoyleRoom().also { it.hasGargoyle = false }
 
-        assertThat(orchestrator.firstSubPhase(GameContext(game(), r, emptyList()), 1)).isEqualTo(NightSubPhase.WEREWOLF_PICK)
+        assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1).first()).isEqualTo(NightSubPhase.WEREWOLF_PICK)
         assertThat(orchestrator.nightSequence(GameContext(game(), r, emptyList()), 1)).doesNotContain(NightSubPhase.GARGOYLE_PICK)
     }
 
@@ -884,7 +863,7 @@ class NightOrchestratorTest {
     }
 
     @Test
-    fun `G9 - initNight opens the night on GARGOYLE_PICK and the entry audio names it`() {
+    fun `G9 - initNight opens the night in WAITING, before the gargoyle_open_eyes cue`() {
         val orchestrator = makeOrchestrator(realHandlers(com.werewolf.game.role.GargoyleHandler(nightPhaseRepository)))
         val r = gargoyleRoom()
         val context = GameContext(game(), r, listOf(player("g", 1, PlayerRole.GARGOYLE), player("w", 2, PlayerRole.WEREWOLF)))
@@ -897,11 +876,11 @@ class NightOrchestratorTest {
 
         val captor = argumentCaptor<NightPhase>()
         verify(nightPhaseRepository, atLeastOnce()).save(captor.capture())
-        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.GARGOYLE_PICK)
+        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.WAITING)
         val events = argumentCaptor<DomainEvent>()
         verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), events.capture())
         assertThat(events.allValues.filterIsInstance<DomainEvent.PhaseChanged>().single().subPhase)
-            .isEqualTo(NightSubPhase.GARGOYLE_PICK.name)
+            .isEqualTo(NightSubPhase.WAITING.name)
         // Night entry still carries only the darkness cue; the gargoyle's own open-eyes comes from the role loop.
         val entry = events.allValues.filterIsInstance<DomainEvent.AudioSequence>().single().audioSequence
         assertThat(entry.audioFiles).doesNotContain("gargoyle_open_eyes.mp3", "wolf_open_eyes.mp3")
@@ -964,6 +943,70 @@ class NightOrchestratorTest {
         assertThat(seen.count { it == "gargoyle_open_eyes.mp3" }).isEqualTo(1)
     }
 
+    // ── Night 2+: no turn opens before its open-eyes cue ─────────────────────
+
+    /**
+     * Runs night 2 with stub handlers, each role alive. Returns the sub-phase the night row was
+     * created with, and every public broadcast of the night in order ("PhaseChanged:X", a
+     * sub-phase name, or an audio file list).
+     */
+    private fun runNight2(r: Room, vararg handlers: RoleHandler): Pair<NightSubPhase, List<String>> {
+        com.werewolf.audio.RoleRegistry.registerAll(listOf(com.werewolf.audio.impl.GargoyleAudioConfig()))
+        val cfg = RoleDelayConfig(actionWindowMs = 100L, deadRoleDelayMs = 100L, audioWarmupMs = 10L, audioCooldownMs = 10L, interRoleGapMs = 10L)
+        r.config = GameConfig(handlers.associate { it.role to cfg })
+        val orchestrator = makeOrchestrator(handlers.toList())
+        val players = handlers.mapIndexed { i, h -> player("p$i", i + 1, h.role) } + player("v", 9)
+        whenever(contextLoader.load(gameId)).thenReturn(GameContext(game(), r, players))
+        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
+        whenever(nightPhaseRepository.findByGameIdAndDayNumber(gameId, 2)).thenReturn(Optional.of(NightPhase(gameId = gameId, dayNumber = 2)))
+        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
+        whenever(winConditionChecker.check(any(), any(), any(), any(), any())).thenReturn(null)
+        whenever(audioService.calculatePhaseTransition(eq(gameId), eq(GamePhase.DAY_DISCUSSION), eq(GamePhase.NIGHT), anyOrNull(), anyOrNull(), eq(r)))
+            .thenReturn(AudioSequence(id = "n2", phase = GamePhase.NIGHT, subPhase = null, audioFiles = listOf("goes_dark_close_eyes.mp3", "wolf_howl.mp3"), priority = 10))
+        mockAudioServiceForDayTransition(r)
+
+        runBlocking {
+            val job = orchestrator.startNightPhase(gameId, newDayNumber = 2)
+            launch { while (job.isActive) { delay(Duration.ofMillis(30)); orchestrator.submitAction(gameId) } }
+            job.join()
+        }
+        val saved = argumentCaptor<NightPhase>().also { verify(nightPhaseRepository, atLeastOnce()).save(it.capture()) }.firstValue.subPhase
+        val captor = argumentCaptor<DomainEvent>()
+        verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), captor.capture())
+        return saved to captor.allValues.mapNotNull {
+            when (it) {
+                is DomainEvent.PhaseChanged -> "PhaseChanged:${it.subPhase}"
+                is DomainEvent.NightSubPhaseChanged -> it.subPhase.name
+                is DomainEvent.AudioSequence -> it.audioSequence.audioFiles.joinToString()
+                else -> null
+            }
+        }
+    }
+
+    @Test
+    fun `night 2 starts in WAITING - the wolves' turn opens only after wolf_open_eyes`() {
+        val (saved, seen) = runNight2(
+            room(hasSeer = true),
+            stubHandler(PlayerRole.WEREWOLF, NightSubPhase.WEREWOLF_PICK),
+            stubHandler(PlayerRole.SEER, NightSubPhase.SEER_PICK, NightSubPhase.SEER_RESULT),
+        )
+        assertThat(saved).isEqualTo(NightSubPhase.WAITING)
+        assertThat(seen.first()).isEqualTo("PhaseChanged:WAITING")
+        assertThat(seen.indexOf("wolf_open_eyes.mp3")).isNotNegative.isLessThan(seen.indexOfFirst { it.endsWith("WEREWOLF_PICK") })
+    }
+
+    @Test
+    fun `night 2 on a gargoyle board starts in WAITING - the gargoyle's turn opens only after gargoyle_open_eyes`() {
+        val (saved, seen) = runNight2(
+            room().also { it.hasGargoyle = true },
+            stubHandler(PlayerRole.GARGOYLE, NightSubPhase.GARGOYLE_PICK, NightSubPhase.GARGOYLE_RESULT),
+            stubHandler(PlayerRole.WEREWOLF, NightSubPhase.WEREWOLF_PICK),
+        )
+        assertThat(saved).isEqualTo(NightSubPhase.WAITING)
+        assertThat(seen.first()).isEqualTo("PhaseChanged:WAITING")
+        assertThat(seen.indexOf("gargoyle_open_eyes.mp3")).isNotNegative.isLessThan(seen.indexOfFirst { it.endsWith("GARGOYLE_PICK") })
+    }
+
     // ── Mixed blood: first in night 1, never again ───────────────────────────
 
     private fun mixedBloodOrchestrator() = makeOrchestrator(
@@ -992,7 +1035,7 @@ class NightOrchestratorTest {
             NightSubPhase.GRAVEKEEPER_RESULT,
             NightSubPhase.GUARD_PICK,
         )
-        assertThat(orchestrator.firstSubPhase(ctx, 1)).isEqualTo(NightSubPhase.MIXED_BLOOD_PICK)
+        assertThat(orchestrator.nightSequence(ctx, 1).first()).isEqualTo(NightSubPhase.MIXED_BLOOD_PICK)
         assertThat(orchestrator.activeNightRoles(mixedBloodRoom(), 1).first()).isEqualTo(PlayerRole.MIXED_BLOOD)
     }
 
@@ -1003,7 +1046,7 @@ class NightOrchestratorTest {
         val ctx = GameContext(game(), mixedBloodRoom(), emptyList())
 
         assertThat(orchestrator.nightSequence(ctx, 2)).doesNotContain(NightSubPhase.MIXED_BLOOD_PICK)
-        assertThat(orchestrator.firstSubPhase(ctx, 2)).isEqualTo(NightSubPhase.GARGOYLE_PICK)
+        assertThat(orchestrator.nightSequence(ctx, 2).first()).isEqualTo(NightSubPhase.GARGOYLE_PICK)
         assertThat(orchestrator.activeNightRoles(mixedBloodRoom(), 2)).doesNotContain(PlayerRole.MIXED_BLOOD)
         assertThat(orchestrator.nightSequence(ctx, 3)).doesNotContain(NightSubPhase.MIXED_BLOOD_PICK)
     }
@@ -1033,28 +1076,11 @@ class NightOrchestratorTest {
         verify(nightPhaseRepository, atLeastOnce()).save(captor.capture())
         assertThat(captor.firstValue.dayNumber).isEqualTo(2)
         assertThat(captor.allValues.map { it.subPhase }).doesNotContain(NightSubPhase.MIXED_BLOOD_PICK)
-        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.GARGOYLE_PICK)
+        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.WAITING)
         val events = argumentCaptor<DomainEvent>()
         verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), events.capture())
         assertThat(events.allValues.filterIsInstance<DomainEvent.PhaseChanged>().single().subPhase)
-            .isEqualTo(NightSubPhase.GARGOYLE_PICK.name)
-    }
-
-    @Test
-    fun `initNight for night 1 opens on MIXED_BLOOD_PICK`() {
-        val orchestrator = mixedBloodOrchestrator()
-        val r = mixedBloodRoom()
-        val context = GameContext(game(), r, listOf(player("m", 1, PlayerRole.MIXED_BLOOD), player("w", 3, PlayerRole.WEREWOLF)))
-        whenever(contextLoader.load(gameId)).thenReturn(context)
-        whenever(nightPhaseRepository.save(any<NightPhase>())).thenAnswer { it.arguments[0] }
-        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
-        mockAudioServiceForNightTransition(r, NightSubPhase.MIXED_BLOOD_PICK)
-
-        orchestrator.initNight(gameId, newDayNumber = 1)
-
-        val captor = argumentCaptor<NightPhase>()
-        verify(nightPhaseRepository, atLeastOnce()).save(captor.capture())
-        assertThat(captor.firstValue.subPhase).isEqualTo(NightSubPhase.MIXED_BLOOD_PICK)
+            .isEqualTo(NightSubPhase.WAITING.name)
     }
 
     @Test
@@ -1095,13 +1121,6 @@ class NightOrchestratorTest {
         verify(stompPublisher, atLeastOnce()).broadcastGame(eq(gameId), events.capture())
         val audio = events.allValues.filterIsInstance<DomainEvent.AudioSequence>().flatMap { it.audioSequence.audioFiles }
         assertThat(audio).containsSubsequence("mixed_blood_open_eyes.mp3", "mixed_blood_close_eyes.mp3", "wolf_open_eyes.mp3")
-    }
-
-    @Test
-    fun `firstSubPhase - returns WEREWOLF_PICK by default`() {
-        val ctx = GameContext(game(), room(), emptyList())
-        val result = nightOrchestrator.firstSubPhase(ctx, 1)
-        assertThat(result).isEqualTo(NightSubPhase.WEREWOLF_PICK)
     }
 
     // ── Audio Sequence Tests ─────────────────────────────────────────────────
