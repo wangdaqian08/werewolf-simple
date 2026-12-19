@@ -11,7 +11,6 @@
  *   // ctx.hostPage              — host's browser page
  */
 import { readFileSync, rmSync, writeFileSync } from 'fs'
-import path from 'path'
 import {
   type Browser,
   type BrowserContext,
@@ -32,8 +31,9 @@ import {
 import { attachErrorListeners, type BrowserError, resetBrowserErrors } from './error-sentinel'
 import { assertNoBackendErrorsSince, readBackendLogLineCount } from './backend-log'
 import { waitForCondition } from './state-polling'
+import { API_BASE, BASE_URL, stateFilePath } from './e2e-env'
+import { grantCredits } from './test-support'
 
-const BASE_URL = 'http://localhost:5174'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -108,9 +108,67 @@ export interface GameSetupOptions {
   bgmTrack?: string
   /** Called on every page setupGame opens ('HOST' or the role), before its first goto. */
   onPage?: (label: string, page: Page) => void
+  /** The host's 点将卡, chosen on the room panel. Default NONE. */
+  hostRolePick?: RolePick
+  /** Bot index (join order, 0-based) → 点将卡; the bot un-readies, picks and re-readies via the API. */
+  botRolePicks?: Record<number, RolePick>
+  /** Coins granted to the host and to each picking bot before any pick.
+   *  Default: 100 when a pick is set, else none. */
+  credits?: number
+  /** Runs after the coins are granted, before any pick. */
+  afterGrant?: (hostPage: Page) => Promise<void>
+  /** Runs after the picks, right before the host taps Start (buy cards here). */
+  beforeStart?: (hostPage: Page, roomCode: string) => Promise<void>
+  /** What the host takes in the card sheet Start opens when the host owns 道具 cards.
+   *  Default: no card — kept cards of the shared 'Host' user must not change other specs. */
+  hostPerkChoice?: { night: string | null; check: boolean }
 }
 
+export type RolePick = 'NONE' | 'WOLF' | 'GOD' | 'VILLAGER' | 'MIXED_BLOOD'
+
 // ── Setup ────────────────────────────────────────────────────────────────────
+
+/** Pick the first-night cards in the sheet that 準備 / Start opens, then confirm it. */
+export async function choosePerksInSheet(
+  page: Page,
+  choice: { night: string | null; check: boolean },
+): Promise<void> {
+  const sheet = page.getByTestId('perk-sheet')
+  await sheet.waitFor({ state: 'visible', timeout: 10_000 })
+  // A kind the player does not own has no option: nothing to tap.
+  const night = page.getByTestId(`perk-opt-${choice.night ?? 'none'}`)
+  if (await night.count()) await night.click()
+  const check = page.getByTestId('perk-opt-NIGHT1_CHECK_IMMUNITY')
+  if ((await check.count()) && ((await check.getAttribute('aria-checked')) === 'true') !== choice.check) {
+    await check.click()
+  }
+  await page.getByTestId('perk-sheet-confirm').click()
+  await sheet.waitFor({ state: 'hidden', timeout: 10_000 })
+}
+
+/**
+ * The host taps Start Game in the room and lands in the game; returns the game id.
+ * A host who owns 道具 cards gets the card sheet first: it takes [choice] (default: no card).
+ * Every `setupGame` host is the shared guest `Host`, so its kept cards depend on earlier specs.
+ */
+export async function startGameAsHost(
+  hostPage: Page,
+  choice: { night: string | null; check: boolean } = { night: null, check: false },
+): Promise<string> {
+  // By test id: the card sheet's own button is also 開始遊戲.
+  const startBtn = hostPage.getByTestId('start-game-btn')
+  await expect(startBtn).toBeEnabled({ timeout: 15_000 })
+  await startBtn.click()
+  const opened = await Promise.race([
+    hostPage.getByTestId('perk-sheet').waitFor({ state: 'visible', timeout: 15_000 }).then(() => true),
+    hostPage.waitForURL(/\/game\//, { timeout: 15_000 }).then(() => false),
+  ])
+  if (opened) await choosePerksInSheet(hostPage, choice)
+  await hostPage.waitForURL(/\/game\//, { timeout: 15_000 })
+  const gameId = hostPage.url().match(/\/game\/(\d+)/)?.[1]
+  if (!gameId) throw new Error(`Could not extract gameId from URL: ${hostPage.url()}`)
+  return gameId
+}
 
 /**
  * Set up a complete game with multi-browser contexts.
@@ -372,14 +430,14 @@ export async function setupGame(
 
   // Room codes recycle and join-room.sh MERGES into an existing state file, so a
   // stale file from an earlier room with this code would leak its bots in.
-  rmSync(path.join('/tmp', `werewolf-${roomCode.toUpperCase()}.json`), { force: true })
+  rmSync(stateFilePath(roomCode), { force: true })
   joinBots(roomCode, totalPlayers - 1, true)
 
   // Inject host into state file so scripts (roles.sh) and getRoles() can discover the host's role.
   // Uses the JWT/userId captured BEFORE joinBots — see comment above.
   if (hostJwt) {
-    const stateFilePath = path.join('/tmp', `werewolf-${roomCode.toUpperCase()}.json`)
-    const stateData = JSON.parse(readFileSync(stateFilePath, 'utf-8'))
+    const statePath = stateFilePath(roomCode)
+    const stateData = JSON.parse(readFileSync(statePath, 'utf-8'))
     stateData.hostToken = hostJwt
     stateData.hostNick = 'Host'
     stateData.hostUserId = hostUserId
@@ -391,7 +449,7 @@ export async function setupGame(
       seat: 0, // placeholder; updated below after game starts
       userId: hostUserId,
     })
-    writeFileSync(stateFilePath, JSON.stringify(stateData, null, 2))
+    writeFileSync(statePath, JSON.stringify(stateData, null, 2))
   }
 
   // The room reflects all bots once exactly one seat (the host's) is still free.
@@ -404,22 +462,42 @@ export async function setupGame(
   const emptySlot = hostPage.locator('.slot-selectable').first()
   await emptySlot.click()
 
+  const credits = opts.credits ?? (opts.hostRolePick || opts.botRolePicks ? 100 : 0)
+  if (credits > 0) {
+    const roomId = Number(hostPage.url().match(/\/room\/(\d+)/)?.[1])
+    if (hostUserId) await grantCredits(hostPage, hostUserId, credits)
+    const bots = readStateFile(roomCode).bots
+    for (const [idx, choice] of Object.entries(opts.botRolePicks ?? {})) {
+      const bot = bots[Number(idx)]
+      if (!bot) throw new Error(`[setupGame] no bot #${idx} for a role pick`)
+      await grantCredits(hostPage, bot.userId, credits)
+      for (const [p, body] of [
+        ['/room/ready', { ready: false, roomId }],
+        ['/room/role-pick', { roomId, choice }],
+        ['/room/ready', { ready: true, roomId }],
+      ] as const) {
+        const r = await fetch(`${API_BASE}${p}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bot.token}` },
+          body: JSON.stringify(body),
+        })
+        if (!r.ok) throw new Error(`[setupGame] bot ${bot.nick} ${p} -> ${r.status} ${await r.text()}`)
+      }
+    }
+    // The room view loads the balance on mount: reload so the panel shows the coins.
+    await hostPage.reload()
+    await hostPage.getByTestId('role-pick-panel').waitFor({ state: 'visible', timeout: 15_000 })
+    if (opts.afterGrant) await opts.afterGrant(hostPage)
+  }
+
   // 点将卡: Start stays disabled until the host has chosen a card (bots chose NONE in join-room.sh).
-  await hostPage.getByTestId('role-pick-NONE').click()
+  const hostPick = hostPage.getByTestId(`role-pick-${opts.hostRolePick ?? 'NONE'}`)
+  await hostPick.click()
+  await expect(hostPick).toHaveClass(/rp-sel/, { timeout: 15_000 })
+  if (opts.beforeStart) await opts.beforeStart(hostPage, roomCode)
 
   // Host has no Ready button (only guests do). Claiming the seat auto-readies the host.
-  // Wait for Start Game to become enabled.
-  const startBtn = hostPage.getByRole('button', { name: /Start Game|開始遊戲/i })
-  await expect(startBtn).toBeEnabled({ timeout: 15_000 })
-  await startBtn.click()
-
-  // Wait for redirect to game view
-  await hostPage.waitForURL(/\/game\//, { timeout: 15_000 })
-
-  // Extract gameId from URL
-  const gameIdMatch = hostPage.url().match(/\/game\/(\d+)/)
-  if (!gameIdMatch) throw new Error(`Could not extract gameId from URL: ${hostPage.url()}`)
-  const gameId = gameIdMatch[1]
+  const gameId = await startGameAsHost(hostPage, opts.hostPerkChoice)
 
   // ── Step 5: All bots confirm roles ─────────────────────────────────────
   // Note: this confirms ALL users in the state file, including the host.
@@ -437,10 +515,10 @@ export async function setupGame(
   // act.sh's cache hit path (act.sh:268-281) just probes /game/N/state
   // and uses it, which is far more tolerant of commit lag.
   {
-    const stateFilePath = path.join('/tmp', `werewolf-${roomCode.toUpperCase()}.json`)
-    const stateData = JSON.parse(readFileSync(stateFilePath, 'utf-8'))
+    const statePath = stateFilePath(roomCode)
+    const stateData = JSON.parse(readFileSync(statePath, 'utf-8'))
     stateData.gameId = Number(gameId)
-    writeFileSync(stateFilePath, JSON.stringify(stateData, null, 2))
+    writeFileSync(statePath, JSON.stringify(stateData, null, 2))
   }
 
   act('CONFIRM_ROLE', undefined, { room: roomCode })
@@ -463,8 +541,8 @@ export async function setupGame(
   // check seat 0, which doesn't exist in the DOM grid → "seer check seat
   // 0 must render" timeout (reproduced locally on the post-#89 main).
   if (hostJwt && hostUserId) {
-    const stateFilePath = path.join('/tmp', `werewolf-${roomCode.toUpperCase()}.json`)
-    const res = await fetch(`http://localhost:8080/api/game/${gameId}/state`, {
+    const statePath = stateFilePath(roomCode)
+    const res = await fetch(`${API_BASE}/game/${gameId}/state`, {
       headers: { Authorization: `Bearer ${hostJwt}` },
     })
     if (!res.ok) {
@@ -483,13 +561,13 @@ export async function setupGame(
           `[setupGame] host (userId=${hostUserId}) seatIndex missing in /game/${gameId}/state — host present? ${data.players?.some((p) => p.userId === hostUserId)} players=${JSON.stringify(data.players)}`,
       )
     }
-    const stateData = JSON.parse(readFileSync(stateFilePath, 'utf-8'))
+    const stateData = JSON.parse(readFileSync(statePath, 'utf-8'))
     const hostUser = (stateData.users ?? []).find(
         (u: { userId: string; seat: number }) => u.userId === hostUserId,
     )
     if (hostUser) {
       hostUser.seat = hostPlayer.seatIndex
-      writeFileSync(stateFilePath, JSON.stringify(stateData, null, 2))
+      writeFileSync(statePath, JSON.stringify(stateData, null, 2))
     }
   }
 

@@ -63,6 +63,7 @@ import {setupGame} from './helpers/multi-browser'
 import {act, actName, type RoleName} from './helpers/shell-runner'
 import {waitForCondition, waitForNightSubPhase, waitForPhase} from './helpers/state-polling'
 import {readBackendLogLineCount, waitForBackendLog} from './helpers/backend-log'
+import { STATE_DIR } from './helpers/e2e-env'
 
 test.describe('Audio reconnect recovery', () => {
 test.setTimeout(180_000)
@@ -252,7 +253,7 @@ test('STOMP reconnect during night replays missed AudioSequence via getGameState
       )
       await import('node:fs').then(({writeFileSync}) => {
           writeFileSync(
-              '/tmp/audio-reconnect-recovery-dump.txt',
+              `${STATE_DIR}/audio-reconnect-recovery-dump.txt`,
               [
                   '== stompFrames ==',
                   ...stompFrames,

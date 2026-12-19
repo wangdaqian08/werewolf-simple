@@ -18,6 +18,10 @@
 #       NOTE: "poisonTargetUserId" is the correct field (NOT "poisonTargetId" or "targetId")
 #     GUARD_PROTECT     guard protects a player                                 (requires --target)
 #     GUARD_SKIP        guard skips this night
+#     MECH_LEARN / MECH_CHECK / MECH_POISON / MECH_PROTECT   mechanical wolf     (requires --target)
+#     MECH_SKIP / MECH_CONFIRM                               mechanical wolf
+#     MEDIUM_CHECK      medium checks a player                                  (requires --target)
+#     MEDIUM_CONFIRM    medium confirms the result
 #   Day phase:
 #     REVEAL_NIGHT_RESULT   host reveals who died last night
 #     DAY_ADVANCE           host starts the vote (only after every day speech is done)
@@ -117,7 +121,7 @@
 set -euo pipefail
 
 BASE="${BACKEND_BASE:-http://localhost:8080/api}"
-STATE_DIR="/tmp"
+STATE_DIR="${E2E_STATE_DIR:-/tmp}"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
 CYAN='\033[0;36m'; BOLD='\033[1m'; RESET='\033[0m'
@@ -201,6 +205,7 @@ esac
 case "$ACTION_TYPE" in
   STATUS|CONSOLE_LOGIN) ;;  # pseudo-action handled below
   WOLF_SELECT|WOLF_KILL|WOLF_SKIP|SEER_CHECK|SEER_CONFIRM|GRAVEKEEPER_CONFIRM|GARGOYLE_CHECK|GARGOYLE_SKIP|GARGOYLE_CONFIRM|WOLF_BEAUTY_CHARM|WOLF_BEAUTY_SKIP|MIXED_BLOOD_PICK|WITCH_ACT|GUARD_PROTECT|GUARD_SKIP| \
+  MECH_LEARN|MECH_CHECK|MECH_POISON|MECH_PROTECT|MECH_SKIP|MECH_CONFIRM|MEDIUM_CHECK|MEDIUM_CONFIRM| \
   CONFIRM_ROLE|START_NIGHT|REVEAL_NIGHT_RESULT|DAY_ADVANCE| \
   SUBMIT_VOTE|VOTING_UNVOTE|VOTING_REVEAL_TALLY|VOTING_CONTINUE|IDIOT_REVEAL| \
   HUNTER_SHOOT|HUNTER_PASS|BADGE_PASS|BADGE_DESTROY|WOLF_SELF_DESTRUCT|KNIGHT_DUEL| \
@@ -213,7 +218,7 @@ esac
 
 # Actions that require --target
 case "$ACTION_TYPE" in
-  WOLF_SELECT|WOLF_KILL|SEER_CHECK|GARGOYLE_CHECK|WOLF_BEAUTY_CHARM|MIXED_BLOOD_PICK|GUARD_PROTECT|HUNTER_SHOOT|BADGE_PASS|KNIGHT_DUEL|SHERIFF_VOTE|SHERIFF_APPOINT|SHERIFF_SET_SPEECH_ORDER)
+  WOLF_SELECT|WOLF_KILL|SEER_CHECK|GARGOYLE_CHECK|WOLF_BEAUTY_CHARM|MIXED_BLOOD_PICK|GUARD_PROTECT|MECH_LEARN|MECH_CHECK|MECH_POISON|MECH_PROTECT|MEDIUM_CHECK|HUNTER_SHOOT|BADGE_PASS|KNIGHT_DUEL|SHERIFF_VOTE|SHERIFF_APPOINT|SHERIFF_SET_SPEECH_ORDER)
     [ -z "$TARGET_SEL" ] && fail "'$ACTION_TYPE' requires --target <seat|nick|userId>" ;;
 esac
 
