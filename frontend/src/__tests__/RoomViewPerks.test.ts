@@ -237,16 +237,34 @@ describe('RoomView perk panel', () => {
   })
 
   it('perks switched off clears the buy message', async () => {
-    const w = await mountGuest()
-    h.buyPerkMock.mockResolvedValue(inv({ [KNIFE]: 1 }))
+    const turnPerksOff = async () => {
+      const r = useRoomStore().room!
+      useRoomStore().setRoom({ ...r, config: { ...r.config, perksAllowed: false } }) // the host's switch, via the room broadcast
+      await flushPromises()
+    }
+    // a success message
+    let w = await mountGuest()
+    h.buyPerkMock.mockResolvedValueOnce(inv({ [KNIFE]: 1 }))
     await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="perk-success"]').exists()).toBe(true)
-    const r = useRoomStore().room!
-    useRoomStore().setRoom({ ...r, config: { ...r.config, perksAllowed: false } }) // the host's switch, via the room broadcast
-    await flushPromises()
+    await turnPerksOff()
     expect(w.find('[data-testid="perk-success"]').exists()).toBe(false)
+    w.unmount()
+
+    // an error box with 去充值
+    w = await mountGuest()
+    h.buyPerkMock.mockRejectedValueOnce(
+      axiosError(400, 'Insufficient credits', 'INSUFFICIENT_CREDITS'),
+    )
+    h.getWalletMock.mockResolvedValue({ balance: 5, recent: [] })
+    await w.get(`[data-testid="perk-buy-${KNIFE}"]`).trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="perk-error"]').exists()).toBe(true)
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(true)
+    await turnPerksOff()
     expect(w.find('[data-testid="perk-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="perk-topup"]').exists()).toBe(false)
   })
 
   it('no answer, then the resend with the same id goes through: 購買成功', async () => {

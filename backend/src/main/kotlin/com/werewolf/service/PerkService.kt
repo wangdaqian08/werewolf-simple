@@ -123,7 +123,8 @@ class PerkService(
 
     /**
      * Buy one card: the payment and the OWNED row are one transaction. Cards already owned are kept.
-     * The same [requestId] again fails on the unique index before any charge; see [cardBoughtWith].
+     * The same [requestId] again is answered as that buy, before any room check or charge ([cardBoughtWith]);
+     * two sends of one id at the same moment are stopped by the unique index (PerkController catches it).
      */
     @Transactional
     fun buy(userId: String, roomId: Int, perkCode: String, requestId: String) {
