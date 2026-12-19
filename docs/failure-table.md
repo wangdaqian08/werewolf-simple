@@ -659,3 +659,24 @@ Links:
 | wrong-caller | A pack the seeds sell (also a retired one an old order names) has no name in one locale | The test suite fails, before a player sees server text | `FE/productName.test.ts › every pack the seeds sell has a name in both locales` |
 | rule | 充值記錄 rows | Each row carries its product key | `BE/integration/controller/PaymentControllerTest.kt › GET payment-orders returns only the caller's orders with all fields` |
 
+## Host pacing buttons — `frontend/src/views/GameView.vue` (`action`, `actionPending`)
+
+Rule: every button with which the host moves the game forward is off while a game action is on its way, so a second tap sends nothing and shows nothing; the flag lives in `GameView`, so a rebuilt child cannot keep it on.
+
+Lifecycle that matters: `GameView` keys `VotingPhase`, `DayPhase`, `SheriffElection` and `NightPhase` on their sub-phase (and day), so the phase event can rebuild the screen before the HTTP answer comes back. `action()` sets the flag and clears it in `finally`.
+
+Links:
+
+- The buttons that follow the rule with `:disabled="actionPending"`: `start-night` (`GameView`); `night-resume` (`NightPhase`); `day-reveal-result`, `day-start-vote`, `day-enter-night`, `day-order-confirm`, `day-hunter-night-pass`, `day-badge-pass`/`day-badge-destroy` (`DayPhase`); `voting-reveal`, `voting-continue`, `badge-continue-night`, `voting-hunter-pass`, `badge-pass`/`badge-destroy` (`VotingPhase`); `sheriff-order-clockwise`/`sheriff-order-counter_clockwise`, `sheriff-reveal-result`, `sheriff-appoint`, `sheriff-end-result` (`SheriffElection`).
+- The speech countdown buttons (`SpeechCard`) use their own `hold` guard, and a lost race there is silent (`SPEECH_CLOCK_ACTIONS` in `GameView`). Declare-out (`ActionMenu`) closes its sheet on the first confirm tap.
+- `voting-continue` (label 繼續 / Continue) and `badge-continue-night` (→ 進入夜晚) send the same `VOTING_CONTINUE`.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| two-at-once | The host double-taps 繼續 on the vote result | One request; no error message | `FE/gameViewHostPacing.test.ts › a double tap on 進入夜晚 sends one request and shows no error` |
+| slow | The answer is slow | The button stays off until the answer is in | `FE/gameViewHostPacing.test.ts › a double tap on 進入夜晚 sends one request and shows no error` |
+| order | The phase event arrives before the HTTP answer | The new screen's button is off, then on once the answer is in | `FE/gameViewHostPacing.test.ts › the screen is rebuilt before the answer: the button is on again once the answer is in` |
+| teardown | `GameView` rebuilds the voting screen in the middle | No dead button: the flag is cleared when the answer is in | `FE/gameViewHostPacing.test.ts › the screen is rebuilt before the answer: the button is on again once the answer is in` |
+| fails | The backend refuses | The button is on again | `FE/gameViewHostPacing.test.ts › the backend refuses: the button is on again, so the host can tap once more` |
+| fails | The request fails on the network | The button is on again; the host is not stuck | `FE/gameViewHostPacing.test.ts › the request fails on the network: the button is on again, so the host is not stuck` |
+| wrong-caller | A player who is not the host | No 繼續 button | `FE/gameViewHostPacing.test.ts › a player who is not the host gets no 進入夜晚 button` |
