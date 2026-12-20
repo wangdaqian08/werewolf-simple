@@ -1309,6 +1309,71 @@ export const MOCK_ACTION_LOG: ActionLogEntry[] = [
     targetUserId: 'u5',
     createdAt: '2024-01-01T12:00:00Z',
   },
+  // Day 2: a tie, then the PK re-vote — the drawer shows both rounds.
+  {
+    id: 3,
+    eventType: 'VOTE_RESULT',
+    message: JSON.stringify({
+      dayNumber: 2,
+      tally: [
+        {
+          userId: 'u4',
+          nickname: 'Dave',
+          seatIndex: 4,
+          votes: 2,
+          voters: [
+            { userId: 'u1', nickname: 'You', seatIndex: 1 },
+            { userId: 'u2', nickname: 'Bob', seatIndex: 2 },
+          ],
+        },
+        {
+          userId: 'u6',
+          nickname: 'Frank',
+          seatIndex: 6,
+          votes: 2,
+          voters: [
+            { userId: 'u4', nickname: 'Dave', seatIndex: 4 },
+            { userId: 'u7', nickname: 'Grace', seatIndex: 7 },
+          ],
+        },
+      ],
+      eliminatedUserId: null,
+      eliminatedNickname: null,
+      eliminatedSeatIndex: null,
+      abstainCount: 0,
+      abstainVoters: [],
+      revote: true,
+    }),
+    targetUserId: null,
+    createdAt: '2024-01-02T12:00:00Z',
+  },
+  {
+    id: 4,
+    eventType: 'VOTE_RESULT',
+    message: JSON.stringify({
+      dayNumber: 2,
+      tally: [
+        {
+          userId: 'u6',
+          nickname: 'Frank',
+          seatIndex: 6,
+          votes: 3,
+          voters: [
+            { userId: 'u1', nickname: 'You', seatIndex: 1 },
+            { userId: 'u2', nickname: 'Bob', seatIndex: 2 },
+            { userId: 'u7', nickname: 'Grace', seatIndex: 7 },
+          ],
+        },
+      ],
+      eliminatedUserId: 'u6',
+      eliminatedNickname: 'Frank',
+      eliminatedSeatIndex: 6,
+      abstainCount: 0,
+      abstainVoters: [],
+    }),
+    targetUserId: 'u6',
+    createdAt: '2024-01-02T12:05:00Z',
+  },
 ]
 
 // ── Wallet / Perks / Payments (account page) ──────────────────────────────────

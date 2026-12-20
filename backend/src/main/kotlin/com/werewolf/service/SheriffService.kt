@@ -437,7 +437,7 @@ class SheriffService(
         election: SheriffElection, pool: Collection<String>, speak: Boolean,
         votes: List<Vote>, tally: Map<String, Int>, context: GameContext,
     ) {
-        actionLogService.recordSheriffResult(context.gameId, context.game.dayNumber, null, votes, tally)
+        actionLogService.recordSheriffResult(context.gameId, context.game.dayNumber, null, votes, tally, revote = true)
         voteRepository.deleteAll(votes)
         election.pkCandidateUserIds = pool.sortedBy { context.playerById(it)?.seatIndex ?: Int.MAX_VALUE }.joinToString(",")
         election.subPhase = if (speak) ElectionSubPhase.SPEECH else ElectionSubPhase.VOTING

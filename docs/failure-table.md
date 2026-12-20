@@ -172,7 +172,11 @@ Rule: only votes every player has already seen, and nothing but the round count 
 | rule | Many threats and allies | Three threats and two allies at most, ties in seat order | `BE/integration/VoteInsightServiceIntegrationTest.kt › threats stop at three and allies at two, ties in seat order` |
 | rule | An abstention | It matches no ally | `BE/integration/VoteInsightServiceIntegrationTest.kt › allies - who voted the same way most often, and an abstention matches no one` |
 | rule | Order of a player's votes | Oldest first | `BE/integration/VoteInsightServiceIntegrationTest.kt › a player's votes come oldest first - sheriff election, then each day` |
-| rule | A tied (PK) day | Only the re-vote shows | ACCEPTED (owner 2026-12-18) — keep as it is: existing code deletes the first round when the re-vote starts |
+| rule | A tied (PK) exile day | Both rounds show, each marked round 1 / round 2 (owner 2026-12-20: every vote is kept); the first round comes from its log entry, because its rows are deleted when the re-vote starts | `BE/integration/VoteInsightServiceIntegrationTest.kt › a tied exile day shows both rounds, each marked with its round` |
+| order | Today's first round of a tied exile day | Hidden until the next day, like the re-vote | `BE/integration/VoteInsightServiceIntegrationTest.kt › a tied exile day shows both rounds, each marked with its round` |
+| rule | A tied sheriff election | Both rounds show once the result was shown; neither shows while round 2 runs | `BE/integration/VoteInsightServiceIntegrationTest.kt › a tied sheriff election shows both rounds once its result was shown` |
+| rule | The first round's log entry | It carries every ballot of that round (also a vote for a player declared out since), marked as followed by a re-vote | `BE/unit/service/ActionLogServiceTest.kt › a round followed by a re-vote keeps its ballots in the log entry` |
+| rule | A day with two rounds on the screen | Each vote is labelled 第N輪; the note line of that day lists both votes | `FE/playerNotesSheet.test.ts › a day with two rounds labels each vote with its round and the note line lists both` |
 
 ## Sheriff election, second round — `backend/.../service/SheriffService.kt` (`revealResult`, `appoint`, `quitCampaign`, `onPlayerDeclaredOut`), `game/speech/SpeechService.kt` (stage `SHERIFF`)
 
@@ -182,7 +186,7 @@ Links:
 
 - State: `sheriff_elections.pk_candidate_user_ids` (V54), null in round 1; in round 2 it is also the speech order, so `speaking_order` keeps the round-1 order that marks a speech-quitter. Sent to the client as `sheriffElection.pkCandidates`, the same name as the exile PK (`votingPhase.pkCandidates`).
 - Screen: `SheriffElection.vue` (round-2 banner `vote.round2` + `vote.pk`, the tied-only vote list, footer `speech.pkInProgress`); `GameView.vue` remounts it per round. Prototype: `design/speech-countdown-prototype.html` section 六.
-- Review: `GameReview.vue` / `PlayerReview.vue` show round 1 as `sheriff.tieRound2`; `ActionLogDrawer.vue` keeps the last round of the day. `GameStateLogger` waits on the round-2 speaker. `/help` flow text. Mocks + debug panel (`Round 2` buttons). `e2e/real/helpers/flow-drivers.ts`, `invariants.ts`.
+- Review: `GameReview.vue` / `PlayerReview.vue` show round 1 as `sheriff.tieRound2`; `ActionLogDrawer.vue` shows every round of the day (see its unit). `VoteInsightService` reads round 1 from its log entry. `GameStateLogger` waits on the round-2 speaker. `/help` flow text. Mocks + debug panel (`Round 2` buttons). `e2e/real/helpers/flow-drivers.ts`, `invariants.ts`.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -204,9 +208,29 @@ Links:
 | rule | The host declares the speaking tied candidate out | The turn passes on, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out the speaking tied candidate passes the turn, as in round 1` |
 | rule | The host declares a voter out in the re-vote | Their vote is dropped, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out a voter in the re-vote drops their vote, as in round 1` |
 | rule | The action log and 復盤 | Round 1 with no winner, then round 2 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the action log has round 1 with no winner, then round 2` |
-| rule | 投票倾向 after a tied election | Only the re-vote shows: round 1 is deleted when the re-vote opens (as a PK day, ACCEPTED by the owner 2026-12-18 for the exile vote) | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a first tie clears the votes and the tied candidates speak again in seat order` |
+| rule | 投票倾向 and 遊戲記錄 after a tied election | Both rounds are kept (owner 2026-12-20): round 1's log entry is marked as followed by a re-vote and carries its ballots | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the action log has round 1 with no winner, then round 2` |
 | rule | The screen in round 2 | Banner with the tied seats; only they can be picked; candidates cannot vote | `FE/sheriffElection.test.ts › round 2: the banner lists the tied seats and only they can be voted for` |
 | rule | The tie speeches | Only a tied candidate has 退出競選; everyone else sees 平票發言中 | `FE/sheriffElection.test.ts › round 2 tie speeches: only a tied candidate may quit, everyone else sees the tie-break hint` |
+
+## Game log drawer — `frontend/src/components/ActionLogDrawer.vue`
+
+Rule: it shows every logged vote round of a day, in order; a day with two rounds of one vote labels them 第N輪, and a first round with no result reads 平票，進入第二輪.
+
+Links:
+
+- Data: `ActionLogService` (`SHERIFF_RESULT`, `VOTE_RESULT`, one entry per round), read through `GET /api/game/{id}/action-log`. The same rounds in 復盤: `GameReview.vue` / `PlayerReview.vue` (`GameReviewBuilder` counts rounds per kind). Opened from the 遊戲記錄 button in `DayPhase.vue` and `VotingPhase.vue`. Text: `log.round`, `sheriff.tieRound2`. Prototype: `design/speech-countdown-prototype.html` section 六.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The log cannot be loaded | — | OPEN — needs the owner: the drawer then shows 暫無記錄, as for an empty game, and not an error; not changed by this PR |
+| slow | A slow load | The loading text shows until the answer | `FE/actionLogDrawer.test.ts › shows the loading text until the log arrives` |
+| order | The drawer is closed and opened again while the first load is slow | — | OPEN — needs the owner: the older answer can land last and show a log without the newest entry; not changed by this PR |
+| teardown | The game view goes away during a load | Nothing to keep | N/A — the drawer only reads; a late answer fills a list nobody sees |
+| two-at-once | Two loads | Not possible at once | N/A — one button opens it, and a second open needs a close first: that is the order row |
+| wrong-caller | A player reads the log | Only public entries | N/A — the backend decides what is in the log; the drawer shows it as it is |
+| rule | A day with a tied sheriff election | Both rounds, labelled 第1輪 / 第2輪; round 1 reads 平票，進入第二輪 with its votes | `FE/actionLogDrawer.test.ts › a tied sheriff election shows both rounds, each labelled, round 1 as a tie` |
+| rule | A tied exile day | Both rounds, labelled; round 1 reads 平票，進入第二輪 | `FE/actionLogDrawer.test.ts › a tied exile day shows both vote rounds, each labelled` |
+| rule | A day with one round | No round label, as before | `FE/actionLogDrawer.test.ts › a day with one vote round has no round label` |
 
 ## Notes store — `backend/.../service/GameNotesService.kt`
 

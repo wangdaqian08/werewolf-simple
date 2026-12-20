@@ -43,6 +43,7 @@ class VoteInsightServiceIntegrationTest {
     @Autowired lateinit var roomPlayerRepository: RoomPlayerRepository
     @Autowired lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
     @Autowired lateinit var ledger: CreditTransactionRepository
+    @Autowired lateinit var actionLog: com.werewolf.service.ActionLogService
 
     private var original: Perk? = null
     private var price = 0
@@ -430,6 +431,61 @@ class VoteInsightServiceIntegrationTest {
         vote(a, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
 
         assertThat(insight.view(gameId, me).votes?.get(a)).hasSize(1)
+    }
+
+    /** A round that a re-vote followed: its rows are deleted, only its log entry keeps the ballots. */
+    private fun firstRound(context: VoteContext, day: Int, vararg ballots: Pair<String, String?>) {
+        val votes = ballots.map { (v, t) -> Vote(gameId = gameId, voteContext = context, dayNumber = day, voterUserId = v, targetUserId = t) }
+        if (context == VoteContext.ELIMINATION) actionLog.recordVoteResult(gameId, day, votes, emptyMap(), null, null, revote = true)
+        else actionLog.recordSheriffResult(gameId, day, null, votes, emptyMap(), revote = true)
+    }
+
+    @Test
+    fun `a tied exile day shows both rounds, each marked with its round`() {
+        fund(price)
+        insight.unlock(gameId, me) // today is day 2
+        firstRound(VoteContext.ELIMINATION, 1, a to me, b to a)
+        vote(a, b, day = 1); vote(b, me, day = 1) // the re-vote
+        firstRound(VoteContext.ELIMINATION, 2, a to me) // today's first round: not public yet
+
+        val view = insight.view(gameId, me)
+        val votes = view.votes ?: error("votes missing")
+        assertThat(votes[a]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, me, true, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, b, false, round = 2),
+        )
+        assertThat(votes[b]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, a, false, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, me, true, round = 2),
+        )
+        assertThat(view.rounds).isEqualTo(2)
+        assertThat(view.threats).containsExactly(
+            com.werewolf.service.InsightThreat(a, 1), com.werewolf.service.InsightThreat(b, 1),
+        )
+    }
+
+    @Test
+    fun `a tied sheriff election shows both rounds once its result was shown`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        val e = election(ElectionSubPhase.VOTING) // round 2 is running
+        firstRound(VoteContext.SHERIFF_ELECTION, 1, a to me, b to null)
+        vote(a, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+        assertThat(insight.view(gameId, me).votes).isEmpty()
+
+        e.subPhase = ElectionSubPhase.RESULT
+        sheriffElectionRepository.save(e)
+        vote(b, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+
+        val votes = insight.view(gameId, me).votes ?: error("votes missing")
+        assertThat(votes[a]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, me, true, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, me, true, round = 2),
+        )
+        assertThat(votes[b]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, null, false, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, me, true, round = 2),
+        )
     }
 
     @Test

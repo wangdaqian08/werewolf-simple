@@ -982,6 +982,8 @@ export interface InsightVote {
   /** null = abstained */
   targetUserId: string | null
   votedMe: boolean
+  /** set only when that vote had two rounds (a tie, then a re-vote): 1 or 2 */
+  round?: number | null
 }
 
 /** 投票傾向 (paid): `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
@@ -1296,6 +1298,8 @@ export interface AbstainVoter {
 
 export interface VoteResultPayload {
   dayNumber: number
+  /** a re-vote followed this round (a tie or no votes) */
+  revote?: boolean
   tally: VoteResultTallyEntry[]
   eliminatedUserId: string | null
   eliminatedNickname: string | null
@@ -1323,6 +1327,8 @@ export interface IdiotRevealPayload {
 
 export interface SheriffResultPayload {
   dayNumber: number
+  /** a re-vote followed this round (a tie or no votes) */
+  revote?: boolean
   tally: VoteResultTallyEntry[]
   winnerUserId: string | null
   winnerNickname: string | null

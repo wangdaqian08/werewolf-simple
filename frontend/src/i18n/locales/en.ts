@@ -295,6 +295,7 @@ export default {
     noSheriff: 'No sheriff',
     out: 'Eliminated',
     peaceful: 'Peaceful night',
+    round: 'Round {n}',
     selfDestruct: '💥 Self-destruct',
     sheriff: 'Sheriff',
     sheriffElection: '⭐ Sheriff Election',

@@ -595,6 +595,17 @@ for (const outcome of ['elected', 'appointed'] as const) {
         }
         await expect(game.hostPage.getByTestId('sheriff-end-result')).toBeVisible({ timeout: 10_000 })
         await captureSnapshot(game.pages, testInfo, `sheriff-tie-${outcome}-02-result`)
+
+        // 遊戲記錄 keeps both rounds: round 1's votes are not lost when the re-vote opens.
+        await game.hostPage.getByTestId('sheriff-end-result').click()
+        await game.hostPage.getByTestId('day-reveal-result').click({ timeout: 15_000 })
+        await game.hostPage.getByTestId('log-fab').click({ timeout: 15_000 })
+        const rounds = game.hostPage.getByTestId('log-sheriff-round')
+        await expect(rounds).toHaveCount(2, { timeout: 10_000 })
+        await expect(rounds.nth(0)).toContainText('第1輪')
+        await expect(rounds.nth(0)).toContainText('平票，進入第二輪')
+        await expect(rounds.nth(1)).toContainText('第2輪')
+        await captureSnapshot(game.pages, testInfo, `sheriff-tie-${outcome}-03-game-log`)
       },
     )
   })

@@ -769,7 +769,7 @@ class SheriffServiceTest {
         assertThat(electionObj.subPhase).isEqualTo(ElectionSubPhase.VOTING)
         assertThat(electionObj.pkCandidateUserIds).isEqualTo("$candA,$candB")
         verify(voteRepository).deleteAll(votes)
-        verify(actionLogService).recordSheriffResult(gameId, 1, null, votes, emptyMap())
+        verify(actionLogService).recordSheriffResult(gameId, 1, null, votes, emptyMap(), true)
 
         val captor = argumentCaptor<DomainEvent>()
         verify(stompPublisher).broadcastGame(eq(gameId), captor.capture())

@@ -27,6 +27,13 @@ svg.ic.solid{fill:currentColor;stroke:none}
 table.m{width:100%;border-collapse:collapse;font-size:12px;background:var(--paper)}
 table.m th,table.m td{border:1px solid var(--border);padding:5px 6px;text-align:left;vertical-align:top}
 table.m th{background:var(--bg);font-weight:700}
+.rec-mock{display:flex;gap:12px;flex-wrap:wrap}
+.rec-card{width:340px;background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:13px}
+.rec-title{font-weight:700;margin-bottom:6px}.rec-sec{font-weight:700;color:var(--muted);margin:6px 0 2px}
+.rec-round{font-size:12px;color:var(--gold);font-weight:700;margin:6px 0 2px}
+.rec-row{padding:2px 0}.rec-row.muted{color:var(--muted)}.rec-tag{color:var(--gold);font-size:12px;margin-left:4px}
+.rec-tally{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;font-size:12px;padding:1px 0}
+.rec-vote{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-l)}
 .off{color:var(--muted)}
 
 /* demo controls (not part of the game UI) */
@@ -274,10 +281,35 @@ button.seat{cursor:pointer}
     <tr><td>平票發言時退水，只剩一個平票的人</td><td>所有人</td><td>警長當選 … 唯一候選人，自動當選</td><td>Sheriff elected … Only candidate: elected without a vote</td></tr>
     <tr><td rowspan="2">復盤（遊戲結束後）</td><td>第一輪</td><td>〔警長〕平票，進入第二輪 ＋ 第一輪的票</td><td>[Sheriff] Tie — round 2 + round 1's votes</td></tr>
     <tr><td>第二輪</td><td>〔警長〕小明 當選 ／ 平票，房主指定 小明 當警長（和現在一樣）</td><td>[Sheriff] 小明 elected ／ Tie — host appoints 小明 as sheriff (as now)</td></tr>
-    <tr><td>遊戲記錄（遊戲中）</td><td>所有人</td><td colspan="2">只有最後一輪（和放逐投票一樣）</td></tr>
-    <tr><td>投票傾向</td><td>買了的人</td><td colspan="2">只有重投的票（和放逐 PK 一樣，第一輪的票在重投開始時刪掉）</td></tr>
+    <tr><td rowspan="2">遊戲記錄（遊戲中）—— 警長競選和放逐投票都一樣</td><td>一天有兩輪時，每一輪</td><td>第1輪 ／ 第2輪（小標題，在票數上面）</td><td>Round 1 ／ Round 2</td></tr>
+    <tr><td>第一輪沒有結果</td><td>平票，進入第二輪 ＋ 第一輪的票</td><td>Tie — round 2 + round 1's votes</td></tr>
+    <tr><td rowspan="2">投票傾向（買了的人）—— 警長競選和放逐投票都一樣</td><td>一天有兩輪時，每一票</td><td>警長競選 · 第1輪 ／ 第2天 放逐 · 第2輪</td><td>Sheriff election · Round 1 ／ Day 2 exile · Round 2</td></tr>
+    <tr><td>某一天的筆記下面</td><td>當天投票：投 5號 → 投 8號（兩輪都列出）</td><td>That day's vote: Voted 5 → Voted 8</td></tr>
   </table>
-  <p class="cap">新文字只有一條：「平票，進入第二輪」／「Tie — round 2」（復盤）。其他都是現有的文字。</p>
+  <p class="cap">新文字：「平票，進入第二輪」／「Tie — round 2」（復盤、遊戲記錄），「第{n}輪」／「Round {n}」（遊戲記錄、投票傾向）。其他都是現有的文字。</p>
+
+  <h3 style="margin-top:14px">每一輪的票都記下來（遊戲記錄、投票傾向）</h3>
+  <div class="rec-mock">
+    <div class="rec-card">
+      <div class="rec-title">遊戲記錄 · 第1天</div>
+      <div class="rec-sec">⭐ 警長選舉</div>
+      <div class="rec-round">第1輪</div>
+      <div class="rec-row muted">平票，進入第二輪</div>
+      <div class="rec-tally"><span>5號 · 小明</span><span>2票</span><span>2號、4號</span></div>
+      <div class="rec-tally"><span>8號 · 阿花</span><span>2票</span><span>3號、6號</span></div>
+      <div class="rec-round">第2輪</div>
+      <div class="rec-row"><b>5號</b> 小明 <span class="rec-tag">警長</span></div>
+      <div class="rec-tally"><span>5號 · 小明</span><span>3票</span><span>2號、4號、6號</span></div>
+      <div class="rec-tally"><span>8號 · 阿花</span><span>1票</span><span>3號</span></div>
+    </div>
+    <div class="rec-card">
+      <div class="rec-title">他的投票傾向（6號）</div>
+      <div class="rec-vote"><span>警長競選 · 第1輪</span><span>投 8號 阿花</span></div>
+      <div class="rec-vote"><span>警長競選 · 第2輪</span><span>投 5號 小明</span></div>
+      <div class="rec-vote"><span>第1天 放逐</span><span>投 3號 小紅</span></div>
+    </div>
+  </div>
+  <p class="cap">一天只有一輪時，不顯示「第N輪」，和現在一樣。</p>
 
   <h2>這一版新加的</h2>
   <ul>

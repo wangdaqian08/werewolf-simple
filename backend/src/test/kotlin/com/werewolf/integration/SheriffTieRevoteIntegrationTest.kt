@@ -416,6 +416,11 @@ class SheriffTieRevoteIntegrationTest {
         assertThat((logged[0]["tally"] as List<*>).map { (it as Map<*, *>)["userId"] })
             .containsExactlyInAnyOrder(t.cands[0].userId, t.cands[1].userId)
         assertThat(logged[0]["abstainCount"]).isEqualTo(1)
+        // Round 1's rows are gone; its entry keeps every ballot for 投票倾向.
+        assertThat(logged[0]["revote"]).isEqualTo(true)
+        assertThat((logged[0]["ballots"] as List<*>).map { (it as Map<*, *>)["voterUserId"] })
+            .containsExactlyInAnyOrderElementsOf(t.voters.map { it.userId })
         assertThat(logged[1]["winnerUserId"]).isEqualTo(t.cands[1].userId)
+        assertThat(logged[1].keys).doesNotContain("revote")
     }
 }

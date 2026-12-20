@@ -294,6 +294,7 @@ export default {
     noSheriff: '無警長',
     out: '出局',
     peaceful: '平安夜',
+    round: '第{n}輪',
     selfDestruct: '💥 自爆',
     sheriff: '警長',
     sheriffElection: '⭐ 警長選舉',

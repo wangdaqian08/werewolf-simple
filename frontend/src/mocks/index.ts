@@ -675,6 +675,7 @@ export function setupMocks() {
     available: true,
     unlocked: mockInsightUnlocked,
     price: 150,
+    // shortcut: kept at 1 (the votes below have 3 rounds) so the /help shot of the locked view stays; fix it with the next help-screenshots run.
     rounds: 1,
     votes: mockInsightUnlocked
       ? Object.fromEntries(
@@ -686,6 +687,21 @@ export function setupMocks() {
                 dayNumber: 1,
                 targetUserId: mockGameState.players[i % 3 === 0 ? 0 : 1]?.userId ?? null,
                 votedMe: i % 3 === 0,
+              },
+              // Day 2 was a tie, then a PK re-vote: both rounds are kept.
+              {
+                context: 'ELIMINATION',
+                dayNumber: 2,
+                targetUserId: mockGameState.players[3]?.userId ?? null,
+                votedMe: false,
+                round: 1,
+              },
+              {
+                context: 'ELIMINATION',
+                dayNumber: 2,
+                targetUserId: mockGameState.players[5]?.userId ?? null,
+                votedMe: false,
+                round: 2,
               },
             ],
           ]),
