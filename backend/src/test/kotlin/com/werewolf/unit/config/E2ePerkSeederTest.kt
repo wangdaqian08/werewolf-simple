@@ -33,4 +33,15 @@ class E2ePerkSeederTest {
         )
         verify(repo, never()).save(argThat { perkCode == "ROLE_PICK_GOD" })
     }
+
+    @Test
+    fun `VOTE_INSIGHT is named 本局VIP, with the same name and description as V55`() {
+        val vip = E2ePerkSeeder.CATALOG.single { it.perkCode == "VOTE_INSIGHT" }
+        val v55 = org.springframework.core.io.ClassPathResource("db/migration/V55__vip_perk_name.sql")
+            .getContentAsString(Charsets.UTF_8)
+
+        assertThat(vip.name).isEqualTo("本局VIP")
+        assertThat(vip.description).contains("对局倾向").contains("超长发言时长")
+        assertThat(v55).contains("'${vip.name}'").contains("'${vip.description}'")
+    }
 }

@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate
  *     auto-routes to the Result screen instead of staring at a frozen UI.
  *   - RewardSettlementService.settle(gameId, null) runs so perk activations
  *     bound to the forfeited game are settled: cards come back, role picks and
- *     投票倾向 are refunded (no rewards — winner is null).
+ *     本局VIP are refunded (no rewards — winner is null).
  *
  * Operationally: server restart = forfeit the in-flight round. The lobby
  * survives. This is the documented, conservative recovery — it does not

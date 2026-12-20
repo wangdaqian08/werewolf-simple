@@ -59,11 +59,12 @@ Rule: only the answer to the newest request counts, and a failed request keeps t
 
 Links:
 
-- One thing, one name: the perk is 投票傾向 (`V50` and `E2ePerkSeeder` name 投票倾向, mock data, the `/help` sub-title and perks-switch line, the account perk history). The block on a player page is 他的投票傾向 (`notes.insightTitle`; en "Their voting tendency"). 投票記錄 as a name is a different, older thing: the vote history on the role card (`voteHistory`). The line 已有 N 輪投票記錄 is the owner's wording and means "vote records", not that feature.
+- One thing, one name: the perk is 本局VIP (en "VIP this game"; stored name 本局VIP in `V55` and `E2ePerkSeeder`, mock data, the `/help` sub-title and perks-switch line, the account perk history; `V50`'s old name 投票倾向 is replaced by `V55`). One purchase gives two things: 對局傾向 (this vote view) and 超長發言時長 (the VIP length on the speech card, see "Speech countdown lengths"). The block on a player page is 他的對局傾向 (`notes.insightTitle`; en "Their voting tendencies"); the tag is VIP專享 (`notes.paidOnly`); the unlock button says 成為本局VIP (`notes.unlock`) above the line 本局VIP：對局傾向 ＋ 超長發言時長 (`notes.vipGives`). 投票記錄 as a name is a different, older thing: the vote history on the role card (`voteHistory`). The line 已有 N 輪投票記錄 is the owner's wording and means "vote records", not that feature.
 - The locked block is one component, `InsightLock.vue`, used on the player page and in the overview. Unlocking in either place unlocks both, and refreshes the coin balance.
-- The 付費專享 tag is on every paid part, locked or not: the vote block header, the vote next to a note, the ranking heading.
+- The VIP專享 tag is on every paid part, locked or not: the vote block header, the vote next to a note, the ranking heading.
 - The price is never written in text: it comes from the view (`price`) and, on `/help`, from `/api/help/facts`.
 - The shortfall error sits below the lock overlay (inside it, a long line was cut off), with 去充值 → `BuyCreditsSheet` (in game mode). Same text and button as the room perk refusal (`buy.short`, `buy.topUp`).
+- The two-tap buy, the shortfall text and 去充值 live in `composables/useVipUnlock.ts`, shared with the lock on the speech card. A purchase in either place reads the game state again, so the speech card's 3:00 unlocks without a reload.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -85,7 +86,8 @@ Links:
 | wrong-caller | Not paid | Fixed fake rows only; no real vote, ally or ranking on screen | `FE/playerNotesSheet.test.ts › unpaid: shows the lure and no real vote rows` |
 | wrong-caller | Room with perks off | No vote block, and the overview is only notes | `FE/playerNotesSheet.test.ts › a room with perks off: the overview is only my notes, under its old name` |
 | rule | Unlock succeeds | The coin balance is read again | `FE/playerNotesSheet.test.ts › unlock refreshes the coin balance` |
-| rule | The block is locked | Its header shows the 付費專享 tag and the price | `FE/playerNotesSheet.test.ts › the locked block header carries the 付費專享 tag and the price` |
+| rule | Unlock succeeds in the notes | The game state is read again, so my own speech card offers 3:00 at once | `FE/playerNotesSheet.test.ts › unlock reads the game state again, so my speech card offers the VIP length at once` |
+| rule | The block is locked | Its header shows the VIP專享 tag and the price; the lock says what 本局VIP gives | `FE/playerNotesSheet.test.ts › the locked block header carries the VIP專享 tag and the price` |
 | rule | An exile vote on me | Shown as a threat; a sheriff vote for me as support | `FE/playerNotesSheet.test.ts › an exile vote on me shows as a threat, in the threat colour` |
 
 ## Day view state — `frontend/src/components/DayPhase.vue`
@@ -109,9 +111,9 @@ Links:
 | rule | I have notes | Those players are marked and counted on the button | `FE/dayPhase.test.ts › marks the players I have notes on and counts them on the overview button` |
 | rule | The day and voting headers | The language flag is next to the timer, not in the middle | `frontend/e2e/day-header-flag.spec.ts › day header: the flag is next to the timer, not in the middle` |
 
-## Buying 投票倾向 — `backend/.../service/VoteInsightService.kt` (`unlock`)
+## Buying 本局VIP — `backend/.../service/VoteInsightService.kt` (`unlock`, `isVip`)
 
-Rule: the payment is the purchase. `WalletService.debit` takes the credits and writes the ledger row in one database transaction, so the two are never apart. The purchase row (`perk_activations`) is written after the payment and can always be written again from the ledger. Nothing is paid back in this path, because nothing can be half done.
+Rule: the payment is the purchase, and the purchase is the VIP status for this game (`isVip` is the same fact as `view().unlocked`, read only). `WalletService.debit` takes the credits and writes the ledger row in one database transaction, so the two are never apart. The purchase row (`perk_activations`) is written after the payment and can always be written again from the ledger. Nothing is paid back in this path, because nothing can be half done.
 
 Links:
 
@@ -149,6 +151,8 @@ Links:
 | rule | The ledger | The payment's row points at the purchase row | `BE/integration/VoteInsightServiceIntegrationTest.kt › the payment's ledger row points at the purchase row` |
 | rule | The log of money events | It is written to a file on a volume that outlives the container | `BE/unit/config/ProdLogFileTest.kt › docker compose keeps the folder of that log file on a named volume` |
 | rule | HTTP answer for too few credits | 400 with the code the client translates | `BE/integration/controller/GameNotesControllerTest.kt › unlock with too few credits is 400 INSUFFICIENT_CREDITS and stays locked` |
+| rule | VIP for this game | The same fact as unlocked: paid → VIP; not paid, refunded → not; a payment whose row was lost → VIP, and nothing is written | `BE/integration/VoteInsightServiceIntegrationTest.kt › VIP is the same fact as unlocked - paid, unpaid, refunded, row lost` |
+| rule | The game is cancelled after a VIP had a 3-minute speech | Refunded in full, as today; the long speech changes nothing in the refund | `BE/integration/SpeechFlowIntegrationTest.kt › vip - a cancelled game refunds the VIP who had a 3-minute speech` |
 
 ## What the vote view may show — `backend/.../service/VoteInsightService.kt` (`view`)
 
@@ -233,6 +237,59 @@ Links:
 | rule | A tied exile day | Both rounds, labelled; round 1 reads 平票，進入第二輪 | `FE/actionLogDrawer.test.ts › a tied exile day shows both vote rounds, each labelled` |
 | rule | A day with one round | No round label, as before | `FE/actionLogDrawer.test.ts › a day with one vote round has no round label` |
 
+## Speech countdown lengths — `backend/.../game/speech/SpeechService.kt` (`SPEECH_START`, `startSeconds`, `vipLock`)
+
+Rule: a VIP-only length (`werewolf.host-timer.vip-presets-seconds`) is started only for a current speaker who is a VIP of this game, whoever presses; the backend tells each caller which lengths it may start now.
+
+Lifecycle that matters: `SPEECH_START` runs inside `GameActionDispatcher`'s transaction and game lock, so two starts never overlap. The purchase (`VoteInsightService.unlock`) does not take the game lock.
+
+Links:
+
+- Config: `application.yml` `werewolf.host-timer.presets-seconds` (every length) and `vip-presets-seconds` (the VIP ones, a part of the first; `HostTimerProperties` stops startup otherwise). No length is written in Kotlin or in the frontend.
+- The state (`GameService.getGameState`): `timerPresetsSeconds` = what this caller may start now (the VIP lengths only for a VIP speaker, and only to that speaker and the host: nobody else learns who paid); `timerVipLock` = `{seconds, price}` for the current speaker who is not a VIP, in a game where 本局VIP is on sale.
+- The three speech stages use the same card and the same check: sheriff campaign, day, PK (and the round-2 sheriff speeches of PR #269).
+- Tests and scripts that start a speech: `e2e/real/helpers/speeches.ts` starts `timerPresetsSeconds[0]` (never a VIP length), `e2e/real/host-countdown.spec.ts` D.1 buys 本局VIP before it starts 3:00, `scripts/act.sh` documents 75.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| wrong-caller | A speaker who is not a VIP starts the VIP length, or the host (VIP or not) starts it for them | Refused; nothing starts | `BE/unit/service/SpeechServiceTest.kt › start - a VIP length only for a VIP speaker, whoever presses` |
+| wrong-caller | A player who is neither the speaker nor the host reads the state | The lengths every speaker has, and no lock: nothing tells who paid | `BE/unit/service/SpeechServiceTest.kt › lengths - the speaker and the host learn what the speaker may start, nobody else learns who paid` |
+| wrong-caller | Through the real endpoint | 3:00 refused before the purchase, accepted after it; the state says so to the speaker and the host | `BE/integration/SpeechFlowIntegrationTest.kt › vip - a 3-minute speech only for a speaker who bought 本局VIP, and the state says so` |
+| teardown | The turn passes to a speaker who is not a VIP between a state read and a tap on 3:00 | Refused: the check is on the speaker at the moment of the tap | `BE/unit/service/SpeechServiceTest.kt › start - the VIP length is checked against the speaker at the moment of the tap` |
+| two-at-once | The host and the VIP speaker start different lengths at the same moment | One start wins and its length runs; the other is refused | `BE/integration/SpeechFlowIntegrationTest.kt › vip - the host and the speaker start different lengths at once - one wins` |
+| order | The speaker buys between two state reads | The next read offers the VIP length, with no lock | `BE/integration/SpeechFlowIntegrationTest.kt › vip - a 3-minute speech only for a speaker who bought 本局VIP, and the state says so` |
+| fails | The VIP check cannot read the database | The start fails and nothing starts | `BE/unit/service/SpeechServiceTest.kt › start - a VIP check that fails starts nothing` |
+| slow | A slow VIP check | Only the answer is late: it runs inside the game lock with the start | N/A — one read inside the action's own transaction; nothing is kept between calls |
+| rule | A room with perks off | Only the lengths every speaker has, and no lock (nobody can be a VIP) | `BE/unit/service/SpeechServiceTest.kt › lengths - a speaker who is not a VIP gets the VIP lengths locked with the price, none when perks are off` |
+| rule | The config | 75 and 180 are the lengths, 180 is VIP-only; a VIP length that is not a length stops startup | `BE/config/HostTimerPropertiesTest.kt › base application yml configures the 75s and 3 minute host timer presets, 3 minutes for a VIP only` |
+
+## VIP lock on the speech card — `frontend/src/components/SpeechCard.vue`, `frontend/src/composables/useVipUnlock.ts`
+
+Rule: the card draws only what the backend sent (`timerPresetsSeconds`, `timerVipLock`); one tap never pays; after a purchase the game state is read again, and a timer change that lands during that read wins.
+
+Lifecycle that matters: `GameView` keys `DayPhase` / `VotingPhase` / `SheriffElection` on the sub-phase, so the card stays mounted while the turn passes from speaker to speaker inside one sub-phase, and is destroyed when the sub-phase changes.
+
+Links:
+
+- The same buy as the notes sheet (`useVipUnlock`, the same endpoint, price and texts: `notes.unlockConfirm`, `notes.vipGives`, `buy.short`, `buy.topUp`, `notes.unlockFailed`), the same `BuyCreditsSheet` in game mode.
+- The three parents pass `timerVipLock` like `timerPresetsSeconds`: `SheriffElection.vue`, `DayPhase.vue`, `VotingPhase.vue`, from `GameView.vue`.
+- Mocks: `mocks/speech.ts` (lengths and lock per caller), `mocks/index.ts` (unlock makes the mock speaker a VIP).
+- Prototype: `design/speech-countdown-prototype.html`, section 四之二. Help: `helpContent.ts` (the 本局VIP card and the speech lines).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Too few coins | 「金幣不足，還差 ◈N」 and 去充值, which opens the buy sheet in game mode; 3:00 stays locked | `FE/speechCard.test.ts › VIP lock - too few coins: says how many are missing, 去充值 opens the buy sheet, still locked` |
+| fails | Refused for another reason | 「解鎖失敗，請再試一次」, no 去充值 | `FE/speechCard.test.ts › VIP lock - another refusal: a message and no 去充值` |
+| slow | The purchase is slow | The lock is off while it is on its way; 1:15 can still be started | `FE/speechCard.test.ts › VIP lock - a slow purchase: the lock is off, 1:15 still starts` |
+| order | Bought while the card waits | The game state is read again and the card shows 開始 3:00 and 「✓ 你是本局VIP」, with no reload and no countdown started | `FE/speechCard.test.ts › VIP lock - bought while waiting: the state is read again, 3:00 is offered, nothing starts` |
+| order | A countdown starts while that read is on its way | The read does not overwrite the newer timer | `FE/useVipUnlock.test.ts › the state read after a purchase does not overwrite a timer that changed meanwhile` |
+| two-at-once | A second tap while the payment is on its way | One payment | `FE/speechCard.test.ts › VIP lock - a tap while paying sends nothing more` |
+| teardown | The turn passes to the next speaker while I confirm or the top-up sheet is open | The confirm and the error go; the lock is gone (I am not the speaker); the top-up sheet stays usable | `FE/speechCard.test.ts › VIP lock - the turn passes while I confirm: the question and the error go` |
+| teardown | The card goes away while the payment is on its way | Nothing throws; the purchase stands and the next state shows it | `FE/speechCard.test.ts › VIP lock - the card going away while paying throws nothing` |
+| wrong-caller | One tap on the lock | Nothing is charged; it shows the price and the two benefits first | `FE/speechCard.test.ts › VIP lock - one tap asks with the price and the two benefits, the second pays` |
+| wrong-caller | The host, or a speaker the backend sent no lock for | Only the lengths sent, no lock | `FE/speechCard.test.ts › VIP lock - drawn only from what the backend sent` |
+| rule | Buying in the notes sheet | The card's 3:00 unlocks at once | `FE/playerNotesSheet.test.ts › unlock reads the game state again, so my speech card offers the VIP length at once` |
+
 ## Notes store — `backend/.../service/GameNotesService.kt`
 
 Rule: one note per author, target and day, kept in memory. Only the author reads it. A note is stored under the day the client says it was written on, and only today or the day that just ended can be written.
@@ -256,7 +313,7 @@ Rule: one note per author, target and day, kept in memory. Only the author reads
 
 Rule: one tap on a pack sends at most one checkout request, and the page leaves for Stripe only with a URL the backend returned while the sheet is still open. A guest sees the sheet but never sends a checkout request.
 
-Lifecycle that matters: the sheet is opened from the lobby, the account page, the room (点将卡 and 道具) and the game (投票傾向 inside `PlayerNotesSheet`). `GameView` rebuilds `DayPhase` (and so the notes sheet) on every day sub-phase change, so the buy sheet can be destroyed while a checkout request is in flight.
+Lifecycle that matters: the sheet is opened from the lobby, the account page, the room (点将卡 and 道具) and the game (本局VIP inside `PlayerNotesSheet` and on the speech card). `GameView` rebuilds `DayPhase` (and so the notes sheet) on every day sub-phase change, so the buy sheet can be destroyed while a checkout request is in flight.
 
 Links:
 
@@ -312,7 +369,7 @@ Rule: the main button goes to the room or game the backend says I am in now (`ge
 Links:
 
 - `roomService.getActiveRoom()` (same source as the lobby 「重新加入」 button); `RoomView` forwards to the game when the room has an active game.
-- After the return, 投票傾向 is unlocked the existing way (two taps); the backend charges from the wallet in the database (`VoteInsightService.unlock`), so a fresh top-up is enough.
+- After the return, 本局VIP is unlocked the existing way (two taps); the backend charges from the wallet in the database (`VoteInsightService.unlock`), so a fresh top-up is enough.
 - Names: 「返回房間」「返回遊戲」 in both locales.
 
 | Kind | Case | Required behaviour | Proof |
@@ -335,7 +392,7 @@ Links:
 
 - Backend: `PerkController` buy sends `code: INSUFFICIENT_CREDITS`; every refusal of buy and choose has a code.
 - The choose sheet's error (`perk-sheet-error`) uses the same translation; 点将卡 refusals use `rolePick.errors.*` the same way.
-- Same text and button as the 投票傾向 shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
+- Same text and button as the 本局VIP shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
 - The 点将卡 去充值 in the same room opens the same sheet (`RolePickPanel` `topUp` → `buyFor`).
 - Buy ids: pending ones live in `sessionStorage` `perkBuyIds:<userId>` (per tab and per player; logout does not clear them); the backend index is per user too: `(user_id, request_id)`, `V53`.
 
@@ -372,7 +429,7 @@ Links:
 
 ## Perk cards (道具) — `backend/.../service/PerkService.kt` (`buy`, `choose`, `releaseForUser`, `onGameStart`), `PerkSettlementService.kt`
 
-Rule: a card is paid once, when it is bought, and stays the player's until it saves them. Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and 投票倾向 keep their coin refunds.
+Rule: a card is paid once, when it is bought, and stays the player's until it saves them. Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and 本局VIP keep their coin refunds.
 
 Lifecycle: one row per card in `perk_activations`. `OWNED` (no room) → `choose` makes it `ACTIVE` in a room → the game start binds it; a card that can never help its holder's role (`cardUseless`: 狼美人's 免刀, the witch's 免毒, the seer's 免查) becomes `VOID` even when it is the only one; when several other players chose the same card, one is drawn and the others become `VOID` (shown as in use until the game ends) → game end: `CONSUMED` if it saved the holder, else `RETURNED` plus a new `OWNED` row (price 0). A `VOID` card stays `VOID` (only `settled_at` is set), so the game review never counts it as a save; the account shows it as in use until settled, then as returned. A choice made again, a leave, a kick or the stale-room sweep puts an unbound card back to `OWNED`.
 
@@ -413,7 +470,7 @@ Links:
 | wrong-caller | Buy or choose after the game started | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose after the game start are refused` |
 | wrong-caller | Another player looks at the room | No player's card is shown | `BE/integration/PerkServiceIntegrationTest.kt › the room view names no card holder` |
 | wrong-caller | A player who lost the draw reads their history during the game | The card shows as in use | `BE/integration/PerkServiceIntegrationTest.kt › a player who lost the draw sees the card in use until the game ends` |
-| wrong-caller | A 点将卡 or 投票倾向 code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick and vote-insight codes` |
+| wrong-caller | A 点将卡 or 本局VIP code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick and vote-insight codes` |
 | rule | The card saved its holder | Used up; one card less | `BE/integration/PerkServiceIntegrationTest.kt › a card that saved its holder is used up` |
 | rule | The card had no effect | It comes back after the game; no coins | `BE/integration/PerkServiceIntegrationTest.kt › a card that had no effect comes back after the game, with no coins` |
 | rule | 免查: the seer checks someone else on night 1 | The card comes back after the game; no coins | `BE/integration/PerkSettlementServiceIntegrationTest.kt › check immunity comes back when the seer checks someone else on night 1` |

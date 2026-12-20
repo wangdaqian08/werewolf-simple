@@ -138,7 +138,7 @@ const router = useRouter()
 const gameStore = useGameStore()
 const userStore = useUserStore()
 
-// 本局道具: my cards bound to this game (not 点将卡 / 投票倾向), read from the server by game id.
+// 本局道具: my cards bound to this game (not 点将卡 / 本局VIP), read from the server by game id.
 const CARD_CODES = [
   'NIGHT1_IMMUNITY',
   'NIGHT1_KNIFE_IMMUNITY',

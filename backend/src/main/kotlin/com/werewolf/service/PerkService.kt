@@ -54,7 +54,7 @@ fun night1ImmunityOf(rows: List<PerkActivation>): Night1Immunity {
 /** Role-pick cards are private: never listed in catalog, DTOs or broadcasts. */
 fun isRolePickCode(code: String): Boolean = code.startsWith("ROLE_PICK_")
 
-/** Not sold or shown in the room: role-pick cards (RolePickService) and 投票倾向 (VoteInsightService). */
+/** Not sold or shown in the room: role-pick cards (RolePickService) and 本局VIP (VoteInsightService). */
 fun isRoomHiddenPerk(code: String): Boolean = isRolePickCode(code) || code == PERK_VOTE_INSIGHT
 
 /**

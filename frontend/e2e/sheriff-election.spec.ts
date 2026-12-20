@@ -83,7 +83,15 @@ test('host speaking: the speech card with start buttons, no Next Speaker', async
   await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
   await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', '1')
   await expect(page.getByTestId('speech-start-75')).toBeVisible()
+  // 3:00 is for a VIP (本局VIP) only: locked until I buy it here, in two taps.
+  await expect(page.getByTestId('speech-start-180')).toHaveCount(0)
+  await page.getByTestId('speech-vip-lock').click()
+  await expect(page.getByTestId('speech-vip-gives')).toBeVisible()
+  await page.getByTestId('speech-vip-lock').click()
+  await expect(page.getByTestId('speech-vip-now')).toBeVisible()
   await expect(page.getByTestId('speech-start-180')).toBeVisible()
+  await expect(page.getByTestId('speech-vip-lock')).toHaveCount(0)
+  await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
 
   // "退出競選 / Quit Campaign" button should be visible
   await expect(page.getByTestId('sheriff-quit')).toBeVisible()
@@ -124,7 +132,10 @@ test('host draws a first speaker and picks counter-clockwise; speeches start fro
   // The speech card replaces the draw: the drawn seat speaks first, three seats in the order.
   await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', `${seat}`)
   await expect(page.getByTestId('speech-order').locator('[data-state]')).toHaveCount(3)
-  await expect(page.getByTestId(`speech-order-seat-${seat}`)).toHaveAttribute('data-state', 'current')
+  await expect(page.getByTestId(`speech-order-seat-${seat}`)).toHaveAttribute(
+    'data-state',
+    'current',
+  )
   await expect(page.getByTestId('sheriff-advance-speech')).toHaveCount(0) // no "next speaker" button
 })
 

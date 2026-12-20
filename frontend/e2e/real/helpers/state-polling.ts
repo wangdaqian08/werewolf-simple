@@ -24,8 +24,15 @@ type GameStateMinimal = {
   votingPhase?: { subPhase?: string } | null
   dayPhase?: { subPhase?: string } | null
   sheriffElection?: { subPhase?: string } | null
-  players?: { seatIndex?: number; isAlive?: boolean; mentorSeatIndex?: number | null }[]
+  players?: {
+    userId?: string
+    seatIndex?: number
+    isAlive?: boolean
+    mentorSeatIndex?: number | null
+  }[]
   timer?: { remainingMs?: number; durationMs?: number; running?: boolean }
+  /** To the current speaker who is not a VIP: the VIP lengths and the price of 本局VIP. */
+  timerVipLock?: { seconds: number[]; price: number } | null
   myRole?: string | null
   wolfTeammates?: string[]
   myRolePick?: { choice: string; tookEffect: boolean; price: number } | null

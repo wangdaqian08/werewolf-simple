@@ -28,7 +28,7 @@ class PerkSettlementService(
 
     @Transactional
     fun settleForGame(gameId: Int, cancelled: Boolean) {
-        // A 投票倾向 payment whose purchase row was lost gets its row first, so it is settled like the others.
+        // A 本局VIP payment whose purchase row was lost gets its row first, so it is settled like the others.
         voteInsightService.recordPaidPurchases(gameId)
         perkActivationRepository.findByGameId(gameId)
             .filter { it.status == PerkActivationStatus.ACTIVE || (it.status == PerkActivationStatus.VOID && it.settledAt == null) }

@@ -55,6 +55,9 @@ class HostTimerService(
     /** Allowed countdown durations, in seconds, as configured in application.yml. */
     val presetsSeconds: List<Long> = hostTimerProperties.presetsSeconds
 
+    /** The lengths only a VIP speaker may have; SpeechService checks who that is. */
+    val vipPresetsSeconds: List<Long> = hostTimerProperties.vipPresetsSeconds
+
     private val expirationJobs = ConcurrentHashMap<Int, Job>()
     private val warningJobs    = ConcurrentHashMap<Int, Job>()
 

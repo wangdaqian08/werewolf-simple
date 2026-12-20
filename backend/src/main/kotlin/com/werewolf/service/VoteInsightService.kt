@@ -10,8 +10,10 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.LocalDateTime
 
 /**
- * 投票倾向: for one game, shows the buyer every public vote of each player, who votes with whom,
- * and who voted to exile the buyer most. Only votes that are already public.
+ * 本局VIP (was 投票倾向): bought for one game, it makes the buyer a VIP of that game. A VIP gets two
+ * things: the 对局倾向 — every public vote of each player, who votes with whom, and who voted to
+ * exile the buyer most (only votes that are already public) — and the VIP speech lengths
+ * (werewolf.host-timer.vip-presets-seconds, checked in SpeechService).
  */
 const val PERK_VOTE_INSIGHT = "VOTE_INSIGHT"
 
@@ -121,6 +123,21 @@ class VoteInsightService(
             throw e
         }
     }
+
+    /**
+     * VIP for this game: paid for 本局VIP and not refunded — the fact [view] calls unlocked. It only
+     * reads (a payment whose purchase row was lost counts), so it is safe inside a game action.
+     */
+    fun isVip(game: Game, userId: String): Boolean {
+        val gameId = game.gameId ?: error("game has no id")
+        val row = purchaseRow(gameId, userId)
+            ?: return creditTransactionRepository
+                .findFirstByUserIdAndGameIdAndTypeAndNote(userId, gameId, CreditTxType.PERK_SPEND, PERK_VOTE_INSIGHT) != null
+        return row.status == PerkActivationStatus.ACTIVE || row.status == PerkActivationStatus.CONSUMED
+    }
+
+    /** The price to become a VIP in this game now, or null when 本局VIP is not on sale here (perks off). */
+    fun price(game: Game): Int? = perkFor(game)?.priceCredits
 
     /** Before a game is settled: write the purchase row of every payment that has none, so settlement sees it. */
     fun recordPaidPurchases(gameId: Int) {

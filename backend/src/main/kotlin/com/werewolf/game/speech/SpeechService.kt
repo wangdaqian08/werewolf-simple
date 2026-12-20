@@ -24,6 +24,7 @@ import com.werewolf.service.GameContextLoader
 import com.werewolf.service.GameNotFoundException
 import com.werewolf.service.SheriffService
 import com.werewolf.service.StompPublisher
+import com.werewolf.service.VoteInsightService
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Service
@@ -42,6 +43,9 @@ data class Speech(val stage: SpeechStage, val order: List<String>, val idx: Int,
     /** The first speaker at or after [from] who is not out, or `order.size` when nobody is left. */
     fun nextIdx(from: Int): Int = (from until order.size).firstOrNull { order[it] !in out } ?: order.size
 }
+
+/** The VIP-only countdown [seconds] a speaker who is not a VIP sees locked, and the [price] of 本局VIP. */
+data class VipLock(val seconds: List<Long>, val price: Int)
 
 /**
  * Speech rules shared by the sheriff campaign, the day discussion and the PK (tie-break)
@@ -67,6 +71,7 @@ class SpeechService(
     private val contextLoader: GameContextLoader,
     private val actionLogService: ActionLogService,
     private val turnStore: SpeechTurnStore,
+    private val voteInsightService: VoteInsightService,
 ) {
     private val log = LoggerFactory.getLogger(SpeechService::class.java)
 
@@ -84,6 +89,10 @@ class SpeechService(
                 if (!isHost && !isSpeaker) return GameActionResult.Rejected("Only the speaker or the host can start the countdown")
                 val seconds = (request.payload["durationSeconds"] as? Number)?.toLong()
                     ?: return GameActionResult.Rejected("durationSeconds required")
+                // The length belongs to the speaker: the host's own VIP gives nobody else 3 minutes.
+                val speakerId = speech.currentSpeakerId ?: return GameActionResult.Rejected("Nobody is speaking now")
+                if (seconds in hostTimerService.vipPresetsSeconds && !voteInsightService.isVip(context.game, speakerId))
+                    return GameActionResult.Rejected("Only a VIP speaker can have a ${seconds}s countdown")
                 hostTimerService.start(context.gameId, seconds)
             }
             ActionType.SPEECH_PAUSE ->
@@ -179,6 +188,30 @@ class SpeechService(
             if (game.speechOrder == null || idx == null) null
             else Speech(stage, game.speechOrderIds(), idx, outOf(context.players))
         }
+    }
+
+    /**
+     * The countdown lengths [userId] may start now. The VIP lengths are there only when the current
+     * speaker is a VIP, and only for that speaker and the host: nobody else learns who paid.
+     */
+    fun startSeconds(context: GameContext?, userId: String): List<Long> {
+        val speakerId = speakerWhoMayStart(context, userId)
+        return if (speakerId != null && context != null && voteInsightService.isVip(context.game, speakerId)) hostTimerService.presetsSeconds
+        else hostTimerService.presetsSeconds - hostTimerService.vipPresetsSeconds.toSet()
+    }
+
+    /** For the current speaker who is not a VIP: the VIP lengths and the price to become one; else null. */
+    fun vipLock(context: GameContext?, userId: String): VipLock? {
+        if (context == null || speakerWhoMayStart(context, userId) != userId) return null
+        val vipOnly = hostTimerService.vipPresetsSeconds.takeIf { it.isNotEmpty() } ?: return null
+        if (voteInsightService.isVip(context.game, userId)) return null
+        return voteInsightService.price(context.game)?.let { VipLock(vipOnly, it) }
+    }
+
+    /** The current speaker, when [userId] may start their countdown (the speaker or the host); else null. */
+    private fun speakerWhoMayStart(context: GameContext?, userId: String): String? {
+        val speakerId = context?.let { current(it) }?.takeIf { !it.done }?.currentSpeakerId ?: return null
+        return speakerId.takeIf { userId == it || userId == context.game.hostUserId }
     }
 
     /** Who must set the day order now, or null when no order is awaited. The host may always do it instead. */

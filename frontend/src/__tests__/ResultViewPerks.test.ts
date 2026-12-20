@@ -79,7 +79,7 @@ describe('ResultView perk block', () => {
   it('no card in this game shows no block', async () => {
     h.getGamePerks.mockResolvedValue([
       row({ perkCode: 'ROLE_PICK_WOLF', perkName: '點將卡·狼', status: 'CONSUMED' }), // not a card
-      row({ perkCode: 'VOTE_INSIGHT', perkName: '投票傾向', status: 'CONSUMED' }), // not a card
+      row({ perkCode: 'VOTE_INSIGHT', perkName: '本局VIP', status: 'CONSUMED' }), // not a card
     ])
     const w = await mountResult()
     expect(w.find('[data-testid="result-perks"]').exists()).toBe(false)

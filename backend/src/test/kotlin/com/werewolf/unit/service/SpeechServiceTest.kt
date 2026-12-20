@@ -45,6 +45,7 @@ class SpeechServiceTest {
     @Mock lateinit var contextLoader: GameContextLoader
     @Mock lateinit var actionLogService: ActionLogService
     @Mock lateinit var turnStore: com.werewolf.repository.SpeechTurnStore
+    @Mock lateinit var voteInsightService: com.werewolf.service.VoteInsightService
 
     private lateinit var service: SpeechService
 
@@ -58,8 +59,11 @@ class SpeechServiceTest {
     fun setUp() {
         service = SpeechService(
             gameRepository, sheriffCandidateRepository, hostTimerService, sheriffService,
-            stompPublisher, contextLoader, actionLogService, turnStore,
+            stompPublisher, contextLoader, actionLogService, turnStore, voteInsightService,
         )
+        whenever(hostTimerService.presetsSeconds).thenReturn(listOf(75L, 180L))
+        whenever(hostTimerService.vipPresetsSeconds).thenReturn(listOf(180L))
+        whenever(voteInsightService.price(any())).thenReturn(150)
         whenever(hostTimerService.snapshot(gameId)).thenReturn(idle)
         whenever(hostTimerService.start(any(), any())).thenReturn(GameActionResult.Success())
         whenever(hostTimerService.pause(any())).thenReturn(GameActionResult.Success())
@@ -134,8 +138,80 @@ class SpeechServiceTest {
         val ctx = day(order = listOf(4, 5, 6))
         assertRejected(act(ctx, 4, ActionType.SPEECH_START))
 
+        vips(4) // a VIP speaker, so 180 reaches the clock
         whenever(hostTimerService.start(gameId, 180L)).thenReturn(GameActionResult.Rejected("The countdown has already started"))
         assertRejected(act(ctx, 1, ActionType.SPEECH_START, payload = mapOf("durationSeconds" to 180)))
+    }
+
+    // ── The VIP length (本局VIP) ─────────────────────────────────────────────
+
+    private fun vips(vararg seats: Int) =
+        whenever(voteInsightService.isVip(any(), any())).thenAnswer { (it.arguments[1] as String).removePrefix("u").toInt() in seats }
+
+    private fun start(context: GameContext, actor: Int, seconds: Int) =
+        act(context, actor, ActionType.SPEECH_START, payload = mapOf("durationSeconds" to seconds))
+
+    @Test
+    fun `start - a VIP length only for a VIP speaker, whoever presses`() {
+        vips(1) // the host is a VIP, the speaker (seat 4) is not
+        val ctx = day(order = listOf(4, 5, 6))
+        assertRejected(start(ctx, actor = 4, seconds = 180))
+        assertRejected(start(ctx, actor = 1, seconds = 180)) // the host's own VIP gives nobody else 3 minutes
+        verify(hostTimerService, never()).start(gameId, 180L)
+        assertOk(start(ctx, actor = 4, seconds = 75))
+
+        vips(4)
+        assertOk(start(ctx, actor = 4, seconds = 180))
+        assertOk(start(ctx, actor = 1, seconds = 180))
+        verify(hostTimerService, org.mockito.kotlin.times(2)).start(gameId, 180L)
+        // The same check in the sheriff campaign and the PK speeches.
+        vips()
+        assertRejected(start(campaign(order = listOf(2, 4), idx = 0), actor = 2, seconds = 180))
+        assertRejected(start(pk(order = listOf(3, 5)), actor = 3, seconds = 180))
+    }
+
+    @Test
+    fun `start - the VIP length is checked against the speaker at the moment of the tap`() {
+        vips(4)
+        // The host's screen still showed the VIP at seat 4; the turn has passed to seat 5.
+        assertRejected(start(day(order = listOf(4, 5, 6), idx = 1), actor = 1, seconds = 180))
+        verify(hostTimerService, never()).start(any(), any())
+    }
+
+    @Test
+    fun `start - a VIP check that fails starts nothing`() {
+        whenever(voteInsightService.isVip(any(), any())).thenThrow(org.springframework.dao.DataAccessResourceFailureException("db down"))
+        org.assertj.core.api.Assertions.assertThatThrownBy { start(day(order = listOf(4, 5, 6)), actor = 4, seconds = 180) }
+            .isInstanceOf(org.springframework.dao.DataAccessException::class.java)
+        verify(hostTimerService, never()).start(any(), any())
+    }
+
+    @Test
+    fun `lengths - the speaker and the host learn what the speaker may start, nobody else learns who paid`() {
+        vips(4)
+        val ctx = day(order = listOf(4, 5, 6))
+        assertThat(service.startSeconds(ctx, "u4")).containsExactly(75L, 180L)
+        assertThat(service.startSeconds(ctx, host)).containsExactly(75L, 180L)
+        assertThat(service.startSeconds(ctx, "u5")).containsExactly(75L)
+        assertThat(service.vipLock(ctx, "u4")).isNull()
+        assertThat(service.vipLock(ctx, "u5")).isNull()
+        // Outside a speech, and before the order is set: what every speaker has.
+        assertThat(service.startSeconds(day(), host)).containsExactly(75L)
+        assertThat(service.startSeconds(null, host)).containsExactly(75L)
+    }
+
+    @Test
+    fun `lengths - a speaker who is not a VIP gets the VIP lengths locked with the price, none when perks are off`() {
+        vips(1)
+        val ctx = day(order = listOf(4, 5, 6))
+        assertThat(service.startSeconds(ctx, "u4")).containsExactly(75L)
+        assertThat(service.startSeconds(ctx, host)).containsExactly(75L)
+        assertThat(service.vipLock(ctx, "u4")).isEqualTo(com.werewolf.game.speech.VipLock(listOf(180L), 150))
+        assertThat(service.vipLock(ctx, host)).isNull() // the host cannot buy it for the speaker
+
+        whenever(voteInsightService.price(any())).thenReturn(null) // a room with perks off
+        assertThat(service.vipLock(ctx, "u4")).isNull()
+        assertThat(service.startSeconds(ctx, "u4")).containsExactly(75L)
     }
 
     @Test

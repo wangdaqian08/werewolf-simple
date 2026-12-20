@@ -3,9 +3,25 @@
  * It draws the state and reports taps; these tests pin what each person sees in each state.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import SpeechCard from '@/components/SpeechCard.vue'
-import type { SpeechState, SpeechStatus, TimerState } from '@/types'
+import { gameService } from '@/services/gameService'
+import { walletService } from '@/services/walletService'
+import { useGameStore } from '@/stores/gameStore'
+import type {
+  GameState,
+  SpeechState,
+  SpeechStatus,
+  TimerState,
+  VipLock,
+  VoteInsight,
+} from '@/types'
+
+vi.mock('@/services/gameService', () => ({
+  gameService: { unlockVoteInsight: vi.fn(), getState: vi.fn() },
+}))
+vi.mock('@/services/walletService', () => ({ walletService: { getWallet: vi.fn() } }))
 
 const tid = (id: string) => `[data-testid="${id}"]`
 
@@ -43,7 +59,10 @@ function card(viewer: Viewer, timer: TimerState = IDLE, s: SpeechState = speech(
 const buttons = (w: ReturnType<typeof card>) =>
   w.findAll('button').map((b) => b.attributes('data-testid'))
 
-beforeEach(() => vi.useFakeTimers())
+beforeEach(() => {
+  vi.useFakeTimers()
+  setActivePinia(createPinia())
+})
 afterEach(() => vi.useRealTimers())
 
 describe('SpeechCard — who sees which buttons', () => {
@@ -275,5 +294,213 @@ describe('SpeechCard — the buttons hold still until the server answers', () =>
     await w.setProps({ timer: { remainingMs: 75_000, durationMs: 75_000, running: true } })
     expect(w.find(tid('phase-countdown')).text().replace(/\s/g, '')).toBe('1:15')
     expect(w.find('.speech-dg-out').exists()).toBe(false)
+  })
+})
+
+// ── The VIP length: 3:00 only for a speaker who bought 本局VIP ─────────────────
+
+describe('SpeechCard — the VIP lock', () => {
+  const LOCK: VipLock = { seconds: [180], price: 150 }
+  const UNLOCKED: VoteInsight = {
+    available: true,
+    unlocked: true,
+    price: 150,
+    rounds: 0,
+    votes: null,
+    allies: null,
+    threats: null,
+  }
+
+  /** A signed-in player whose wallet on the server holds [balance], in game 7. */
+  function signIn(balance = 500) {
+    const exp = Math.floor(Date.now() / 1000) + 3600
+    localStorage.setItem('jwt', `${btoa('{}')}.${btoa(JSON.stringify({ exp }))}.sig`)
+    localStorage.setItem('userId', 'google:u7')
+    setActivePinia(createPinia())
+    vi.mocked(walletService.getWallet).mockResolvedValue({ balance, recent: [] })
+    useGameStore().setState({
+      gameId: 7,
+      timer: IDLE,
+      timerPresetsSeconds: [75],
+    } as unknown as GameState)
+  }
+
+  function vipCard(
+    viewer: Viewer,
+    presets: number[],
+    vipLock: VipLock | null,
+    s: SpeechState = speech(),
+  ) {
+    return mount(SpeechCard, {
+      props: {
+        speech: s,
+        timer: IDLE,
+        presets,
+        vipLock,
+        myUserId: viewer === 'speaker' ? 'u7' : viewer === 'host' ? 'u1' : 'u6',
+        isHost: viewer === 'host',
+      },
+      global: { stubs: { BuyCreditsSheet: true } },
+    })
+  }
+  const shortOfCoins = { response: { data: { code: 'INSUFFICIENT_CREDITS' } } }
+
+  beforeEach(() => {
+    vi.mocked(gameService.unlockVoteInsight).mockReset()
+    vi.mocked(gameService.getState).mockReset()
+    vi.mocked(gameService.getState).mockResolvedValue({
+      gameId: 7,
+      timer: IDLE,
+      timerPresetsSeconds: [75, 180],
+      timerVipLock: null,
+    } as unknown as GameState)
+    signIn()
+  })
+
+  it('VIP lock - drawn only from what the backend sent', () => {
+    const locked = vipCard('speaker', [75], LOCK)
+    expect(buttons(locked)).toEqual(['speech-start-75', 'speech-vip-lock'])
+    expect(locked.find(tid('speech-vip-lock')).text()).toContain('VIP')
+    expect(locked.find(tid('speech-vip-lock')).text()).toContain('3:00')
+    expect(buttons(vipCard('host', [75], null))).toEqual(['speech-start-75'])
+    expect(buttons(vipCard('speaker', [75, 180], null))).toEqual([
+      'speech-start-75',
+      'speech-start-180',
+    ])
+    expect(buttons(vipCard('other', [75], null))).toEqual([])
+    // Running: the lock is gone with the start buttons.
+    const running = mount(SpeechCard, {
+      props: {
+        speech: speech(),
+        timer: RUNNING,
+        presets: [75],
+        vipLock: LOCK,
+        myUserId: 'u7',
+        isHost: false,
+      },
+    })
+    expect(running.find(tid('speech-vip-lock')).exists()).toBe(false)
+  })
+
+  it('VIP lock - one tap asks with the price and the two benefits, the second pays', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = vipCard('speaker', [75], LOCK)
+    expect(w.find(tid('speech-vip-gives')).exists()).toBe(false)
+
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    expect(gameService.unlockVoteInsight).not.toHaveBeenCalled()
+    expect(w.find(tid('speech-vip-lock')).text()).toBe('確認花費 150◈？')
+    expect(w.find(tid('speech-vip-gives')).text()).toBe('本局VIP：對局傾向 ＋ 超長發言時長')
+
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+    expect(gameService.unlockVoteInsight).toHaveBeenCalledTimes(1)
+    expect(gameService.unlockVoteInsight).toHaveBeenCalledWith(7)
+  })
+
+  it('VIP lock - bought while waiting: the state is read again, 3:00 is offered, nothing starts', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+
+    expect(gameService.getState).toHaveBeenCalledWith('7')
+    expect(useGameStore().state?.timerPresetsSeconds).toEqual([75, 180])
+    // GameView hands the new state down.
+    await w.setProps({ presets: [75, 180], vipLock: null })
+    expect(buttons(w)).toEqual(['speech-start-75', 'speech-start-180'])
+    expect(w.find(tid('speech-vip-now')).text()).toBe('✓ 你是本局VIP')
+    expect(w.emitted('start')).toBeUndefined()
+  })
+
+  it('VIP lock - too few coins: says how many are missing, 去充值 opens the buy sheet, still locked', async () => {
+    signIn(110)
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue(shortOfCoins)
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+
+    expect(w.find(tid('speech-vip-error')).text()).toContain('金幣不足，還差 ◈40')
+    expect(w.find(tid('speech-vip-lock')).text()).toContain('VIP')
+    expect(gameService.getState).not.toHaveBeenCalled()
+    await w.find(tid('speech-vip-topup')).trigger('click')
+    const sheet = w.findComponent({ name: 'BuyCreditsSheet' })
+    expect(sheet.exists()).toBe(true)
+    expect(sheet.props()).toMatchObject({ need: 150, inGame: true })
+  })
+
+  it('VIP lock - another refusal: a message and no 去充值', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue(new Error('network'))
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+
+    expect(w.find(tid('speech-vip-error')).text()).toBe('解鎖失敗，請再試一次')
+    expect(w.find(tid('speech-vip-topup')).exists()).toBe(false)
+  })
+
+  it('VIP lock - a slow purchase: the lock is off, 1:15 still starts', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockReturnValue(new Promise(() => {}))
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+
+    expect(w.find(tid('speech-vip-lock')).attributes('disabled')).toBeDefined()
+    await w.find(tid('speech-start-75')).trigger('click')
+    expect(w.emitted('start')).toEqual([[75]])
+  })
+
+  it('VIP lock - a tap while paying sends nothing more', async () => {
+    let pay: (v: typeof UNLOCKED) => void = () => {}
+    vi.mocked(gameService.unlockVoteInsight).mockReturnValue(new Promise((r) => (pay = r)))
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    pay(UNLOCKED)
+    await flushPromises()
+    expect(gameService.unlockVoteInsight).toHaveBeenCalledTimes(1)
+  })
+
+  it('VIP lock - the turn passes while I confirm: the question and the error go', async () => {
+    signIn(110)
+    vi.mocked(gameService.unlockVoteInsight).mockRejectedValue(shortOfCoins)
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+    await w.find(tid('speech-vip-topup')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click') // asking again
+    expect(w.find(tid('speech-vip-gives')).exists()).toBe(true)
+
+    // The turn passes to seat 1; I am not the speaker, the backend sends no lock.
+    await w.setProps({
+      speech: { ...speech(), currentIdx: 3, currentSpeakerId: 'u1' },
+      vipLock: null,
+    })
+    expect(w.find(tid('speech-vip-gives')).exists()).toBe(false)
+    expect(w.find(tid('speech-vip-error')).exists()).toBe(false)
+    expect(w.find(tid('speech-vip-lock')).exists()).toBe(false)
+    expect(w.findComponent({ name: 'BuyCreditsSheet' }).exists()).toBe(true) // still usable
+
+    // My turn comes back later, still not a VIP: it asks from the start again.
+    await w.setProps({ speech: speech(), vipLock: LOCK })
+    expect(w.find(tid('speech-vip-lock')).text()).toContain('VIP')
+  })
+
+  it('VIP lock - the card going away while paying throws nothing', async () => {
+    let pay: (v: typeof UNLOCKED) => void = () => {}
+    vi.mocked(gameService.unlockVoteInsight).mockReturnValue(new Promise((r) => (pay = r)))
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    w.unmount()
+    pay(UNLOCKED)
+    await flushPromises()
+    expect(gameService.getState).toHaveBeenCalledWith('7') // the purchase stands; the state follows it
   })
 })

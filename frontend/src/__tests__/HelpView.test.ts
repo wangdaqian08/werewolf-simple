@@ -179,22 +179,29 @@ describe('HelpView', () => {
     expect(seals.filter((t) => t.includes('沒用上，卡留到下一局'))).toHaveLength(4)
   })
 
-  it('explains the free day notes and the paid 投票傾向 with its price from facts', async () => {
+  it('explains the free day notes and the paid 本局VIP, both of its parts, with its price from facts', async () => {
     const facts = {
       ...FACTS,
-      perks: [...FACTS.perks, { perkCode: 'VOTE_INSIGHT', name: '投票倾向', priceCredits: 150 }],
+      perks: [...FACTS.perks, { perkCode: 'VOTE_INSIGHT', name: '本局VIP', priceCredits: 150 }],
     }
     const { wrapper } = await mountHelp('/help#perks', facts)
     expect(wrapper.get('[data-testid="help-price-VOTE_INSIGHT"]').text()).toContain('150')
     const text = wrapper.text()
     expect(text).toContain('白天點其他玩家的頭像，記下他的發言重點。免費。')
-    expect(text).toContain('看每位玩家每一輪投了誰，還有誰最常和他同票。')
+    expect(text).toContain('這一局買一次，成為本局VIP，得到兩樣：對局傾向和超長發言時長。')
+    expect(text).toContain('對局傾向：看每位玩家每一輪投了誰，還有誰最常和他同票。')
+    expect(text).toContain(
+      '超長發言時長：輪到你發言時，可以選更長的發言計時；房主替你開始時也一樣。',
+    )
+    expect(text).toContain('對局中買：白天點玩家頭像，在筆記上面點「他的對局傾向」；')
+    expect(text).toContain('或輪到你發言時，在發言卡片上點「🔒 VIP」。買一次，三處都有。')
     expect(text).toContain('你的筆記旁邊顯示他當天的投票，對照他說的和做的。')
     expect(text).toContain('「筆記與票型」裡列出最針對你的玩家。')
     expect(text).toContain('只算已公布的投票。')
     expect(text).toContain('解鎖就扣金幣，本局有效。')
-    expect(text).toContain('或在「筆記與票型」的「最針對你」裡解鎖。買一次，兩處都能看。')
-    expect(text).toContain('玩家可以花金幣用點將卡、首夜道具、投票傾向。')
+    expect(text).toContain('或在「筆記與票型」的「最針對你」裡解鎖；')
+    expect(text).toContain('玩家可以花金幣用點將卡、首夜道具、本局VIP。')
+    expect(text).not.toContain('投票傾向')
     expect(wrapper.find('img[src$="day-notes.webp"]').exists()).toBe(true)
   })
 

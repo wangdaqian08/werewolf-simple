@@ -14,7 +14,7 @@ import org.springframework.core.io.ClassPathResource
 class HostTimerPropertiesTest {
 
     @Test
-    fun `base application yml configures the 75s and 3 minute host timer presets`() {
+    fun `base application yml configures the 75s and 3 minute host timer presets, 3 minutes for a VIP only`() {
         val env = StandardEnvironment()
         YamlPropertySourceLoader().load("application.yml", ClassPathResource("application.yml"))
             .forEach { env.propertySources.addLast(it) }
@@ -22,5 +22,9 @@ class HostTimerPropertiesTest {
         val props = Binder.get(env).bind("werewolf.host-timer", HostTimerProperties::class.java).get()
 
         assertThat(props.presetsSeconds).containsExactly(75L, 180L)
+        assertThat(props.vipPresetsSeconds).containsExactly(180L)
+        // A VIP length must be one of the lengths: a typo stops startup instead of locking nothing.
+        org.assertj.core.api.Assertions.assertThatThrownBy { HostTimerProperties(listOf(75L, 180L), listOf(120L)) }
+            .isInstanceOf(IllegalArgumentException::class.java)
     }
 }

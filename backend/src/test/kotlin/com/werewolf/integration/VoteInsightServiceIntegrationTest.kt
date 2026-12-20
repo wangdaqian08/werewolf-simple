@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 
-/** 投票倾向 (bought in-game, public votes only) and the private notes, on the Hibernate-made test schema; the V50 index is added only by the Postgres tests. */
+/** 本局VIP (VOTE_INSIGHT, bought in-game, public votes only) and the private notes, on the Hibernate-made test schema; the V50 index is added only by the Postgres tests. */
 @SpringBootTest
 @ActiveProfiles("test")
 class VoteInsightServiceIntegrationTest {
@@ -56,7 +56,7 @@ class VoteInsightServiceIntegrationTest {
     @BeforeEach
     fun setUp() {
         original = perkRepository.findById(PERK_VOTE_INSIGHT).orElse(null)
-        price = (original ?: perkRepository.save(Perk(PERK_VOTE_INSIGHT, "投票倾向", "test", 150))).priceCredits
+        price = (original ?: perkRepository.save(Perk(PERK_VOTE_INSIGHT, "本局VIP", "test", 150))).priceCredits
         me = user("me"); a = user("a"); b = user("b")
         gameId = game(perksAllowed = true)
     }
@@ -312,6 +312,26 @@ class VoteInsightServiceIntegrationTest {
         assertThat(row.pricePaid).isEqualTo(price)
         insight.unlock(gameId, me) // and a tap on unlock charges nothing more
         assertThat(walletService.balance(me)).isEqualTo(0)
+    }
+
+    @Test
+    fun `VIP is the same fact as unlocked - paid, unpaid, refunded, row lost`() {
+        val g = { id: Int -> gameRepository.findById(id).orElseThrow() }
+        assertThat(insight.isVip(g(gameId), me)).isFalse().isEqualTo(insight.view(gameId, me).unlocked)
+
+        fund(price * 3)
+        insight.unlock(gameId, me)
+        assertThat(insight.isVip(g(gameId), me)).isTrue().isEqualTo(insight.view(gameId, me).unlocked)
+        assertThat(insight.isVip(g(gameId), a)).isFalse() // only the buyer
+
+        settlement.settleForGame(gameId, cancelled = true)
+        assertThat(insight.isVip(g(gameId), me)).isFalse().isEqualTo(insight.view(gameId, me).unlocked)
+
+        // Paid, purchase row lost: a VIP, and the check writes nothing (it runs inside game actions).
+        val lost = game(perksAllowed = true)
+        payOnly(lost)
+        assertThat(insight.isVip(g(lost), me)).isTrue()
+        assertThat(perkActivationRepository.findByGameId(lost)).isEmpty()
     }
 
     @Test

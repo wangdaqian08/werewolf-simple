@@ -624,6 +624,30 @@ class FlywayMigrationsIntegrationTest {
     }
 
     @Test
+    fun `V55 renames 投票倾向 to 本局VIP and keeps its code, price and purchases`() {
+        flyway("54").migrate()
+        sql {
+            exec("INSERT INTO users (user_id, nickname) VALUES ('host', 'host')")
+            exec("INSERT INTO rooms (room_id, room_code, host_user_id, total_players) VALUES (1, '101', 'host', 6)")
+            exec("INSERT INTO games (game_id, room_id, host_user_id) VALUES (1, 1, 'host')")
+            exec("INSERT INTO perk_activations (room_id, game_id, user_id, perk_code, price_paid) VALUES (1, 1, 'host', 'VOTE_INSIGHT', 150)")
+        }
+        flyway("55").migrate()
+        sql {
+            createStatement().use { st ->
+                st.executeQuery("SELECT name, description, price_credits, active FROM perks WHERE perk_code = 'VOTE_INSIGHT'").use { rs ->
+                    assertThat(rs.next()).isTrue()
+                    assertThat(rs.getString(1)).isEqualTo("本局VIP")
+                    assertThat(rs.getString(2)).contains("对局倾向").contains("超长发言时长")
+                    assertThat(rs.getInt(3)).isEqualTo(150)
+                    assertThat(rs.getBoolean(4)).isTrue()
+                }
+                st.executeQuery("SELECT count(*) FROM perk_activations WHERE perk_code = 'VOTE_INSIGHT'").use { rs -> rs.next(); assertThat(rs.getInt(1)).isEqualTo(1) }
+            }
+        }
+    }
+
+    @Test
     fun `V50 sells vote insight to many players of a room, once each, and keeps other perks one per room`() {
         flyway("50").migrate() // V52 drops the one-per-room index (the draw replaces it)
         fun activation(user: String, code: String, game: String = "1") =

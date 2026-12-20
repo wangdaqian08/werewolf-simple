@@ -28,7 +28,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.test.context.ActiveProfiles
 
 /**
- * HTTP contract of the notes and 投票倾向 endpoints: who may call them, and the
+ * HTTP contract of the notes and 本局VIP endpoints: who may call them, and the
  * error `code` the client translates.
  */
 @AutoConfigureTestRestTemplate
@@ -50,7 +50,7 @@ class GameNotesControllerTest {
     @BeforeEach
     fun setUp() {
         if (perkRepository.findById(PERK_VOTE_INSIGHT).isEmpty)
-            perkRepository.save(Perk(PERK_VOTE_INSIGHT, "投票倾向", "test", 150))
+            perkRepository.save(Perk(PERK_VOTE_INSIGHT, "本局VIP", "test", 150))
         login("notes-me").let { meToken = it.first; me = it.second }
         other = login("notes-other").second
         val roomId = roomRepository.save(

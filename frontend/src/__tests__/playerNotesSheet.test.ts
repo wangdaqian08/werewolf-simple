@@ -1,5 +1,5 @@
 /**
- * PlayerNotesSheet.vue: private notes per player per day, and the paid 投票傾向 block.
+ * PlayerNotesSheet.vue: private notes per player per day, and the paid 本局VIP block (對局傾向).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -9,8 +9,9 @@ import PlayerNotesSheet from '@/components/PlayerNotesSheet.vue'
 import { gameService } from '@/services/gameService'
 import { walletService } from '@/services/walletService'
 import { useUserStore } from '@/stores/userStore'
+import { useGameStore } from '@/stores/gameStore'
 import zh from '@/i18n/locales/zh'
-import type { GamePlayer, VoteInsight } from '@/types'
+import type { GamePlayer, GameState, VoteInsight } from '@/types'
 
 vi.mock('@/services/gameService', () => ({
   gameService: {
@@ -18,6 +19,7 @@ vi.mock('@/services/gameService', () => ({
     saveNote: vi.fn(),
     getVoteInsight: vi.fn(),
     unlockVoteInsight: vi.fn(),
+    getState: vi.fn(),
   },
 }))
 vi.mock('@/services/walletService', () => ({ walletService: { getWallet: vi.fn() } }))
@@ -413,11 +415,17 @@ describe('PlayerNotesSheet', () => {
     expect(w.find('[data-testid="insight"]').exists()).toBe(true)
   })
 
-  it('the locked block header carries the 付費專享 tag and the price', async () => {
+  it('the locked block header carries the VIP專享 tag and the price', async () => {
     const w = await open('u3')
     const head = w.get('[data-testid="insight-toggle"]').text()
-    expect(head).toContain('付費專享')
+    expect(head).toContain('VIP專享')
     expect(head).toContain('150◈')
+    // The lock says what one purchase gives.
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    expect(w.get('[data-testid="insight-unlock"]').text()).toBe('150◈ 成為本局VIP')
+    expect(w.get('[data-testid="insight-vip-gives"]').text()).toBe(
+      '本局VIP：對局傾向 ＋ 超長發言時長',
+    )
   })
 
   it('the unlock button cannot be tapped again while the payment is on its way', async () => {
@@ -451,6 +459,22 @@ describe('PlayerNotesSheet', () => {
     await flushPromises()
 
     expect(gameService.unlockVoteInsight).not.toHaveBeenCalled()
+  })
+
+  it('unlock reads the game state again, so my speech card offers the VIP length at once', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    vi.mocked(gameService.getState).mockResolvedValue({
+      gameId: 7,
+      timerPresetsSeconds: [75, 180],
+    } as unknown as GameState)
+    const w = await open('u3')
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await w.get('[data-testid="insight-unlock"]').trigger('click')
+    await flushPromises()
+
+    expect(gameService.getState).toHaveBeenCalledWith('7')
+    expect(useGameStore().state?.timerPresetsSeconds).toEqual([75, 180])
   })
 
   it('unlock refreshes the coin balance', async () => {
@@ -564,7 +588,7 @@ describe('PlayerNotesSheet', () => {
     const w = await open('u3', 3)
 
     expect(w.get('[data-testid="note-earlier"]').text()).toContain('claims seer')
-    expect(w.get('[data-testid="note-vote-1"]').text()).toBe('當天投票：投 8號 Hu 付費專享')
+    expect(w.get('[data-testid="note-vote-1"]').text()).toBe('當天投票：投 8號 Hu VIP專享')
   })
 
   it('a day with two rounds labels each vote with its round and the note line lists both', async () => {
@@ -616,7 +640,7 @@ describe('PlayerNotesSheet', () => {
 
     expect(w.get('[data-testid="notes-title"]').text()).toBe('筆記與票型')
     const heads = w.findAll('.sec-title').map((h) => h.text())
-    expect(heads).toEqual(['最針對你付費專享', '我的筆記'])
+    expect(heads).toEqual(['最針對你VIP專享', '我的筆記'])
     expect(w.get('[data-testid="threat-8"]').text()).toContain('投你 1 次')
     expect(w.get('[data-testid="notes-player-3"]').text()).toContain('claims seer')
   })

@@ -32,6 +32,7 @@
         :speech="speech"
         :timer="timer ?? null"
         :presets="timerPresets"
+        :vip-lock="timerVipLock"
         :my-user-id="myUserId"
         :is-host="isHost"
         @start="(s) => emit('speech-start', s)"
@@ -697,6 +698,7 @@ import type {
   VotingState,
   RoleHistory as RoleHistoryData,
   MyTask,
+  VipLock,
 } from '@/types'
 import PlayerSlot from '@/components/PlayerSlot.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
@@ -729,6 +731,7 @@ const props = defineProps<{
   speech?: SpeechState | null
   timer?: TimerState | null
   timerPresets?: number[]
+  timerVipLock?: VipLock | null
   voteHistory?: VoteRoundHistory[]
   actionPending?: boolean
   gameSettings?: GameSettings | null
