@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>原型 · 白天筆記 + 投票傾向</title>
+<title>原型 · 白天筆記 + 本局VIP（對局傾向）</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#ede8df;--paper:#f5f0e8;--card:#fff;--border:#ccc2b0;--border-l:#ddd6c6;--text:#1a140c;--muted:#8a7a65;--red:#b5251a;--gold:#a07830;--green:#2d6a3f}
@@ -102,6 +102,7 @@ textarea:focus{outline:2px solid var(--gold);outline-offset:1px}
   <b>「最針對你」放哪裡</b>
   <button data-v="now">現在的做法</button><button data-v="A">方案A</button><button data-v="B">方案B</button><button data-v="C">方案C</button>
 </div>
+<div class="explain"><b>改名（2026-12-20）：</b>付費功能「投票傾向」改名為<b>「本局VIP」</b>：這一局買一次，得到兩樣：<b>對局傾向</b>（下面這些投票資料，和以前一樣）和<b>超長發言時長</b>（發言卡片上的 3:00，見 speech-countdown-prototype.html 四之二）。標籤「付費專享」改為「VIP專享」，按鈕「解鎖本局」改為「成為本局VIP」，區塊「他的投票傾向」改為「他的對局傾向」。價錢和兩下確認不變。</div>
 <div class="explain" id="explain"></div>
 
 <div class="phone" id="phone">
@@ -128,7 +129,7 @@ const VOTES = {
   sheriff: { 1: 9, 2: 9, 3: 5, 4: 9, 6: 9, 7: 0, 8: 5, 10: 9, 11: 9, 12: 5 },
   day1:    { 1: 10, 2: 0, 3: 5, 4: 10, 6: 5, 7: 10, 8: 3, 9: 10, 10: 5, 11: 10, 12: 10 },
 }
-const SYS = '<span class="tag sys">付費專享</span>', MINE = '<span class="tag mine">免費</span>'
+const SYS = '<span class="tag sys">VIP專享</span>', MINE = '<span class="tag mine">免費</span>'
 const TEXT = {
   now: '<b>現在的做法：</b>「最針對你」放在「我的筆記」頁的最上面。問題：頁名叫筆記，裡面卻有不是筆記的內容。',
   A: '<b>方案A：</b>同一頁，改名「筆記與票型」，分成兩段，各有小標題。未付費時排行顯示為鎖住。',
@@ -181,7 +182,7 @@ function render() {
 function lureHtml(q) {
   return `<div class="ins-body"><div class="blur"><div class="sum">放逐票投過你 8 次</div><div class="sub">最常同票：6號 小明 · 3 輪</div>
     <div class="row"><span class="ctx">警長競選</span><span class="sup">投了你 ●</span></div><div class="row"><span class="ctx">第8天 放逐</span><span>棄票</span></div></div>
-    <div class="lure"><p>${q}</p>${rounds().length ? `<small>已有 ${rounds().length} 輪投票記錄</small>` : ''}<button class="btn-gold" data-buy>${PRICE}◈ 解鎖本局</button></div></div>`
+    <div class="lure"><p>${q}</p>${rounds().length ? `<small>已有 ${rounds().length} 輪投票記錄</small>` : ''}<button class="btn-gold" data-buy>${PRICE}◈ 成為本局VIP</button><small><b>本局VIP</b>：對局傾向 ＋ 超長發言時長</small></div></div>`
 }
 function threatsCard(withTitle) {
   const th = threats()
@@ -225,7 +226,7 @@ function renderSheet() {
   for (let d = 1; d < state.day; d++) { const t = (state.notes[s] || {})[d]
     if (t && t.trim()) notes += `<div><div class="day-lbl">第${d}天${MINE}</div><div class="old">${esc(t)}</div>${
       state.paid && d === 1 && s in VOTES.day1 ? `<div class="dayvote">當天投票：${voteText('day1', VOTES.day1[s])}${SYS}</div>` : ''}</div>` }
-  $('body').innerHTML = `<div class="card"><button class="ins-toggle" id="insToggle"><span>🗳 他的投票傾向</span>${
+  $('body').innerHTML = `<div class="card"><button class="ins-toggle" id="insToggle"><span>🗳 他的對局傾向</span>${
     state.paid ? SYS : `<span class="lock">🔒 ${PRICE}◈</span>`}<span class="chev">${state.exp ? '▾' : '▸'}</span></button>${ins}</div>
     ${notes}<div><div class="day-lbl now">第${state.day}天 · 今天${MINE}</div>
     <textarea id="ta" maxlength="200" placeholder="記下他的發言重點…">${esc((state.notes[s] || {})[state.day] || '')}</textarea><div class="saved" id="saved"></div></div>`
@@ -239,9 +240,9 @@ $('grid').onclick = e => { const el = e.target.closest('.slot'); if (!el) return
 $('barBtns').onclick = e => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open) }
 $('body').onclick = e => {
   if (e.target.closest('[data-buy]')) {
-    if (!confirm(`花 ${PRICE}◈ 解鎖本局所有玩家的投票記錄？`)) return
+    if (!confirm(`確認花費 ${PRICE}◈？`)) return
     if (state.credits < PRICE) return toast('金幣不足，去充值')
-    state.credits -= PRICE; state.paid = true; state.exp = true; render(); return toast('已解鎖')
+    state.credits -= PRICE; state.paid = true; state.exp = true; render(); return toast('✓ 你是本局VIP')
   }
   const go = e.target.closest('[data-go]'); if (go) open(+go.dataset.go, state.view)
 }

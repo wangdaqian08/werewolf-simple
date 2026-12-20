@@ -115,6 +115,13 @@ button.tb{cursor:pointer}
 .btn-danger{background:#fff;color:var(--red);border-color:rgba(181,37,26,.4)}
 .btn small{font-family:'Noto Serif SC',serif;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;opacity:.92}
 .btn .sub{font-size:12px;font-weight:500;opacity:.9}
+/* VIP-only length on the speaker's own card: same gold family, outlined, with a lock */
+.btn-vip{background:#fff;color:var(--gold);border-color:var(--gold);border-style:dashed}
+.vip-note{grid-column:1/-1;margin-top:8px;font-size:13px;color:var(--muted);text-align:center}
+.vip-note b{color:var(--gold)}
+.vip-err{grid-column:1/-1;margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fbeeeb;border:1px solid #efcfc9;border-radius:10px;padding:8px 10px;font-size:14px;color:var(--red)}
+.vip-err button{border:0;background:var(--gold);color:#fff;border-radius:999px;padding:8px 16px;font:inherit;font-size:15px;font-weight:700;min-height:40px;white-space:nowrap}
+.tag.ok{color:var(--green);border-color:rgba(45,106,63,.35);background:rgba(45,106,63,.06)}
 
 /* order strip. current = gold pill, finished = grey strike, quit/out = red ✕, me = dot */
 .order{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;row-gap:4px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-l);font-family:'Noto Serif SC',serif;font-size:15px;font-weight:700;line-height:1.5;font-variant-numeric:tabular-nums}
@@ -235,6 +242,42 @@ button.seat{cursor:pointer}
   <h2>四、卡片全部狀態</h2>
   <div class="gallery" id="gallery"></div>
 
+  <h2>四之二、本局VIP：3 分鐘發言</h2>
+  <p>3:00 只給<b>本局VIP</b>。本局VIP ＝ 這一局買了「本局VIP」（原來的「投票傾向」，同一個價錢、同一次購買）：對局傾向 ＋ 超長發言時長。後端說誰能按哪個長度，前端只照著畫。</p>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="vipRoles">
+    <button data-role="spk">正在發言的玩家（不是VIP）</button>
+    <button data-role="spkVip">正在發言的玩家（VIP）</button>
+    <button data-role="host">房主：發言的人不是VIP</button>
+    <button data-role="hostVip">房主：發言的人是VIP</button>
+    <button data-role="off">沒開道具的房間（發言的玩家）</button>
+  </div>
+  <div class="ctl-label">演示事件</div>
+  <div class="ctl"><button id="vipShort" aria-pressed="false">金幣不夠</button><button id="vipFail" aria-pressed="false">購買失敗（別的原因）</button><button id="vipReset">重來</button></div>
+  <div class="phone"><div class="screen short" id="vipScreen"></div></div>
+  <p class="cap">點 🔒 VIP 3:00：第一下只顯示價錢和兩個好處，第二下才扣金幣。買好後 3:00 變成普通的「開始 3:00」，不會自己開始計時；正在跑的計時不受影響。</p>
+  <div class="gallery" id="vipGallery"></div>
+  <h3 style="margin-top:14px">情況 → 每個人看到什麼</h3>
+  <table class="m">
+    <tr><th>情況</th><th>誰</th><th>中文</th><th>English</th></tr>
+    <tr><td rowspan="3">等待開始，發言的人是VIP</td><td>發言的人</td><td>[▶ 開始 1:15] [▶ 開始 3:00]</td><td>[▶ Start 1:15] [▶ Start 3:00]</td></tr>
+    <tr><td>房主</td><td>[▶ 開始 1:15] [▶ 開始 3:00]</td><td>[▶ Start 1:15] [▶ Start 3:00]</td></tr>
+    <tr><td>其他人</td><td colspan="2" class="off">和現在一樣：等待 N號 或房主開始（看不出誰是VIP）</td></tr>
+    <tr><td rowspan="3">等待開始，發言的人不是VIP</td><td>發言的人</td><td>[▶ 開始 1:15] [🔒 VIP 3:00]</td><td>[▶ Start 1:15] [🔒 VIP 3:00]</td></tr>
+    <tr><td>房主</td><td>[▶ 開始 1:15]（沒有 3:00；房主自己是VIP也一樣）</td><td>[▶ Start 1:15] (no 3:00)</td></tr>
+    <tr><td>其他人</td><td colspan="2" class="off">和現在一樣</td></tr>
+    <tr><td>發言的人點 🔒 VIP 3:00（第一下）</td><td>發言的人</td><td>[確認花費 150◈？]<br>本局VIP：對局傾向 ＋ 超長發言時長</td><td>[Spend 150◈?]<br>VIP this game: voting tendencies + long speeches</td></tr>
+    <tr><td>第二下，扣款中</td><td>發言的人</td><td>按鈕變灰，不能再點</td><td>(button disabled)</td></tr>
+    <tr><td>買好了</td><td>發言的人</td><td>✓ 你是本局VIP<br>[▶ 開始 1:15] [▶ 開始 3:00]（不自動開始）</td><td>✓ You are VIP this game<br>[▶ Start 1:15] [▶ Start 3:00]</td></tr>
+    <tr><td>金幣不夠</td><td>發言的人</td><td>金幣不足，還差 ◈N [去充值]</td><td>Not enough coins: ◈N short [Top up]</td></tr>
+    <tr><td>金幣不夠，讀不到餘額</td><td>發言的人</td><td>金幣不足（暫時無法讀取餘額）</td><td>(existing buy.shortUnknown)</td></tr>
+    <tr><td>別的原因失敗</td><td>發言的人</td><td>解鎖失敗，請再試一次</td><td>Could not unlock. Try again.</td></tr>
+    <tr><td>確認中，房主先開始了 1:15 ／ 換下一位發言</td><td>發言的人</td><td colspan="2">確認按鈕消失（只在「等待開始」時有）；已經送出的購買照樣完成，VIP 用到本局之後的發言</td></tr>
+    <tr><td>沒開道具的房間</td><td>所有人</td><td>[▶ 開始 1:15]（沒有人是VIP，沒有 3:00）</td><td>[▶ Start 1:15]</td></tr>
+    <tr><td>在筆記裡買</td><td>發言的人</td><td colspan="2">卡片上的 🔒 VIP 3:00 馬上變成 [▶ 開始 3:00]，不用重新整理</td></tr>
+  </table>
+  <p class="cap">新文字只有：🔒 VIP（按鈕）、「本局VIP：對局傾向 ＋ 超長發言時長」、「✓ 你是本局VIP」。確認、金幣不足、去充值、解鎖失敗都是筆記裡現有的文字。</p>
+
   <h2>五、投票階段：沒有計時</h2>
   <div class="phone"><div class="screen short">
     <header class="hdr"><div class="pill">第 2 天<span class="sep">·</span>投票</div><span class="lang">EN</span><span style="width:56px"></span></header>
@@ -326,7 +369,7 @@ button.seat{cursor:pointer}
   <table class="m">
     <tr><th>狀態</th><th>正在發言的玩家</th><th>房主</th><th>其他人</th></tr>
     <tr><td>選順序</td><td class="off">無</td><td>開始投票 <span class="off">禁用</span>；行動 → 代選</td><td class="off">無（選的人有方向和確定）</td></tr>
-    <tr><td>等待開始</td><td>開始 1:15、3:00</td><td>開始 1:15、3:00；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
+    <tr><td>等待開始</td><td>開始 1:15、3:00（不是本局VIP：開始 1:15、🔒 VIP 3:00）</td><td>開始 1:15、3:00（發言的人不是VIP：只有 1:15）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
     <tr><td>計時中</td><td>暫停</td><td>暫停、強制結束（點兩次）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
     <tr><td>已暫停</td><td>繼續</td><td>繼續、強制結束（點兩次）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
     <tr><td>白天發言結束</td><td class="off">無</td><td>開始投票</td><td class="off">無</td></tr>
@@ -415,8 +458,13 @@ function cardHtml(st, v){
   let status = '', btns = '';
   if (st.phase === 'waiting') {
     if (st.endedNote) status = `<span class="tag red">${st.endedNote}</span>`;
-    if (v.canAct) btns = PRESETS.map(p => `<button class="btn btn-gold" ${a('start'+p)}>${ic('play')}開始 <small>${fmt(p*1000)}</small></button>`).join('');
+    if (v.canAct) btns = (v.presets || PRESETS).map(p => `<button class="btn btn-gold" ${a('start'+p)}>${ic('play')}開始 <small>${fmt(p*1000)}</small></button>`).join('');
     else status += ` <span class="tag">${ic('clock')}等待 ${cur}號 或房主開始</span>`;
+    // The speaker who is not a VIP: the VIP length, locked; first tap shows the price, second pays.
+    if (v.canAct && v.lock) btns += v.lock.step === 'idle' || v.lock.step === 'err'
+      ? `<button class="btn btn-vip" ${a('vip')}>🔒 VIP <small>${fmt(v.lock.seconds*1000)}</small></button>`
+      : `<button class="btn btn-gold" ${a('vip2')} ${v.lock.step === 'buying' ? 'disabled' : ''}>確認花費 ${v.lock.price}◈？</button>`;
+    if (v.vipNow) status += ` <span class="tag ok">✓ 你是本局VIP</span>`;
   } else if (st.phase === 'running') {
     if (v.canAct) btns = `<button class="btn btn-secondary" ${a('pause')}>${ic('pause')}暫停</button>`;
   } else if (st.phase === 'paused') {
@@ -430,9 +478,55 @@ function cardHtml(st, v){
     <div class="speech-time${fx}" ${v.live ? 'data-time' : ''} data-v="${st.phase === 'waiting' ? '' : fmt(st.remainingMs)}">${st.phase === 'waiting' ? '–:––' : digits(fmt(st.remainingMs))}</div>
     <div class="speech-status" aria-live="polite">${status.trim()}</div>
     ${btns ? `<div class="speech-btns">${btns}</div>` : ''}
+    ${v.lock && st.phase === 'waiting' && v.lock.step !== 'idle' && v.lock.step !== 'err' ? '<div class="vip-note"><b>本局VIP</b>：對局傾向 ＋ 超長發言時長</div>' : ''}
+    ${v.lock && st.phase === 'waiting' && v.lock.step === 'err' ? `<div class="vip-err"><span>${v.lock.err}</span>${v.lock.topUp ? '<button tabindex="-1">去充值</button>' : ''}</div>` : ''}
     ${strip(st.order, st.idx, out, v.me)}
   </section>`;
 }
+// ── 四之二: VIP-only 3:00. The backend sends what may be started (presets) and, to a speaker who
+// is not a VIP, the locked length and its price (lock). ──
+const VIP_ORDER = [6, 7, 8, 10, 11, 12, 1, 2, 5, 3];
+let vipRole = 'spk', vipStep = 'idle', vipBought = false, vipShort = false, vipFail = false;
+function vipView(){
+  const role = vipRole, speakerVip = role === 'spkVip' || role === 'hostVip' || (role === 'spk' && vipBought);
+  const base = { canAct:true, isHost: role.startsWith('host'), me: role.startsWith('host') ? 1 : 8, live:true };
+  if (role === 'off') return { ...base, presets:[75] };
+  if (speakerVip) return { ...base, presets:[75, 180], vipNow: role === 'spk' && vipBought };
+  if (role === 'host') return { ...base, presets:[75] };
+  return { ...base, presets:[75], lock:{ seconds:180, price:150, step:vipStep, err: vipShort ? '金幣不足，還差 ◈40' : '解鎖失敗，請再試一次', topUp: vipShort } };
+}
+const vipSt = { phase:'waiting', order:VIP_ORDER, idx:2, remainingMs:0 };
+function drawVip(){
+  document.getElementById('vipScreen').innerHTML = cardHtml(vipSt, vipView());
+  document.querySelectorAll('#vipRoles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.role === vipRole));
+}
+document.getElementById('vipScreen').addEventListener('click', e => {
+  const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
+  if (act === 'vip') { vipStep = 'confirm'; }
+  else if (act === 'vip2') {
+    vipStep = 'buying'; drawVip();
+    setTimeout(() => { if (vipShort || vipFail) vipStep = 'err'; else { vipBought = true; vipStep = 'idle'; } drawVip(); }, 700);
+    return;
+  } else if (act.startsWith('start')) { cardAct(vipSt, act); vipStep = 'idle'; }
+  else cardAct(vipSt, act);
+  drawVip();
+});
+document.getElementById('vipRoles').addEventListener('click', e => { if (e.target.dataset.role) { vipRole = e.target.dataset.role; drawVip(); } });
+document.getElementById('vipShort').onclick = e => { vipShort = !vipShort; vipFail = false; e.target.setAttribute('aria-pressed', vipShort); document.getElementById('vipFail').setAttribute('aria-pressed', false); };
+document.getElementById('vipFail').onclick = e => { vipFail = !vipFail; vipShort = false; e.target.setAttribute('aria-pressed', vipFail); document.getElementById('vipShort').setAttribute('aria-pressed', false); };
+document.getElementById('vipReset').onclick = () => { Object.assign(vipSt, { phase:'waiting', idx:2, remainingMs:0, endedNote:'' }); vipStep = 'idle'; vipBought = false; drawVip(); };
+const VIP_G = [
+  ['發言的人不是VIP', [{ canAct:true, isHost:false, me:8, presets:[75], lock:{ seconds:180, price:150, step:'idle' } }, '發言的人']],
+  ['第一下：顯示價錢和好處', [{ canAct:true, isHost:false, me:8, presets:[75], lock:{ seconds:180, price:150, step:'confirm' } }, '發言的人']],
+  ['剛買好', [{ canAct:true, isHost:false, me:8, presets:[75, 180], vipNow:true }, '發言的人：3:00 解鎖，不自動開始']],
+  ['金幣不夠', [{ canAct:true, isHost:false, me:8, presets:[75], lock:{ seconds:180, price:150, step:'err', err:'金幣不足，還差 ◈40', topUp:true } }, '發言的人']],
+  ['房主看不是VIP的發言人', [{ canAct:true, isHost:true, me:1, presets:[75] }, '房主：只有 1:15']],
+  ['房主看VIP發言人', [{ canAct:true, isHost:true, me:1, presets:[75, 180] }, '房主']],
+  ['沒開道具的房間', [{ canAct:true, isHost:false, me:8, presets:[75] }, '發言的人和房主：只有 1:15']],
+];
+document.getElementById('vipGallery').innerHTML = VIP_G.map(([t, [v, l]]) => `<h3>${t}</h3><p class="cap">${l}</p>${cardHtml(vipSt, v)}`).join('');
+drawVip();
+
 // shared state machine
 function advance(st, note){
   do { st.idx++; } while (st.idx < st.order.length && (st.quit || []).includes(st.order[st.idx]));
