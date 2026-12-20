@@ -357,6 +357,21 @@ describe('SpeechCard — the VIP lock', () => {
     signIn()
   })
 
+  it('a class from the parent reaches the card: it keeps one root with the buy sheet inside', () => {
+    const w = mount(SpeechCard, {
+      props: {
+        speech: speech(),
+        timer: IDLE,
+        presets: [75],
+        vipLock: LOCK,
+        myUserId: 'u7',
+        isHost: false,
+      },
+      attrs: { class: 'sheriff-speech' },
+    })
+    expect(w.get(tid('speech-card')).classes()).toContain('sheriff-speech')
+  })
+
   it('VIP lock - drawn only from what the backend sent', () => {
     const locked = vipCard('speaker', [75], LOCK)
     expect(buttons(locked)).toEqual(['speech-start-75', 'speech-vip-lock'])

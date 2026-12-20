@@ -22,7 +22,7 @@
 #     REVEAL_NIGHT_RESULT   host reveals who died last night
 #     DAY_ADVANCE           host starts the vote (only after every day speech is done)
 #     DAY_SET_SPEECH_ORDER  sheriff/host: --target <first speaker> --payload '{"direction":"ASC"}' (or DESC)
-#     SPEECH_START          speaker/host: --payload '{"durationSeconds":75}'
+#     SPEECH_START          speaker/host: --payload '{"durationSeconds":75}' (180 only when the speaker is a VIP: bought 本局VIP)
 #     SPEECH_PAUSE / SPEECH_RESUME   speaker/host
 #     SPEECH_END            host force-ends the current speech; the turn passes on
 #     CONFIRM_ROLE      player confirms their role card

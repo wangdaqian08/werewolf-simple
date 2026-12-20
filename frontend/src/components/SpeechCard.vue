@@ -474,8 +474,9 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
         </span>
       </template>
     </div>
+    <!-- Teleports to body; inside the section so the card keeps one root (a parent's class falls through). -->
+    <BuyCreditsSheet v-if="buyFor !== null" :need="buyFor" in-game @close="buyFor = null" />
   </section>
-  <BuyCreditsSheet v-if="buyFor !== null" :need="buyFor" in-game @close="buyFor = null" />
 </template>
 
 <style scoped>

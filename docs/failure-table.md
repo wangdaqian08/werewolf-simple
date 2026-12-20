@@ -289,6 +289,7 @@ Links:
 | wrong-caller | One tap on the lock | Nothing is charged; it shows the price and the two benefits first | `FE/speechCard.test.ts › VIP lock - one tap asks with the price and the two benefits, the second pays` |
 | wrong-caller | The host, or a speaker the backend sent no lock for | Only the lengths sent, no lock | `FE/speechCard.test.ts › VIP lock - drawn only from what the backend sent` |
 | rule | Buying in the notes sheet | The card's 3:00 unlocks at once | `FE/playerNotesSheet.test.ts › unlock reads the game state again, so my speech card offers the VIP length at once` |
+| rule | The buy sheet lives in the card | The card keeps one root, so the sheriff screen's class (`sheriff-speech`) still reaches it (found by the help screenshots) | `FE/speechCard.test.ts › a class from the parent reaches the card: it keeps one root with the buy sheet inside` |
 
 ## Notes store — `backend/.../service/GameNotesService.kt`
 
