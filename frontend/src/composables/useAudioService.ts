@@ -50,6 +50,22 @@ export function useAudioService() {
   // dedup per-id rather than just against the most recent live frame.
   const playedIds = new Set<string>()
 
+  // A page that has just loaded (reload, 重新加入, back from paying) plays no cue
+  // broadcast before it: the table already heard those. GameView's first read
+  // of the state carries the last 8 cues, so mark them played before the
+  // watchers below see them. Later reads (a STOMP reconnect on a page that
+  // stayed open) still replay what they bring that is new.
+  const stopBaseline = watch(
+    () => gameStore.state,
+    (s) => {
+      if (!s) return
+      if (s.audioSequence) playedIds.add(s.audioSequence.id)
+      for (const seq of s.audioReplayBuffer ?? []) playedIds.add(seq.id)
+      stopBaseline()
+    },
+    { flush: 'sync' },
+  )
+
   function tryPlay(seq: AudioSequence, source: 'live' | 'replay'): void {
     if (playedIds.has(seq.id)) {
       console.log(`[useAudioService] Skipping duplicate sequence (${source}, same ID):`, seq.id)
