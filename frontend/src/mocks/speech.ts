@@ -5,10 +5,17 @@ import type { GameState, SpeechSeat, SpeechState, TimerState } from '@/types'
 
 type Preset = 'CHOOSING' | 'WAITING' | 'RUNNING' | 'DONE'
 
+// The mock's own config: werewolf.host-timer.presets-seconds / vip-presets-seconds, and the price of 本局VIP.
+const PRESETS = [75, 180]
+const VIP_PRESETS = [180]
+const VIP_PRICE = 150
+
+/** [isVip]: the mock player (u1, "me") bought 本局VIP; nobody else in the mock is a VIP. */
 export function createMockSpeech(
   get: () => GameState,
   set: (s: GameState) => void,
   push: () => void,
+  isVip: () => boolean = () => false,
 ) {
   let dayOrder: string[] | null = null
   let idx = 0
@@ -129,11 +136,20 @@ export function createMockSpeech(
           currentSpeakerId: done ? null : (c.order[c.idx]?.userId ?? null),
         }
       }
+      // Like SpeechService: the VIP lengths only for a VIP speaker, told only to that speaker and
+      // the host; the lock only to a speaker who is not a VIP.
+      const me = 'u1'
+      const speaker = speech?.currentSpeakerId ?? null
+      const mayStart = speaker !== null && (speaker === me || s.hostId === me)
+      const speakerVip = speaker === me && isVip()
+      const everyone = PRESETS.filter((p) => !VIP_PRESETS.includes(p))
       return {
         ...s,
         speech,
         timer: liveTimer(),
-        timerPresetsSeconds: s.timerPresetsSeconds ?? [75, 180],
+        timerPresetsSeconds: mayStart && speakerVip ? PRESETS : everyone,
+        timerVipLock:
+          speaker === me && !isVip() ? { seconds: VIP_PRESETS, price: VIP_PRICE } : null,
       }
     },
 

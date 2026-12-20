@@ -1466,7 +1466,7 @@ export const MOCK_MY_PERKS: MyPerkActivation[] = [
   },
 ]
 
-// GET /perks: the room catalog, strongest first-night card first (V52 descriptions).
+// GET /perks: the room catalog, strongest first-night card first, 本局VIP last (V52 / V55 descriptions).
 export const MOCK_PERK_CATALOG: Perk[] = [
   {
     perkCode: 'NIGHT1_IMMUNITY',
@@ -1492,6 +1492,12 @@ export const MOCK_PERK_CATALOG: Perk[] = [
     description:
       '第一夜预言家查验你时，只会看到"无法查验"。拿到狼人也有效。通灵师、石像鬼的查验和机械狼的学习不受影响。没用上的道具留到下一局。',
     priceCredits: 20,
+  },
+  {
+    perkCode: 'VOTE_INSIGHT',
+    name: '本局VIP',
+    description: '这一局成为VIP：对局倾向 ＋ 超长发言时长。',
+    priceCredits: 150,
   },
 ]
 
@@ -1849,7 +1855,7 @@ export const MOCK_HELP_FACTS: HelpFacts = {
     { perkCode: 'ROLE_PICK_GOD', name: '点将卡·神', priceCredits: 25 },
     { perkCode: 'ROLE_PICK_WOLF', name: '点将卡·狼人', priceCredits: 30 },
     { perkCode: 'ROLE_PICK_MIXED_BLOOD', name: '点将卡·混血儿', priceCredits: 30 },
-    { perkCode: 'VOTE_INSIGHT', name: '投票倾向', priceCredits: 150 },
+    { perkCode: 'VOTE_INSIGHT', name: '本局VIP', priceCredits: 150 },
   ],
   rewards: MOCK_REWARD_RULES,
   refund: { days: 14, windowDays: 30, maxPerWindow: 1 },

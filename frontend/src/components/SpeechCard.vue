@@ -1,16 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import type { SpeechState, SpeechStatus, TimerState } from '@/types'
+import type { SpeechState, SpeechStatus, TimerState, VipLock } from '@/types'
 import SpeechIcon from '@/components/SpeechIcon.vue'
+import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
+import { useVipUnlock } from '@/composables/useVipUnlock'
+import { useGameStore } from '@/stores/gameStore'
 
 // The speech card of the sheriff campaign, the day discussion and the PK speeches: who
 // speaks, the countdown, the order. It only draws the state and reports taps; the backend
-// decides whose turn it is and whether a tap is allowed.
+// decides whose turn it is and whether a tap is allowed. The one exception is the VIP lock:
+// a speaker who is not a VIP buys 本局VIP here, through the same buy as the notes sheet.
 const props = withDefaults(
   defineProps<{
     speech: SpeechState
     timer: TimerState | null
     presets?: number[]
+    /** From the backend, to a speaker who is not a VIP: the VIP lengths, locked, and the price. */
+    vipLock?: VipLock | null
     myUserId: string
     isHost: boolean
     /** Choosing the day order: I am the one who sets it. */
@@ -21,7 +27,14 @@ const props = withDefaults(
     slots?: number
     lastSeat?: number | null
   }>(),
-  { presets: () => [], canChoose: false, preview: null, slots: 0, lastSeat: null },
+  {
+    presets: () => [],
+    vipLock: null,
+    canChoose: false,
+    preview: null,
+    slots: 0,
+    lastSeat: null,
+  },
 )
 
 const emit = defineEmits<{
@@ -182,6 +195,21 @@ watch(
   { immediate: true },
 )
 
+// ── The VIP lock: first tap asks with the price, the second pays; nothing starts by itself ──
+const gameStore = useGameStore()
+const vip = useVipUnlock(() => Number(gameStore.state?.gameId ?? 0))
+const vipConfirming = vip.confirming
+const vipBuying = vip.buying
+const vipError = vip.error
+const vipTopUp = vip.topUpPrice
+// Bought on this card: say so until the speech starts or the turn passes.
+const vipNow = ref(false)
+// The price the buy sheet was opened for; null = closed.
+const buyFor = ref<number | null>(null)
+async function onVip() {
+  if (await vip.tap(props.vipLock?.price ?? null)) vipNow.value = true
+}
+
 // ── Force-end needs a second tap; it sits next to Pause and cannot be undone ──
 const confirmingEnd = ref(false)
 let confirmTimer = 0
@@ -211,12 +239,17 @@ watch(
   () => props.speech.currentIdx,
   (idx, old) => {
     clearEndConfirm()
+    vip.reset()
+    vipNow.value = false
     endedSeat.value =
       old !== undefined && idx > old ? (props.speech.order[old]?.seatIndex ?? null) : null
   },
 )
 watch(status, (s) => {
-  if (s === 'RUNNING') endedSeat.value = null
+  if (s === 'RUNNING') {
+    endedSeat.value = null
+    vipNow.value = false
+  }
   if (s !== 'RUNNING' && s !== 'PAUSED') clearEndConfirm()
 })
 
@@ -331,6 +364,12 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
         <span v-if="status === 'PAUSED'" class="speech-tag" data-testid="speech-paused">
           <SpeechIcon name="pause" />{{ $t('speech.paused') }}
         </span>
+        <span
+          v-if="status === 'WAITING' && vipNow && !vipLock"
+          class="speech-tag speech-tag-green"
+          data-testid="speech-vip-now"
+          >{{ $t('speech.vipNow') }}</span
+        >
       </div>
 
       <div v-if="canAct" class="speech-btns">
@@ -346,6 +385,24 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
           >
             <SpeechIcon name="play" />{{ $t('speech.start') }}
             <span class="speech-btn-time">{{ fmt(seconds * 1000) }}</span>
+          </button>
+          <button
+            v-if="vipLock"
+            type="button"
+            :class="['btn speech-btn', vipConfirming ? 'btn-gold' : 'speech-btn-vip']"
+            data-testid="speech-vip-lock"
+            :disabled="vipBuying"
+            @click="onVip"
+          >
+            <template v-if="vipConfirming || vipBuying">{{
+              $t('notes.unlockConfirm', { n: vipLock.price })
+            }}</template>
+            <template v-else>
+              🔒 {{ $t('speech.vipLocked') }}
+              <span class="speech-btn-time">{{
+                vipLock.seconds.map((s) => fmt(s * 1000)).join(' / ')
+              }}</span>
+            </template>
           </button>
         </template>
         <button
@@ -382,6 +439,32 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
       </div>
     </template>
 
+    <!-- The host's card learns of the purchase only when the host's page reads the state again. -->
+    <div
+      v-if="status === 'WAITING' && vipNow && !vipLock && !isHost"
+      class="speech-vip-note"
+      data-testid="speech-vip-host-reload"
+    >
+      {{ $t('speech.vipHostReload') }}
+    </div>
+    <template v-if="vipLock && canAct && status === 'WAITING'">
+      <div v-if="vipConfirming || vipBuying" class="speech-vip-note" data-testid="speech-vip-gives">
+        {{ $t('notes.vipGives') }}
+      </div>
+      <div v-else-if="vipError" class="speech-vip-err">
+        <span data-testid="speech-vip-error">{{ vipError }}</span>
+        <button
+          v-if="vipTopUp !== null"
+          type="button"
+          class="speech-vip-topup"
+          data-testid="speech-vip-topup"
+          @click="buyFor = vipTopUp"
+        >
+          {{ $t('buy.topUp') }}
+        </button>
+      </div>
+    </template>
+
     <!-- The order: current = gold pill, finished = grey strike, out = red ✕, me = red dot -->
     <div v-if="speech.order.length" class="speech-order" data-testid="speech-order">
       <template v-for="(seat, i) in speech.order" :key="seat.userId">
@@ -399,6 +482,8 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
         </span>
       </template>
     </div>
+    <!-- Teleports to body; inside the section so the card keeps one root (a parent's class falls through). -->
+    <BuyCreditsSheet v-if="buyFor !== null" :need="buyFor" in-game @close="buyFor = null" />
   </section>
 </template>
 
@@ -593,6 +678,52 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   opacity: 0.92;
+}
+/* The VIP length, locked: the gold family, outlined and dashed. */
+.speech-btn-vip {
+  background: #fff;
+  color: var(--gold);
+  border: 1px dashed var(--gold);
+}
+.speech-tag-green {
+  color: var(--green);
+  border-color: rgba(45, 106, 63, 0.35);
+  background: rgba(45, 106, 63, 0.06);
+}
+.speech-vip-note,
+.speech-vip-err {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.speech-vip-note {
+  color: var(--muted);
+  text-align: center;
+}
+/* Same look as the shortfall line under the notes lock. */
+.speech-vip-err {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fbeeeb;
+  border: 1px solid #efcfc9;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+  color: var(--red);
+}
+.speech-vip-topup {
+  border: 0;
+  background: var(--gold);
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  min-height: 40px;
+  cursor: pointer;
 }
 .speech-btn-end {
   background: #fff;

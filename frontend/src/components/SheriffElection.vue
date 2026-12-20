@@ -187,6 +187,7 @@
         :speech="speech"
         :timer="timer ?? null"
         :presets="timerPresets"
+        :vip-lock="timerVipLock"
         :my-user-id="myUserId"
         :is-host="isHost"
         @start="(s) => emit('speech-start', s)"
@@ -608,6 +609,7 @@ import type {
   SheriffElectionState,
   SpeechState,
   TimerState,
+  VipLock,
 } from '@/types'
 
 const props = defineProps<{
@@ -617,6 +619,7 @@ const props = defineProps<{
   players?: GamePlayer[]
   timer?: TimerState | null
   timerPresets?: number[]
+  timerVipLock?: VipLock | null
   /** The speech card state (SPEECH, once a speaker is set). */
   speech?: SpeechState | null
   myRole?: PlayerRole

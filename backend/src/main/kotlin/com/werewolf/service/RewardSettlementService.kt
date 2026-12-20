@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional
  * inside the game-over transaction; the game_settlements insert-first guard
  * makes duplicate calls a no-op. Cancelled games (winner == null, e.g.
  * OrphanedGameRecovery) never get REWARDS — but perk settlement (activations
- * that did not take effect: a card comes back, a role pick or 投票倾向 is
+ * that did not take effect: a card comes back, a role pick or 本局VIP is
  * refunded) runs on EVERY call, including
  * cancellations, gated per-activation by PerkSettlementService.
  *

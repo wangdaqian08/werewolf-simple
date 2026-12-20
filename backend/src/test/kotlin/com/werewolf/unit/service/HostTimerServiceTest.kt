@@ -50,7 +50,7 @@ class HostTimerServiceTest {
     fun setUp() {
         service = HostTimerService(
             gameRepository, stompPublisher, CoroutineScope(Dispatchers.Default), events,
-            HostTimerProperties(presetsSeconds = listOf(75L, 180L)),
+            HostTimerProperties(presetsSeconds = listOf(75L, 180L), vipPresetsSeconds = listOf(180L)),
         )
         game = Game(roomId = 1, hostUserId = "host:001").also {
             val f = Game::class.java.getDeclaredField("gameId"); f.isAccessible = true; f.set(it, gameId)

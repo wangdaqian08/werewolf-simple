@@ -79,7 +79,7 @@ describe('ResultView perk block', () => {
   it('no card in this game shows no block', async () => {
     h.getGamePerks.mockResolvedValue([
       row({ perkCode: 'ROLE_PICK_WOLF', perkName: '點將卡·狼', status: 'CONSUMED' }), // not a card
-      row({ perkCode: 'VOTE_INSIGHT', perkName: '投票傾向', status: 'CONSUMED' }), // not a card
+      row({ perkCode: 'VOTE_INSIGHT', perkName: '本局VIP', status: 'REFUNDED' }), // bought in the game, coins paid back
     ])
     const w = await mountResult()
     expect(w.find('[data-testid="result-perks"]').exists()).toBe(false)
@@ -102,5 +102,23 @@ describe('ResultView perk block', () => {
     const lines = w.findAll('[data-testid="result-perk"]').map((l) => l.text())
     expect(w.get('[data-testid="result-perks"]').text()).toContain('本局道具')
     expect(lines).toEqual(['首夜免刀：救了你，已用掉', '首夜免查：沒有用上，下一局還能用'])
+  })
+
+  it('本局VIP: used says 本局已生效, a card back says 下一局還能用, coins paid back show no line', async () => {
+    const vip = { perkCode: 'VOTE_INSIGHT', perkName: '本局VIP', pricePaid: 150 }
+    h.getGamePerks.mockResolvedValue([row({ ...vip, status: 'CONSUMED' })])
+    let w = await mountResult()
+    expect(w.findAll('[data-testid="result-perk"]').map((l) => l.text())).toEqual([
+      '本局VIP：本局已生效，已用掉',
+    ])
+
+    h.getGamePerks.mockResolvedValue([
+      row({ ...vip, status: 'RETURNED' }),
+      row({ ...vip, status: 'REFUNDED' }),
+    ])
+    w = await mountResult()
+    expect(w.findAll('[data-testid="result-perk"]').map((l) => l.text())).toEqual([
+      '本局VIP：沒有用上，下一局還能用',
+    ])
   })
 })

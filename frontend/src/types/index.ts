@@ -687,6 +687,12 @@ export interface SpeechSeat {
   out: boolean
 }
 
+/** VIP-only countdown lengths a speaker who is not a VIP sees locked, and the price of 本局VIP. */
+export interface VipLock {
+  seconds: number[]
+  price: number
+}
+
 export interface SpeechState {
   stage: SpeechStage
   /** RUNNING / PAUSED follow the timer; read them through speechStatus(). */
@@ -811,7 +817,10 @@ export interface GameState {
   daySkipVoting?: boolean
   events: GameEvent[]
   timer?: TimerState
-  timerPresetsSeconds?: number[] // host countdown presets from backend config
+  /** The countdown lengths I may start now (the VIP ones only for a VIP speaker, and only to that speaker and the host). */
+  timerPresetsSeconds?: number[]
+  /** To the current speaker who is not a VIP: the VIP lengths, locked, and the price of 本局VIP; else null. */
+  timerVipLock?: VipLock | null
   /** The speech card; null/absent outside a speech stage. */
   speech?: SpeechState | null
   roleReveal?: RoleRevealState
@@ -986,7 +995,7 @@ export interface InsightVote {
   round?: number | null
 }
 
-/** 投票傾向 (paid): `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
+/** 對局傾向, the vote view of 本局VIP (paid): `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
 export interface VoteInsight {
   available: boolean
   unlocked: boolean

@@ -164,6 +164,7 @@ const mockSpeech = createMockSpeech(
     mockGameState = s
   },
   () => pushGameStateUpdate(),
+  () => mockInsightUnlocked,
 )
 
 function pushGameStateUpdate() {

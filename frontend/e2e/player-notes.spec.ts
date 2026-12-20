@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// Private notes in the day phase + the paid 投票傾向 block (mock backend).
+// Private notes in the day phase + the paid 本局VIP block (mock backend).
 async function loadAliveDay(page: Page) {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())

@@ -8,6 +8,7 @@ import com.werewolf.service.PERK_NIGHT1_IMMUNITY
 import com.werewolf.service.NIGHT1_PERK_CODES
 import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY
+import com.werewolf.service.PERK_VOTE_INSIGHT
 import com.werewolf.service.PerkNotFoundException
 import com.werewolf.service.PerkService
 import com.werewolf.service.RoomService
@@ -76,6 +77,12 @@ class PerkServiceIntegrationTest {
             originalPerks.putIfAbsent(code, perkRepository.findById(code).orElse(null))
             perkRepository.save(Perk(perkCode = code, name = code, description = "test", priceCredits = price))
         }
+    }
+
+    /** 本局VIP at 150 (the shared DB may hold it at another price); restored after. */
+    private fun ensureVip(): Int {
+        originalPerks.putIfAbsent(PERK_VOTE_INSIGHT, perkRepository.findById(PERK_VOTE_INSIGHT).orElse(null))
+        return perkRepository.save(Perk(perkCode = PERK_VOTE_INSIGHT, name = "本局VIP", description = "test", priceCredits = 150)).priceCredits
     }
 
     @org.junit.jupiter.api.AfterEach
@@ -283,16 +290,82 @@ class PerkServiceIntegrationTest {
     }
 
     @Test
-    fun `buy and choose refuse role-pick and vote-insight codes`() {
+    fun `buy and choose refuse role-pick codes`() {
         ensureRolePickPerks()
         val a = newUser("a")
         val roomId = newRoom(a)
         fund(a, 100)
-        listOf("ROLE_PICK_WOLF", com.werewolf.service.PERK_VOTE_INSIGHT).forEach { code ->
-            assertThatThrownBy { perkService.buy(a, roomId, code, java.util.UUID.randomUUID().toString()) }.isInstanceOf(PerkNotFoundException::class.java)
-            assertThatThrownBy { perkService.choose(a, roomId, listOf(code)) }.isInstanceOf(PerkNotFoundException::class.java)
-        }
+        assertThatThrownBy { perkService.buy(a, roomId, "ROLE_PICK_WOLF", java.util.UUID.randomUUID().toString()) }.isInstanceOf(PerkNotFoundException::class.java)
+        assertThatThrownBy { perkService.choose(a, roomId, listOf("ROLE_PICK_WOLF")) }.isInstanceOf(PerkNotFoundException::class.java)
         assertThat(walletService.balance(a)).isEqualTo(100)
+    }
+
+    // ── 本局VIP as a kept card (owner 2026-12-20) ──
+
+    @Test
+    fun `本局VIP card - bought in the room, chosen with a first-night card and 免查`() {
+        ensureFirstNightPerks()
+        ensureVip()
+        val a = newUser("a")
+        val roomId = newRoom(a)
+        fund(a, listOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY, PERK_VOTE_INSIGHT).sumOf { perkRepository.findById(it).orElseThrow().priceCredits })
+
+        use(a, roomId, PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY, PERK_VOTE_INSIGHT)
+
+        assertThat(walletService.balance(a)).isEqualTo(0)
+        assertThat(activeCodes(roomId, a)).containsExactlyInAnyOrder(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY, PERK_VOTE_INSIGHT)
+        assertThat(perkService.inventory(a, roomId).chosen).contains(PERK_VOTE_INSIGHT)
+    }
+
+    @Test
+    fun `本局VIP cards - every holder keeps it at the deal, no draw`() {
+        val price = ensureVip()
+        val users = listOf(newUser("a"), newUser("b"), newUser("c"))
+        val roomId = newRoom(users[0])
+        users.drop(1).forEach { join(roomId, it) }
+        users.forEach { fund(it, price); use(it, roomId, PERK_VOTE_INSIGHT) }
+
+        val gameId = 990_500 + seq
+        start(roomId, gameId, *users.map { it to PlayerRole.VILLAGER }.toTypedArray(), random = Random(7))
+
+        val rows = perkActivationRepository.findByGameId(gameId)
+        assertThat(rows.map { it.userId }).containsExactlyInAnyOrderElementsOf(users)
+        assertThat(rows).allMatch { it.status == PerkActivationStatus.ACTIVE && it.triggeredAt != null }
+    }
+
+    @Test
+    fun `本局VIP card - used up when the game ends, even if never used`() {
+        val price = ensureVip()
+        val a = newUser("a")
+        val roomId = newRoom(a)
+        fund(a, price)
+        use(a, roomId, PERK_VOTE_INSIGHT)
+        val gameId = 990_700 + seq
+        start(roomId, gameId, a to PlayerRole.WEREWOLF)
+
+        perkSettlementService.settleForGame(gameId, cancelled = false)
+
+        assertThat(perkActivationRepository.findByGameId(gameId).single().status).isEqualTo(PerkActivationStatus.CONSUMED)
+        assertThat(owned(a)).isEmpty()
+        assertThat(refunds(a)).isEmpty()
+    }
+
+    @Test
+    fun `本局VIP card - a cancelled game gives the card back and pays no coins`() {
+        val price = ensureVip()
+        val a = newUser("a")
+        val roomId = newRoom(a)
+        fund(a, price)
+        use(a, roomId, PERK_VOTE_INSIGHT)
+        val gameId = 990_900 + seq
+        start(roomId, gameId, a to PlayerRole.SEER)
+
+        perkSettlementService.settleForGame(gameId, cancelled = true)
+
+        assertThat(perkActivationRepository.findByGameId(gameId).single().status).isEqualTo(PerkActivationStatus.RETURNED)
+        assertThat(owned(a)).isEqualTo(mapOf(PERK_VOTE_INSIGHT to 1))
+        assertThat(walletService.balance(a)).isEqualTo(0)
+        assertThat(refunds(a)).isEmpty()
     }
 
     @Test
@@ -862,13 +935,14 @@ class PerkServiceIntegrationTest {
     }
 
     @Test
-    fun `catalog lists the first-night perks in a fixed order`() {
+    fun `catalog lists the cards in a fixed order, 本局VIP last`() {
         ensureFirstNightPerks()
+        ensureVip()
         assertThat(
             perkService.catalog().map { it["perkCode"] as String }
-                .filter { it in NIGHT1_PERK_CODES || it == PERK_NIGHT1_CHECK_IMMUNITY },
+                .filter { it in NIGHT1_PERK_CODES || it == PERK_NIGHT1_CHECK_IMMUNITY || it == PERK_VOTE_INSIGHT },
         ).containsExactly(
-            PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY,
+            PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY, PERK_VOTE_INSIGHT,
         )
     }
 

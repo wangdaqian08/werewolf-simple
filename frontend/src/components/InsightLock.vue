@@ -28,6 +28,8 @@
             confirming ? $t('notes.unlockConfirm', { n: price }) : $t('notes.unlock', { n: price })
           }}
         </button>
+        <!-- One purchase, two things: say both, so the buyer knows what 本局VIP is. -->
+        <p class="lure-gives" data-testid="insight-vip-gives">{{ $t('notes.vipGives') }}</p>
       </div>
     </div>
     <!-- Below the overlay, not inside it: inside, a long line was cut off. -->
@@ -97,7 +99,8 @@ defineEmits<{ unlock: []; topUp: [] }>()
   color: var(--text, #1a140c);
   text-align: center;
 }
-.lure-rounds {
+.lure-rounds,
+.lure-gives {
   font-size: 13px;
   color: var(--muted, #8a7a65);
 }
