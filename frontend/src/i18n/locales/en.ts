@@ -1100,6 +1100,7 @@ export default {
     start: 'Start',
     vipLocked: 'VIP',
     vipNow: '✓ You are VIP this game',
+    vipHostReload: 'The host must reload the page to start the long speech for you.',
     voteAfter: 'after the speeches',
     waitChooser: 'Waiting for {who}',
     waitStart: 'Waiting for Seat {n} or the host',

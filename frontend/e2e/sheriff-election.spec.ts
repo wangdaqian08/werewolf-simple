@@ -89,6 +89,8 @@ test('host speaking: the speech card with start buttons, no Next Speaker', async
   await expect(page.getByTestId('speech-vip-gives')).toBeVisible()
   await page.getByTestId('speech-vip-lock').click()
   await expect(page.getByTestId('speech-vip-now')).toBeVisible()
+  // I am the host here: my own page already shows 3:00, so no "the host must reload" line.
+  await expect(page.getByTestId('speech-vip-host-reload')).toHaveCount(0)
   await expect(page.getByTestId('speech-start-180')).toBeVisible()
   await expect(page.getByTestId('speech-vip-lock')).toHaveCount(0)
   await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')

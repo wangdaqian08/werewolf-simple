@@ -186,32 +186,46 @@ class SpeechServiceTest {
         verify(hostTimerService, never()).start(any(), any())
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun lengths(ctx: GameContext?, user: String) = service.startLengths(ctx, user)["timerPresetsSeconds"] as List<Long>
+    private fun lock(ctx: GameContext?, user: String) = service.startLengths(ctx, user)["timerVipLock"]
+
     @Test
     fun `lengths - the speaker and the host learn what the speaker may start, nobody else learns who paid`() {
         vips(4)
         val ctx = day(order = listOf(4, 5, 6))
-        assertThat(service.startSeconds(ctx, "u4")).containsExactly(75L, 180L)
-        assertThat(service.startSeconds(ctx, host)).containsExactly(75L, 180L)
-        assertThat(service.startSeconds(ctx, "u5")).containsExactly(75L)
-        assertThat(service.vipLock(ctx, "u4")).isNull()
-        assertThat(service.vipLock(ctx, "u5")).isNull()
+        assertThat(lengths(ctx, "u4")).containsExactly(75L, 180L)
+        assertThat(lengths(ctx, host)).containsExactly(75L, 180L)
+        assertThat(lengths(ctx, "u5")).containsExactly(75L)
+        assertThat(lock(ctx, "u4")).isNull()
+        assertThat(lock(ctx, "u5")).isNull()
         // Outside a speech, and before the order is set: what every speaker has.
-        assertThat(service.startSeconds(day(), host)).containsExactly(75L)
-        assertThat(service.startSeconds(null, host)).containsExactly(75L)
+        assertThat(lengths(day(), host)).containsExactly(75L)
+        assertThat(lengths(null, host)).containsExactly(75L)
     }
 
     @Test
     fun `lengths - a speaker who is not a VIP gets the VIP lengths locked with the price, none when perks are off`() {
         vips(1)
         val ctx = day(order = listOf(4, 5, 6))
-        assertThat(service.startSeconds(ctx, "u4")).containsExactly(75L)
-        assertThat(service.startSeconds(ctx, host)).containsExactly(75L)
-        assertThat(service.vipLock(ctx, "u4")).isEqualTo(com.werewolf.game.speech.VipLock(listOf(180L), 150))
-        assertThat(service.vipLock(ctx, host)).isNull() // the host cannot buy it for the speaker
+        assertThat(lengths(ctx, "u4")).containsExactly(75L)
+        assertThat(lengths(ctx, host)).containsExactly(75L)
+        assertThat(lock(ctx, "u4")).isEqualTo(com.werewolf.game.speech.VipLock(listOf(180L), 150))
+        assertThat(lock(ctx, host)).isNull() // the host cannot buy it for the speaker
 
         whenever(voteInsightService.price(any())).thenReturn(null) // a room with perks off
-        assertThat(service.vipLock(ctx, "u4")).isNull()
-        assertThat(service.startSeconds(ctx, "u4")).containsExactly(75L)
+        assertThat(lock(ctx, "u4")).isNull()
+        assertThat(lengths(ctx, "u4")).containsExactly(75L)
+    }
+
+    @Test
+    fun `lengths - one state read checks the speaker's VIP status once, and not at all for a player who may not start`() {
+        vips(1)
+        val ctx = day(order = listOf(4, 5, 6))
+        service.startLengths(ctx, "u4")
+        verify(voteInsightService, org.mockito.kotlin.times(1)).isVip(any(), any())
+        service.startLengths(ctx, "u5")
+        verify(voteInsightService, org.mockito.kotlin.times(1)).isVip(any(), any())
     }
 
     @Test

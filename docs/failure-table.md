@@ -277,7 +277,8 @@ Links:
 - The same buy as the notes sheet (`useVipUnlock`, the same endpoint, price and texts: `notes.unlockConfirm`, `notes.vipGives`, `buy.short`, `buy.topUp`, `notes.unlockFailed`), the same `BuyCreditsSheet` in game mode.
 - The three parents pass `timerVipLock` like `timerPresetsSeconds`: `SheriffElection.vue`, `DayPhase.vue`, `VotingPhase.vue`, from `GameView.vue`.
 - Mocks: `mocks/speech.ts` (lengths and lock per caller), `mocks/index.ts` (unlock makes the mock speaker a VIP).
-- Prototype: `design/speech-countdown-prototype.html`, section 四之二. Help: `helpContent.ts` (the 本局VIP card and the speech lines).
+- Prototype: `design/speech-countdown-prototype.html`, section 四之二. Help: `helpContent.ts` (the 本局VIP card and the speech lines, including the host's reload). Locales: `speech.vipNow`, `speech.vipHostReload`.
+- The read after a purchase goes through `gameStore.setStartLengths` (lengths and lock only, same turn only), not `setState`.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -287,12 +288,14 @@ Links:
 | slow | The purchase is slow | The lock is off while it is on its way; 1:15 can still be started | `FE/speechCard.test.ts › VIP lock - a slow purchase: the lock is off, 1:15 still starts` |
 | order | Bought while the card waits | The game state is read again and the card shows 開始 3:00 and 「✓ 你是本局VIP」, with no reload and no countdown started | `FE/speechCard.test.ts › VIP lock - bought while waiting: the state is read again, 3:00 is offered, nothing starts` |
 | order | A countdown starts while that read is on its way | The read does not overwrite the newer timer | `FE/useVipUnlock.test.ts › the state read after a purchase does not overwrite a timer that changed meanwhile` |
-| order | The turn passes while that read is on its way, and the older answer lands last | The newer state should win | OPEN — needs the owner: the read after a purchase, like GameView's refetch, has no order guard except for the timer (true for every state field), so for a moment an older answer can show the old speaker, until the next event |
+| order | The turn passes while that read is on its way, and the older answer lands last | The read is dropped: the newer speaker, lengths and lock stay (the read only ever sets the lengths and the lock, and only for the turn it was read for) | `FE/useVipUnlock.test.ts › a purchase read that lands after the turn passed changes nothing: the newer speaker, lengths and lock stay` |
+| order | A newer state landed during that read, in the same turn | Only the lengths and the lock change; every other field keeps the newer value | `FE/useVipUnlock.test.ts › a purchase read for the same turn changes only the lengths and the lock, nothing else` |
 | two-at-once | A second tap while the payment is on its way | One payment | `FE/speechCard.test.ts › VIP lock - a tap while paying sends nothing more` |
 | teardown | The turn passes to the next speaker while I confirm or the top-up sheet is open | The confirm and the error go; the lock is gone (I am not the speaker); the top-up sheet stays usable | `FE/speechCard.test.ts › VIP lock - the turn passes while I confirm: the question and the error go` |
 | teardown | The card goes away while the payment is on its way | Nothing throws; the purchase stands and the next state shows it | `FE/speechCard.test.ts › VIP lock - the card going away while paying throws nothing` |
 | wrong-caller | One tap on the lock | Nothing is charged; it shows the price and the two benefits first | `FE/speechCard.test.ts › VIP lock - one tap asks with the price and the two benefits, the second pays` |
 | wrong-caller | The host, or a speaker the backend sent no lock for | Only the lengths sent, no lock | `FE/speechCard.test.ts › VIP lock - drawn only from what the backend sent` |
+| rule | The host's card after I buy during my turn | The backend sends the host nothing, so the host sees 3:00 only after reloading the page; my card says so in one line, which goes when the turn passes (owner 2026-12-20: a reload is enough) | `FE/speechCard.test.ts › VIP lock - bought while waiting: a line tells me the host must reload the page to start the long speech for me` |
 | rule | Buying in the notes sheet | The card's 3:00 unlocks at once | `FE/playerNotesSheet.test.ts › unlock reads the game state again, so my speech card offers the VIP length at once` |
 | rule | The buy sheet lives in the card | The card keeps one root, so the sheriff screen's class (`sheriff-speech`) still reaches it (found by the help screenshots) | `FE/speechCard.test.ts › a class from the parent reaches the card: it keeps one root with the buy sheet inside` |
 

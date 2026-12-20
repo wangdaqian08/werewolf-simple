@@ -320,6 +320,7 @@ describe('SpeechCard — the VIP lock', () => {
     vi.mocked(walletService.getWallet).mockResolvedValue({ balance, recent: [] })
     useGameStore().setState({
       gameId: 7,
+      speech: speech(),
       timer: IDLE,
       timerPresetsSeconds: [75],
     } as unknown as GameState)
@@ -350,6 +351,7 @@ describe('SpeechCard — the VIP lock', () => {
     vi.mocked(gameService.getState).mockReset()
     vi.mocked(gameService.getState).mockResolvedValue({
       gameId: 7,
+      speech: speech(),
       timer: IDLE,
       timerPresetsSeconds: [75, 180],
       timerVipLock: null,
@@ -427,6 +429,23 @@ describe('SpeechCard — the VIP lock', () => {
     expect(buttons(w)).toEqual(['speech-start-75', 'speech-start-180'])
     expect(w.find(tid('speech-vip-now')).text()).toBe('✓ 你是本局VIP')
     expect(w.emitted('start')).toBeUndefined()
+  })
+
+  it('VIP lock - bought while waiting: a line tells me the host must reload the page to start the long speech for me', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    const w = vipCard('speaker', [75], LOCK)
+    expect(w.find(tid('speech-vip-host-reload')).exists()).toBe(false)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+    await w.setProps({ presets: [75, 180], vipLock: null })
+
+    expect(w.find(tid('speech-vip-host-reload')).text()).toBe(
+      '房主要刷新頁面，才能替你開始超長發言。',
+    )
+    // The turn passes: the line goes with it.
+    await w.setProps({ speech: speech('WAITING', 2) })
+    expect(w.find(tid('speech-vip-host-reload')).exists()).toBe(false)
   })
 
   it('VIP lock - paid but the state read fails: the lock stays, no VIP tag beside it, a tap again reads again', async () => {

@@ -192,20 +192,22 @@ class SpeechService(
 
     /**
      * The countdown lengths [userId] may start now. The VIP lengths are there only when the current
-     * speaker is a VIP, and only for that speaker and the host: nobody else learns who paid.
+     * speaker is a VIP, and only for that speaker and the host: nobody else learns who paid. The lock
+     * goes only to a speaker who is not a VIP, with the price; none when 本局VIP is not on sale.
+     * Private game-state fields: timerPresetsSeconds and timerVipLock.
      */
-    fun startSeconds(context: GameContext?, userId: String): List<Long> {
+    fun startLengths(context: GameContext?, userId: String): Map<String, Any?> {
+        val all = hostTimerService.presetsSeconds
+        val vipOnly = hostTimerService.vipPresetsSeconds
         val speakerId = speakerWhoMayStart(context, userId)
-        return if (speakerId != null && context != null && voteInsightService.isVip(context.game, speakerId)) hostTimerService.presetsSeconds
-        else hostTimerService.presetsSeconds - hostTimerService.vipPresetsSeconds.toSet()
-    }
-
-    /** For the current speaker who is not a VIP: the VIP lengths and the price to become one; else null. */
-    fun vipLock(context: GameContext?, userId: String): VipLock? {
-        if (context == null || speakerWhoMayStart(context, userId) != userId) return null
-        val vipOnly = hostTimerService.vipPresetsSeconds.takeIf { it.isNotEmpty() } ?: return null
-        if (voteInsightService.isVip(context.game, userId)) return null
-        return voteInsightService.price(context.game)?.let { VipLock(vipOnly, it) }
+        // One VIP check per state read, and none for a caller who may not start the countdown.
+        val vip = speakerId != null && context != null && voteInsightService.isVip(context.game, speakerId)
+        val lock = if (!vip && speakerId == userId && vipOnly.isNotEmpty() && context != null)
+            voteInsightService.price(context.game)?.let { VipLock(vipOnly, it) } else null
+        return mapOf(
+            "timerPresetsSeconds" to if (vip) all else all - vipOnly.toSet(),
+            "timerVipLock" to lock,
+        )
     }
 
     /** The current speaker, when [userId] may start their countdown (the speaker or the host); else null. */

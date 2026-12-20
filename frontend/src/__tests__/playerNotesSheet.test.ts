@@ -463,9 +463,25 @@ describe('PlayerNotesSheet', () => {
 
   it('unlock reads the game state again, so my speech card offers the VIP length at once', async () => {
     vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    // It is my turn to speak (u1, the viewer).
+    const myTurn = {
+      stage: 'DAY',
+      status: 'WAITING',
+      order: [],
+      currentIdx: 0,
+      currentSpeakerId: 'u1',
+    }
+    useGameStore().setState({
+      gameId: 7,
+      speech: myTurn,
+      timerPresetsSeconds: [75],
+      timerVipLock: { seconds: [180], price: 150 },
+    } as unknown as GameState)
     vi.mocked(gameService.getState).mockResolvedValue({
       gameId: 7,
+      speech: myTurn,
       timerPresetsSeconds: [75, 180],
+      timerVipLock: null,
     } as unknown as GameState)
     const w = await open('u3')
     await w.get('[data-testid="insight-toggle"]').trigger('click')

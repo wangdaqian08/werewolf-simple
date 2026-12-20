@@ -268,7 +268,8 @@ button.seat{cursor:pointer}
     <tr><td>其他人</td><td colspan="2" class="off">和現在一樣</td></tr>
     <tr><td>發言的人點 🔒 VIP 3:00（第一下）</td><td>發言的人</td><td>[確認花費 150◈？]<br>本局VIP：對局傾向 ＋ 超長發言時長</td><td>[Spend 150◈?]<br>VIP this game: voting tendencies + long speeches</td></tr>
     <tr><td>第二下，扣款中</td><td>發言的人</td><td>按鈕變灰，不能再點</td><td>(button disabled)</td></tr>
-    <tr><td>買好了</td><td>發言的人</td><td>✓ 你是本局VIP<br>[▶ 開始 1:15] [▶ 開始 3:00]（不自動開始）</td><td>✓ You are VIP this game<br>[▶ Start 1:15] [▶ Start 3:00]</td></tr>
+    <tr><td rowspan="2">買好了</td><td>發言的人</td><td>✓ 你是本局VIP<br>[▶ 開始 1:15] [▶ 開始 3:00]（不自動開始）<br>房主要刷新頁面，才能替你開始超長發言。</td><td>✓ You are VIP this game<br>[▶ Start 1:15] [▶ Start 3:00]<br>The host must reload the page to start the long speech for you.</td></tr>
+    <tr><td>房主</td><td>[▶ 開始 1:15]，刷新頁面後 [▶ 開始 1:15] [▶ 開始 3:00]</td><td>[▶ Start 1:15]; after a reload [▶ Start 1:15] [▶ Start 3:00]</td></tr>
     <tr><td>金幣不夠</td><td>發言的人</td><td>金幣不足，還差 ◈N [去充值]</td><td>Not enough coins: ◈N short [Top up]</td></tr>
     <tr><td>金幣不夠，讀不到餘額</td><td>發言的人</td><td>金幣不足（暫時無法讀取餘額）</td><td>(existing buy.shortUnknown)</td></tr>
     <tr><td>別的原因失敗</td><td>發言的人</td><td>解鎖失敗，請再試一次</td><td>Could not unlock. Try again.</td></tr>
@@ -276,7 +277,7 @@ button.seat{cursor:pointer}
     <tr><td>沒開道具的房間</td><td>所有人</td><td>[▶ 開始 1:15]（沒有人是VIP，沒有 3:00）</td><td>[▶ Start 1:15]</td></tr>
     <tr><td>在筆記裡買</td><td>發言的人</td><td colspan="2">卡片上的 🔒 VIP 3:00 馬上變成 [▶ 開始 3:00]，不用重新整理</td></tr>
   </table>
-  <p class="cap">新文字只有：🔒 VIP（按鈕）、「本局VIP：對局傾向 ＋ 超長發言時長」、「✓ 你是本局VIP」。確認、金幣不足、去充值、解鎖失敗都是筆記裡現有的文字。</p>
+  <p class="cap">新文字只有：🔒 VIP（按鈕）、「本局VIP：對局傾向 ＋ 超長發言時長」、「✓ 你是本局VIP」、「房主要刷新頁面，才能替你開始超長發言。」。確認、金幣不足、去充值、解鎖失敗都是筆記裡現有的文字。</p>
 
   <h2>五、投票階段：沒有計時</h2>
   <div class="phone"><div class="screen short">
@@ -479,6 +480,7 @@ function cardHtml(st, v){
     <div class="speech-status" aria-live="polite">${status.trim()}</div>
     ${btns ? `<div class="speech-btns">${btns}</div>` : ''}
     ${v.lock && st.phase === 'waiting' && v.lock.step !== 'idle' && v.lock.step !== 'err' ? '<div class="vip-note"><b>本局VIP</b>：對局傾向 ＋ 超長發言時長</div>' : ''}
+    ${v.vipNow && !v.isHost && st.phase === 'waiting' ? '<div class="vip-note">房主要刷新頁面，才能替你開始超長發言。</div>' : ''}
     ${v.lock && st.phase === 'waiting' && v.lock.step === 'err' ? `<div class="vip-err"><span>${v.lock.err}</span>${v.lock.topUp ? '<button tabindex="-1">去充值</button>' : ''}</div>` : ''}
     ${strip(st.order, st.idx, out, v.me)}
   </section>`;

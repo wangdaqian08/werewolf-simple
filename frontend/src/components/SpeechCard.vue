@@ -439,6 +439,14 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
       </div>
     </template>
 
+    <!-- The host's card learns of the purchase only when the host's page reads the state again. -->
+    <div
+      v-if="status === 'WAITING' && vipNow && !vipLock && !isHost"
+      class="speech-vip-note"
+      data-testid="speech-vip-host-reload"
+    >
+      {{ $t('speech.vipHostReload') }}
+    </div>
     <template v-if="vipLock && canAct && status === 'WAITING'">
       <div v-if="vipConfirming || vipBuying" class="speech-vip-note" data-testid="speech-vip-gives">
         {{ $t('notes.vipGives') }}

@@ -8,8 +8,7 @@ import type { VoteInsight } from '@/types'
 /**
  * Buying 本局VIP (perk VOTE_INSIGHT) for this game, from the notes sheet or the speech card.
  * First tap asks, second tap pays; the backend decides. After a purchase the coin balance and
- * the game state are read again, so every screen shows what a VIP has (the VIP length on the
- * speech card) without a reload.
+ * the speech lengths are read again, so the speech card offers the VIP length without a reload.
  */
 export function useVipUnlock(gameId: () => number) {
   const { t } = useI18n()
@@ -61,11 +60,11 @@ export function useVipUnlock(gameId: () => number) {
     return t('buy.short', { n: price - userStore.credits })
   }
 
-  // A timer start or stop that lands while this read is on its way wins (gameStore.timerSeq).
+  // Only the lengths and the lock are taken from this read, for the same turn only: an answer
+  // that lands after the turn passed, or after a newer state, cannot put an older one back.
   async function refreshGameState() {
-    const timerSeqAtFetch = gameStore.timerSeq
     try {
-      gameStore.setState(await gameService.getState(String(gameId())), { timerSeqAtFetch })
+      gameStore.setStartLengths(await gameService.getState(String(gameId())))
     } catch {
       // the next game event reads the state again
     }

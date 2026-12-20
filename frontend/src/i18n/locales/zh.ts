@@ -1080,6 +1080,7 @@ export default {
     start: '開始',
     vipLocked: 'VIP',
     vipNow: '✓ 你是本局VIP',
+    vipHostReload: '房主要刷新頁面，才能替你開始超長發言。',
     voteAfter: '發言結束後',
     waitChooser: '等待{who}決定',
     waitStart: '等待 {n}號 或房主開始',

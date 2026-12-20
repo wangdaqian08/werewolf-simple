@@ -610,9 +610,6 @@ class GameService(
                 "paused"      to timerSnapshot.paused,
             ),
             "speech" to speech,
-            // Private: the lengths this caller may start now; the lock only for a speaker who is not a VIP.
-            "timerPresetsSeconds" to speechService.startSeconds(speechContext, requestingUserId),
-            "timerVipLock" to speechService.vipLock(speechContext, requestingUserId),
             "phase" to game.phase.name,
             "subPhase" to game.subPhase,
             "dayNumber" to game.dayNumber,
@@ -711,6 +708,7 @@ class GameService(
                     mapOf("mentorSeatIndex" to players.find { it.userId == p.mentorUserId }?.seatIndex)
                 else emptyMap()
             },
-        )
+        // Private: the lengths this caller may start now; the lock only for a speaker who is not a VIP.
+        ) + speechService.startLengths(speechContext, requestingUserId)
     }
 }

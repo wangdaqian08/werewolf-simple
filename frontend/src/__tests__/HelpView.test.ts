@@ -191,7 +191,7 @@ describe('HelpView', () => {
     expect(text).toContain('這一局買一次，成為本局VIP，得到兩樣：對局傾向和超長發言時長。')
     expect(text).toContain('對局傾向：看每位玩家每一輪投了誰，還有誰最常和他同票。')
     expect(text).toContain(
-      '超長發言時長：輪到你發言時，可以選更長的發言計時；房主替你開始時也一樣。',
+      '超長發言時長：輪到你發言時，可以選更長的發言計時；房主替你開始時也一樣（你在發言時才買的，房主要先刷新頁面）。',
     )
     expect(text).toContain('對局中買：白天點玩家頭像，在筆記上面點「他的對局傾向」；')
     expect(text).toContain('或輪到你發言時，在發言卡片上點「🔒 VIP」。買一次，三處都有。')

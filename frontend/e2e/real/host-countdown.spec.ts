@@ -346,6 +346,13 @@ describeGame('Flow D — DAY_DISCUSSION exit cancels timer', (get) => {
     await expect(speaker.page.getByTestId('speech-vip-now')).toBeVisible()
     await expect(speaker.page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
 
+    // The backend tells the host nothing: the host's card offers 3:00 only after a reload,
+    // and the speaker's card says so.
+    await expect(speaker.page.getByTestId('speech-vip-host-reload')).toBeVisible()
+    await expect(ctx.hostPage.getByTestId('speech-start-180')).toHaveCount(0)
+    await ctx.hostPage.reload()
+    await expect(ctx.hostPage.getByTestId('speech-start-180')).toBeVisible()
+
     await speaker.page.getByTestId('speech-start-180').click()
     await waitForTimerOnAllPages([ctx.hostPage, speaker.page], 175_000, 180_500)
     await expect(ctx.hostPage.getByTestId('day-start-vote')).toBeDisabled()

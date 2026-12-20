@@ -122,8 +122,8 @@ class GameServiceStateTimerTest {
         whenever(roomPlayerRepository.findByRoomId(1)).thenReturn(emptyList())
         whenever(audioReplayCache.snapshot(gameId)).thenReturn(emptyList())
         whenever(hostTimerService.snapshot(gameId)).thenReturn(TimerSnapshot(0L, 0L, false))
-        whenever(speechService.startSeconds(org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.eq(hostId))).thenReturn(listOf(75L))
-        whenever(speechService.vipLock(org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.eq(hostId))).thenReturn(com.werewolf.game.speech.VipLock(listOf(180L), 150))
+        whenever(speechService.startLengths(org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.eq(hostId)))
+            .thenReturn(mapOf("timerPresetsSeconds" to listOf(75L), "timerVipLock" to com.werewolf.game.speech.VipLock(listOf(180L), 150)))
 
         val result = gameService.getGameState(gameId, hostId)
 
