@@ -223,7 +223,7 @@ Links:
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
-| fails | The log cannot be loaded | — | OPEN — needs the owner: the drawer then shows 暫無記錄, as for an empty game, and not an error; not changed by this PR |
+| fails | The log cannot be loaded | — | ACCEPTED (owner 2026-12-20) — the drawer then shows 暫無記錄, as for an empty game, and not an error; not changed by this PR |
 | slow | A slow load | The loading text shows until the answer | `FE/actionLogDrawer.test.ts › shows the loading text until the log arrives` |
 | order | The drawer is closed and opened again while the first load is slow | — | ACCEPTED (owner 2026-12-20) — fix later, in its own task: the older answer can land last and show a log without the newest entry; not changed by this PR |
 | teardown | The game view goes away during a load | Nothing to keep | N/A — the drawer only reads; a late answer fills a list nobody sees |
