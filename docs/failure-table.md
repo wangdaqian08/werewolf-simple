@@ -262,6 +262,7 @@ Links:
 | slow | A slow VIP check | Only the answer is late: it runs inside the game lock with the start | N/A — one read inside the action's own transaction; nothing is kept between calls |
 | rule | A room with perks off | Only the lengths every speaker has, and no lock (nobody can be a VIP) | `BE/unit/service/SpeechServiceTest.kt › lengths - a speaker who is not a VIP gets the VIP lengths locked with the price, none when perks are off` |
 | rule | The config | 75 and 180 are the lengths, 180 is VIP-only; a VIP length that is not a length stops startup | `BE/config/HostTimerPropertiesTest.kt › base application yml configures the 75s and 3 minute host timer presets, 3 minutes for a VIP only` |
+| rule | Every length is VIP-only in the config | Startup stops: a speaker who is not a VIP would have no length to start, and the day would stall | `BE/config/HostTimerPropertiesTest.kt › startup stops when every length is VIP-only - a speaker who is not a VIP would have none to start` |
 
 ## VIP lock on the speech card — `frontend/src/components/SpeechCard.vue`, `frontend/src/composables/useVipUnlock.ts`
 
@@ -280,9 +281,11 @@ Links:
 |---|---|---|---|
 | fails | Too few coins | 「金幣不足，還差 ◈N」 and 去充值, which opens the buy sheet in game mode; 3:00 stays locked | `FE/speechCard.test.ts › VIP lock - too few coins: says how many are missing, 去充值 opens the buy sheet, still locked` |
 | fails | Refused for another reason | 「解鎖失敗，請再試一次」, no 去充值 | `FE/speechCard.test.ts › VIP lock - another refusal: a message and no 去充值` |
+| fails | Paid, but the state read after it fails | The lock stays and no 「✓ 你是本局VIP」 shows beside it; two taps again cost nothing more (one payment per game) and read the state again | `FE/speechCard.test.ts › VIP lock - paid but the state read fails: the lock stays, no VIP tag beside it, a tap again reads again` |
 | slow | The purchase is slow | The lock is off while it is on its way; 1:15 can still be started | `FE/speechCard.test.ts › VIP lock - a slow purchase: the lock is off, 1:15 still starts` |
 | order | Bought while the card waits | The game state is read again and the card shows 開始 3:00 and 「✓ 你是本局VIP」, with no reload and no countdown started | `FE/speechCard.test.ts › VIP lock - bought while waiting: the state is read again, 3:00 is offered, nothing starts` |
 | order | A countdown starts while that read is on its way | The read does not overwrite the newer timer | `FE/useVipUnlock.test.ts › the state read after a purchase does not overwrite a timer that changed meanwhile` |
+| order | The turn passes while that read is on its way, and the older answer lands last | The newer state should win | OPEN — needs the owner: the read after a purchase, like GameView's refetch, has no order guard except for the timer (true for every state field), so for a moment an older answer can show the old speaker, until the next event |
 | two-at-once | A second tap while the payment is on its way | One payment | `FE/speechCard.test.ts › VIP lock - a tap while paying sends nothing more` |
 | teardown | The turn passes to the next speaker while I confirm or the top-up sheet is open | The confirm and the error go; the lock is gone (I am not the speaker); the top-up sheet stays usable | `FE/speechCard.test.ts › VIP lock - the turn passes while I confirm: the question and the error go` |
 | teardown | The card goes away while the payment is on its way | Nothing throws; the purchase stands and the next state shows it | `FE/speechCard.test.ts › VIP lock - the card going away while paying throws nothing` |

@@ -365,7 +365,7 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
           <SpeechIcon name="pause" />{{ $t('speech.paused') }}
         </span>
         <span
-          v-if="status === 'WAITING' && vipNow"
+          v-if="status === 'WAITING' && vipNow && !vipLock"
           class="speech-tag speech-tag-green"
           data-testid="speech-vip-now"
           >{{ $t('speech.vipNow') }}</span

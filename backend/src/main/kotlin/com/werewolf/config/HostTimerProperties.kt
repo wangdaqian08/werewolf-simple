@@ -16,5 +16,6 @@ data class HostTimerProperties(
 ) {
     init {
         require(presetsSeconds.containsAll(vipPresetsSeconds)) { "vip-presets-seconds $vipPresetsSeconds must be in presets-seconds $presetsSeconds" }
+        require((presetsSeconds - vipPresetsSeconds.toSet()).isNotEmpty()) { "presets-seconds $presetsSeconds needs a non-VIP length besides vip-presets-seconds $vipPresetsSeconds" }
     }
 }

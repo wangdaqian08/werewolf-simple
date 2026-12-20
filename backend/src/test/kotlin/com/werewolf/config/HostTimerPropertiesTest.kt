@@ -27,4 +27,11 @@ class HostTimerPropertiesTest {
         org.assertj.core.api.Assertions.assertThatThrownBy { HostTimerProperties(listOf(75L, 180L), listOf(120L)) }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
+
+    @Test
+    fun `startup stops when every length is VIP-only - a speaker who is not a VIP would have none to start`() {
+        org.assertj.core.api.Assertions.assertThatThrownBy { HostTimerProperties(listOf(75L, 180L), listOf(75L, 180L)) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("non-VIP")
+    }
 }

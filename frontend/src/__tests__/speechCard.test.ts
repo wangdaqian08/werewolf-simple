@@ -429,6 +429,24 @@ describe('SpeechCard — the VIP lock', () => {
     expect(w.emitted('start')).toBeUndefined()
   })
 
+  it('VIP lock - paid but the state read fails: the lock stays, no VIP tag beside it, a tap again reads again', async () => {
+    vi.mocked(gameService.unlockVoteInsight).mockResolvedValue(UNLOCKED)
+    vi.mocked(gameService.getState).mockRejectedValueOnce(new Error('network'))
+    const w = vipCard('speaker', [75], LOCK)
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+
+    // The backend still sends the lock (GameView got no new state): only the lock shows.
+    expect(w.find(tid('speech-vip-lock')).exists()).toBe(true)
+    expect(w.find(tid('speech-vip-now')).exists()).toBe(false)
+    // Two taps again: the unlock is free the second time (one payment per game) and the state is read again.
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await w.find(tid('speech-vip-lock')).trigger('click')
+    await flushPromises()
+    expect(gameService.getState).toHaveBeenCalledTimes(2)
+  })
+
   it('VIP lock - too few coins: says how many are missing, 去充值 opens the buy sheet, still locked', async () => {
     signIn(110)
     vi.mocked(gameService.unlockVoteInsight).mockRejectedValue(shortOfCoins)
