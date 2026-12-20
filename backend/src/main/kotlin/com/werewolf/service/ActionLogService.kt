@@ -106,7 +106,7 @@ class ActionLogService(
 
     /**
      * A round that a re-vote follows ([revote]) has its vote rows deleted when the re-vote opens:
-     * its entry keeps every ballot (also one for a player declared out since), for 投票倾向.
+     * its entry keeps every ballot (also one for a player declared out since), for 本局VIP (對局傾向).
      */
     private fun revoteBallots(revote: Boolean, votes: List<Vote>): Map<String, Any> =
         if (!revote) emptyMap()

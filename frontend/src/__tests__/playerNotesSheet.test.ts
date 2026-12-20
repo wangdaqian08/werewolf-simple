@@ -634,7 +634,7 @@ describe('PlayerNotesSheet', () => {
     const w = await open('u3', 3)
 
     expect(w.get('[data-testid="note-vote-1"]').text()).toBe(
-      '當天投票：投 8號 Hu → 投了你 ● 付費專享',
+      '當天投票：投 8號 Hu → 投了你 ● VIP專享',
     )
     await w.get('[data-testid="insight-toggle"]').trigger('click')
     expect(w.findAll('[data-testid="insight-vote"]').map((v) => v.text())).toEqual([
