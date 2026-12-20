@@ -207,6 +207,7 @@ Links:
 | rule | A wolf self-destructs in round 2 | The election ends, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a wolf self-destructing in round 2 ends the election as in round 1` |
 | rule | The host declares the speaking tied candidate out | The turn passes on, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out the speaking tied candidate passes the turn, as in round 1` |
 | rule | The host declares a voter out in the re-vote | Their vote is dropped, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out a voter in the re-vote drops their vote, as in round 1` |
+| rule | The host declares a tied candidate out in the re-vote, one is left | The vote goes on, as in round 1 (owner 2026-12-20): votes elect the one left; no votes → `TIED`, the host appoints the one left | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out a tied candidate in the re-vote leaves the vote going, as in round 1` |
 | rule | The action log and 復盤 | Round 1 with no winner, then round 2 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the action log has round 1 with no winner, then round 2` |
 | rule | 投票倾向 and 遊戲記錄 after a tied election | Both rounds are kept (owner 2026-12-20): round 1's log entry is marked as followed by a re-vote and carries its ballots | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the action log has round 1 with no winner, then round 2` |
 | rule | The screen in round 2 | Banner with the tied seats; only they can be picked; candidates cannot vote | `FE/sheriffElection.test.ts › round 2: the banner lists the tied seats and only they can be voted for` |
@@ -224,7 +225,7 @@ Links:
 |---|---|---|---|
 | fails | The log cannot be loaded | — | OPEN — needs the owner: the drawer then shows 暫無記錄, as for an empty game, and not an error; not changed by this PR |
 | slow | A slow load | The loading text shows until the answer | `FE/actionLogDrawer.test.ts › shows the loading text until the log arrives` |
-| order | The drawer is closed and opened again while the first load is slow | — | OPEN — needs the owner: the older answer can land last and show a log without the newest entry; not changed by this PR |
+| order | The drawer is closed and opened again while the first load is slow | — | ACCEPTED (owner 2026-12-20) — fix later, in its own task: the older answer can land last and show a log without the newest entry; not changed by this PR |
 | teardown | The game view goes away during a load | Nothing to keep | N/A — the drawer only reads; a late answer fills a list nobody sees |
 | two-at-once | Two loads | Not possible at once | N/A — one button opens it, and a second open needs a close first: that is the order row |
 | wrong-caller | A player reads the log | Only public entries | N/A — the backend decides what is in the log; the drawer shows it as it is |

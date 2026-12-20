@@ -366,6 +366,28 @@ class SheriffTieRevoteIntegrationTest {
     }
 
     @Test
+    fun `the host declaring out a tied candidate in the re-vote leaves the vote going, as in round 1`() {
+        val t = setup("TR18")
+        t.tieTwo()
+        repeat(2) { t.endSpeech() }
+        ok(t.voters[0], t.gameId, "SHERIFF_VOTE", t.cands[0].userId)
+        ok(t.host, t.gameId, "HOST_DECLARE_OUT", t.cands[0].userId)
+
+        // One tied candidate left: no election at once, the re-vote goes on (owner 2026-12-20).
+        assertThat(election(t.gameId).subPhase).isEqualTo(ElectionSubPhase.VOTING)
+        ok(t.voters[1], t.gameId, "SHERIFF_ABSTAIN")
+        ok(t.voters[2], t.gameId, "SHERIFF_ABSTAIN")
+        ok(t.host, t.gameId, "SHERIFF_REVEAL_RESULT")
+
+        // The only vote was for the declared-out candidate → no votes → the host appoints the one left.
+        assertThat(election(t.gameId).subPhase).isEqualTo(ElectionSubPhase.TIED)
+        refused(t.host, t.gameId, "SHERIFF_APPOINT", t.cands[0].userId)
+        refused(t.host, t.gameId, "SHERIFF_APPOINT", t.cands[2].userId)
+        ok(t.host, t.gameId, "SHERIFF_APPOINT", t.cands[1].userId)
+        assertThat(game(t.gameId).sheriffUserId).isEqualTo(t.cands[1].userId)
+    }
+
+    @Test
     fun `a wolf self-destructing in round 2 ends the election as in round 1`() {
         val t = setup("TR14")
         t.tieTwo()
