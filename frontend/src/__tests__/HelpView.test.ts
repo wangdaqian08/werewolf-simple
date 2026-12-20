@@ -159,7 +159,7 @@ describe('HelpView', () => {
     expect(text).toContain('只會得到「無法查驗」')
     expect(text).toContain('第一夜預言家沒有查驗你')
     expect(text).not.toContain('本局沒有其他玩家拿到預言家')
-    expect(text).toContain('免死、免刀、免毒一局只能用一張；免查可以另外加。')
+    expect(text).toContain('免死、免刀、免毒一局只能用一張；免查和本局VIP可以另外加。')
   })
 
   it('the perks section explains kept cards: bought once, chosen on 準備, drawn, kept when unused', async () => {
@@ -199,6 +199,10 @@ describe('HelpView', () => {
     expect(text).toContain('「筆記與票型」裡列出最針對你的玩家。')
     expect(text).toContain('只算已公布的投票。')
     expect(text).toContain('解鎖就扣金幣，本局有效。')
+    expect(text).toContain('也可以在房間裡買本局VIP卡：點「準備」時勾選，這一局就是VIP。')
+    expect(text).toContain(
+      '本局VIP卡不抽籤，每個人都能用自己的。遊戲正常結束就用掉；遊戲取消，卡會留著。',
+    )
     expect(text).toContain('或在「筆記與票型」的「最針對你」裡解鎖；')
     expect(text).toContain('玩家可以花金幣用點將卡、首夜道具、本局VIP。')
     expect(text).not.toContain('投票傾向')

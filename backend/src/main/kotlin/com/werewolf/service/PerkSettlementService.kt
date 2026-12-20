@@ -11,8 +11,8 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * Settles every perk activation bound to a finished game, exactly once each:
  * took effect → CONSUMED (credits kept). Did not take effect (untriggered
- * ACTIVE, VOID after a lost draw, cancelled game): a card ([KEPT_PERK_CODES])
- * → RETURNED + a new OWNED row (no coins); anything else → REFUNDED + wallet
+ * ACTIVE, VOID after a lost draw, cancelled game): a card ([KEPT_PERK_CODES], not a 本局VIP
+ * bought during the game) → RETURNED + a new OWNED row (no coins); anything else → REFUNDED + wallet
  * credit + REFUND ledger row. settleIfLive's conditional UPDATE is the
  * idempotency gate (same pattern as PaymentOrderRepository.markCompletedIfCreated):
  * 0 rows updated = already settled, so no wallet write. Safe to call
@@ -38,7 +38,9 @@ class PerkSettlementService(
     private fun settleOne(activation: PerkActivation, cancelled: Boolean) {
         val id = activation.id ?: error("activation has no id")
         val consumed = !cancelled && tookEffect(activation)
-        val kept = activation.perkCode in KEPT_PERK_CODES
+        // A 本局VIP bought during the game is not a card: its coins come back, like before cards existed.
+        val kept = activation.perkCode in KEPT_PERK_CODES &&
+            !(activation.perkCode == PERK_VOTE_INSIGHT && voteInsightService.paidInGame(activation.gameId, activation.userId))
         val newStatus = when {
             consumed -> PerkActivationStatus.CONSUMED
             kept -> PerkActivationStatus.RETURNED

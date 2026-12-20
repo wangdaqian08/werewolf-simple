@@ -20,8 +20,11 @@ const val PERK_NIGHT1_POISON_IMMUNITY = "NIGHT1_POISON_IMMUNITY"
 /** 首夜免查: the night-1 seer check on the holder shows "cannot check". Own group: not in [NIGHT1_PERK_CODES]. */
 const val PERK_NIGHT1_CHECK_IMMUNITY = "NIGHT1_CHECK_IMMUNITY"
 val NIGHT1_PERK_CODES = setOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY)
-/** Cards a player keeps until one saves them (bought once, chosen per game). Strongest first: the client's default. */
-val KEPT_PERK_CODES = listOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY)
+/**
+ * Cards a player keeps until one saves them (bought once, chosen per game). Strongest first: the client's default.
+ * 本局VIP (owner 2026-12-20) is last: never drawn, and used up by any game it was chosen for that ends normally.
+ */
+val KEPT_PERK_CODES = listOf(PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY, PERK_VOTE_INSIGHT)
 
 /**
  * The one role each card can never help on night 1 (owner 2026-12-19): 狼美人 cannot be knifed
@@ -54,8 +57,8 @@ fun night1ImmunityOf(rows: List<PerkActivation>): Night1Immunity {
 /** Role-pick cards are private: never listed in catalog, DTOs or broadcasts. */
 fun isRolePickCode(code: String): Boolean = code.startsWith("ROLE_PICK_")
 
-/** Not sold or shown in the room: role-pick cards (RolePickService) and 本局VIP (VoteInsightService). */
-fun isRoomHiddenPerk(code: String): Boolean = isRolePickCode(code) || code == PERK_VOTE_INSIGHT
+/** Not sold or shown in the room perk panel: role-pick cards (RolePickService has its own panel). */
+fun isRoomHiddenPerk(code: String): Boolean = isRolePickCode(code)
 
 /**
  * Perk cards and their lifecycle. A card (one of [KEPT_PERK_CODES]) is bought
@@ -200,7 +203,7 @@ class PerkService(
      * never help its holder's role ([cardUseless]) becomes VOID, even when it is the
      * only one. Where several other players chose the same card, one is drawn
      * ([random]) and the others become VOID: they protect no one and settlement
-     * gives them back at game end.
+     * gives them back at game end. 本局VIP cards are not drawn: each is marked as in effect.
      * Wolves keep their cards. A role pick that missed is refunded here, at the deal.
      *
      * Race-proof: every step is a conditional bulk UPDATE (no entity
@@ -225,9 +228,14 @@ class PerkService(
         perkActivationRepository.findByGameId(gameId)
             .filter { isRolePickCode(it.perkCode) && it.status == PerkActivationStatus.ACTIVE && it.triggeredAt == null }
             .forEach { refundBound(it) }
+        // 本局VIP: every holder keeps it, and it takes effect for the whole game now (used up if the game ends normally).
+        perkActivationRepository.findByGameId(gameId)
+            .filter { it.perkCode == PERK_VOTE_INSIGHT && it.status == PerkActivationStatus.ACTIVE }
+            .map { it.userId }.takeIf { it.isNotEmpty() }
+            ?.let { perkActivationRepository.markTriggered(gameId, PERK_VOTE_INSIGHT, it) }
         val roleOf = players.associate { it.userId to it.role }
         perkActivationRepository.findByGameId(gameId)
-            .filter { it.status == PerkActivationStatus.ACTIVE && it.perkCode in KEPT_PERK_CODES }
+            .filter { it.status == PerkActivationStatus.ACTIVE && it.perkCode in KEPT_PERK_CODES && it.perkCode != PERK_VOTE_INSIGHT }
             .groupBy { it.perkCode }.values
             .forEach { holders ->
                 val (useless, inDraw) = holders.partition { a -> roleOf[a.userId]?.let { cardUseless(a.perkCode, it) } == true }

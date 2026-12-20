@@ -6,6 +6,7 @@ import com.werewolf.service.PERK_NIGHT1_CHECK_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_KNIFE_IMMUNITY
 import com.werewolf.service.PERK_NIGHT1_POISON_IMMUNITY
+import com.werewolf.service.PERK_VOTE_INSIGHT
 import com.werewolf.service.cardUseless
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -42,6 +43,7 @@ class CardUselessTest {
         // A new card fails here: decide for each role in [expected] whether it can ever help, then add it.
         assertThat(KEPT_PERK_CODES).containsExactlyInAnyOrder(
             PERK_NIGHT1_IMMUNITY, PERK_NIGHT1_KNIFE_IMMUNITY, PERK_NIGHT1_POISON_IMMUNITY, PERK_NIGHT1_CHECK_IMMUNITY,
+            PERK_VOTE_INSIGHT, // 本局VIP helps every role (owner 2026-12-20): never drawn, never VOID
         )
     }
 

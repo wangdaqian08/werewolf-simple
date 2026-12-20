@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>原型 · 道具背包</title>
+<title>原型 · 道具背包（含本局VIP）</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#ede8df;--paper:#f5f0e8;--card:#fff;--border:#ccc2b0;--border-l:#ddd6c6;--text:#1a140c;--muted:#8a7a65;--red:#b5251a;--gold:#a07830;--green:#2d6a3f}
@@ -83,14 +83,15 @@ body.nomark .new{outline:none}
 
 <div class="proto">
   <b>畫面</b>
-  <button data-screen="room">1 房間 · 道具</button><button data-screen="ready">2 準備前選道具</button><button data-screen="result">3 遊戲結束</button><button data-screen="account">4 我的賬戶</button>
+  <button data-screen="room">1 房間 · 道具</button><button data-screen="ready">2 準備前選道具</button><button data-screen="result">3 遊戲結束</button><button data-screen="account">4 我的賬戶</button><button data-screen="game">5 遊戲中（用了VIP卡）</button>
   <b>持有的道具</b>
-  <button data-bag="many">多張（免死1 免毒2 免查1）</button><button data-bag="one">一張（免毒1）</button><button data-bag="none">沒有</button>
+  <button data-bag="many">多張（免死1 免毒2 免查1 VIP1）</button><button data-bag="vip">只有本局VIP×1</button><button data-bag="one">一張（免毒1）</button><button data-bag="none">沒有</button>
   <b>房主設定 · 其他</b>
   <button data-perks="on">道具：開</button><button data-perks="off">道具：關</button>
+  <button data-coins="25">金幣 ◈25</button><button data-coins="300">金幣 ◈300</button>
   <button data-net="ok">網路：正常</button><button data-net="lost">網路：購買沒有回應</button>
   <span>｜</span>
-  <button id="markBtn" class="on">藍框 = 改動</button>
+  <button id="markBtn" class="on">藍框 = 這次改動（本局VIP）</button>
 </div>
 <div class="explain" id="explain"></div>
 
@@ -107,11 +108,13 @@ const CARDS = [
   { code: 'KNIFE', n: '首夜免刀', p: 30, d: '第一夜狼人的刀殺不死你。', night1: true },
   { code: 'POISON', n: '首夜免毒', p: 20, d: '第一夜女巫的毒殺不死你。', night1: true },
   { code: 'CHECK', n: '首夜免查', p: 20, d: '第一夜預言家查你，看不到結果。', night1: false },
+  { code: 'VIP', n: '本局VIP', p: 150, d: '這一局成為VIP：對局傾向 ＋ 超長發言時長。', night1: false },
 ]
-const BAGS = { many: { IMM: 1, POISON: 2, CHECK: 1 }, one: { POISON: 1 }, none: {} }
-const S = { screen: 'room', bag: 'many', perks: true, mark: true, ready: false, sheet: false, balance: 25, short: null, pickN1: undefined, pickCheck: undefined, bought: {}, net: 'ok', msg: null }
+const BAGS = { many: { IMM: 1, POISON: 2, CHECK: 1, VIP: 1 }, vip: { VIP: 1 }, one: { POISON: 1 }, none: {} }
+const S = { screen: 'room', bag: 'many', perks: true, mark: true, ready: false, sheet: false, balance: 25, short: null, pickN1: undefined, pickCheck: undefined, pickVip: undefined, bought: {}, net: 'ok', msg: null }
 const $ = (id) => document.getElementById(id)
-const N = (html) => `<div class="new">${html}</div>`
+const N = (html) => html // the previous round's marks
+const V = (html) => `<div class="new">${html}</div>` // this round: 本局VIP
 const bag = () => { const b = { ...BAGS[S.bag] }; for (const k in S.bought) b[k] = (b[k] || 0) + S.bought[k]; return b }
 const owned = (code) => (bag()[code] || 0) > 0
 const card = (code) => CARDS.find((c) => c.code === code)
@@ -119,13 +122,14 @@ const card = (code) => CARDS.find((c) => c.code === code)
 // default: the strongest first-night card I own; 免查 on if owned
 function defaults() {
   const n1 = CARDS.filter((c) => c.night1 && owned(c.code))[0]
-  return { n1: n1 ? n1.code : null, check: owned('CHECK') }
+  return { n1: n1 ? n1.code : null, check: owned('CHECK'), vip: owned('VIP') }
 }
 const pickN1 = () => (S.pickN1 === undefined ? defaults().n1 : S.pickN1)
 const pickCheck = () => (S.pickCheck === undefined ? defaults().check : S.pickCheck)
+const pickVip = () => (S.pickVip === undefined ? defaults().vip : S.pickVip)
 const usableCount = () => CARDS.filter((c) => owned(c.code)).length
 const usingText = () => {
-  const parts = [pickN1() && card(pickN1()).n, pickCheck() && '首夜免查'].filter(Boolean)
+  const parts = [pickN1() && card(pickN1()).n, pickCheck() && '首夜免查', pickVip() && '本局VIP'].filter(Boolean)
   return parts.length ? parts.join(' ＋ ') : '不使用道具'
 }
 
@@ -144,11 +148,12 @@ function room() {
   const b = bag()
   const rows = CARDS.map((c) => {
     const n = b[c.code] || 0
-    return `<div class="row ${S.perks ? '' : 'dim'}">
+    const row = `<div class="row ${S.perks ? '' : 'dim'}">
       <div class="info"><div class="nm">${c.n} · ◈${c.p}</div><div class="ds">${c.d}</div></div>
       <span class="cnt ${n ? '' : 'zero'}">×${n}</span>
       <button class="btn-buy" ${S.perks && !S.ready ? '' : 'disabled'} onclick="buy('${c.code}')">購買</button>
     </div>`
+    return c.code === 'VIP' ? V(row) : row
   }).join('')
   const short = S.short ? `<div class="short"><span>金幣不足，還差 ◈${S.short.need}</span><button class="btn-topup" onclick="alert('打開充值面板（PR #256）')">去充值</button></div>` : ''
   const msg = S.msg === 'done' ? `<div class="done">購買成功</div>`
@@ -184,11 +189,12 @@ function readySheet() {
       <span class="dot"></span><span style="flex:1"><b>${c.n}</b>${c.code === defaults().n1 ? '<span class="tag">預設</span>' : ''}
       ${c.code ? `<div class="taken">×${bag()[c.code]}</div>` : ''}</span></button>`
   }).join('')
-  const check = owned('CHECK') ? `<div class="sub" style="margin-top:4px">另外可加（不佔首夜卡名額）</div>
-    <button class="opt ${pickCheck() ? 'on' : ''}" onclick="S.pickCheck=${!pickCheck()};render()"><span class="box">${pickCheck() ? '✓' : ''}</span><span style="flex:1"><b>首夜免查</b><div class="taken">×${bag().CHECK}</div></span></button>` : ''
+  const check = owned('CHECK') ? `<button class="opt ${pickCheck() ? 'on' : ''}" onclick="S.pickCheck=${!pickCheck()};render()"><span class="box">${pickCheck() ? '✓' : ''}</span><span style="flex:1"><b>首夜免查</b><div class="taken">×${bag().CHECK}</div></span></button>` : ''
+  const vip = owned('VIP') ? V(`<button class="opt ${pickVip() ? 'on' : ''}" onclick="S.pickVip=${!pickVip()};render()"><span class="box">${pickVip() ? '✓' : ''}</span><span style="flex:1"><b>本局VIP</b><div class="taken">×${bag().VIP} · 對局傾向 ＋ 超長發言時長</div></span></button>`) : ''
+  const extra = n1.length && (owned('CHECK') || owned('VIP')) ? '<div class="sub" style="margin-top:4px">另外可加（不佔首夜卡名額）</div>' : ''
   return `<h2 class="serif">選擇本局道具</h2>
     <div class="sub">首夜卡（免死／免刀／免毒）一局只能用一張。別的玩家看不到你選了什麼。</div>
-    ${opts}${check}
+    ${n1.length ? opts : ''}${extra}${check}${vip}
     <button class="btn-gold" onclick="S.sheet=false;S.ready=true;render()">確認準備</button>`
 }
 
@@ -198,6 +204,7 @@ function result() {
     ${N(`<div class="res"><b class="serif" style="font-size:16px">本局道具</b>
       <div>首夜免刀：<span class="ok">救了你，已用掉</span></div>
       <div>首夜免查：<span class="back">沒有用上，下一局還能用</span></div>
+      ${V(`<div>本局VIP：<span class="ok">本局已生效，已用掉</span></div>`)}
       <div class="muted" style="font-size:12px">卡沒有起作用、沒有被抽中、遊戲被取消，都寫「沒有用上，下一局還能用」。</div></div>`)}
     <button class="btn-primary">再來一局</button>`
 }
@@ -208,33 +215,46 @@ function account() {
   return `<h1 class="title serif" style="font-size:28px">我的賬戶</h1>
     <div class="card"><div class="serif" style="font-size:18px">金幣</div><div class="serif" style="font-size:32px;color:var(--gold)">◈ ${S.balance}</div></div>
     ${N(`<div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="serif" style="font-size:18px">我的道具</div>
-      ${CARDS.map((c) => `<div class="ledger"><span>${c.n}</span><b>×${b[c.code] || 0}</b></div>`).join('')}
+      ${CARDS.map((c) => { const l = `<div class="ledger"><span>${c.n}</span><b>×${b[c.code] || 0}</b></div>`; return c.code === 'VIP' ? V(l) : l }).join('')}
       <div class="muted" style="font-size:12px">在房間裡購買和選擇使用。</div></div>`)}
     <div class="card"><div class="serif" style="font-size:18px">道具記錄</div>
       <div class="ledger" style="margin-top:8px"><span>首夜免毒 · 買入</span><span style="color:var(--red)">−20</span></div>
       <div class="ledger" style="margin-top:6px"><span>首夜免毒 · 已用掉（救了你）</span><span class="muted">—</span></div>
-      <div class="ledger" style="margin-top:6px"><span>首夜免查 · 沒有用上，保留</span><span class="muted">—</span></div></div>`
+      <div class="ledger" style="margin-top:6px"><span>首夜免查 · 沒有用上，保留</span><span class="muted">—</span></div>
+      ${V(`<div class="ledger" style="margin-top:6px"><span>本局VIP · 買入</span><span style="color:var(--red)">−150</span></div>
+      <div class="ledger" style="margin-top:6px"><span>本局VIP · 已用掉（本局已生效）</span><span class="muted">—</span></div>`)}</div>`
+}
+
+// ── 5 in game, with the VIP card ───────────────────────────────────────────
+function game() {
+  return `<div class="muted" style="font-size:13px">第 1 天 · 輪到你發言</div>
+    ${V(`<div class="card"><div class="sub">下一位發言</div><div class="serif" style="font-size:22px;color:var(--gold)">1號 · 你</div>
+      <div class="two" style="margin-top:10px"><button class="btn-gold">▶ 開始 1:15</button><button class="btn-gold">▶ 開始 3:00</button></div></div>`)}
+    ${V(`<div class="card"><b>他的對局傾向</b> <span class="tag">VIP專享</span><div class="sub" style="margin-top:6px">（已解鎖：直接看到每一輪投了誰、誰最常和他同票）</div></div>`)}
+    <div class="muted" style="font-size:12px">發言卡片和筆記頁的樣式不變（見 speech-countdown-prototype.html 四之二）。用了VIP卡的人一開局就是本局VIP，看不到鎖，不用再付錢。</div>`
 }
 
 // ── explanations ───────────────────────────────────────────────────────────
 const EXPLAIN = {
-  room: ['「背包」只是後台概念，玩家看不到這個詞。標題仍叫「道具」，每張卡只顯示「×N」和「購買」。', '購買成功：顯示「購買成功」；×N 和餘額是伺服器從資料庫查出的數字。已有的卡<b>不退款</b>，也不會被替換。', '購買沒有回應：頁面用同一個編號自動再送一次（不會重複扣款）。成功 →「購買成功」；被拒 → 顯示原因；再次沒有回應 →「網路不穩，無法確認是否購買成功。請重試，不會重複扣款。」，並重新讀取 ×N 和餘額。', '錢不夠：「金幣不足，還差 ◈N」+「去充值」（用 PR #256 的充值面板）。', '開局前，房間裡看不到別人選了什麼卡（刪掉現在的「已被 {名字} 啟用」）。', '房主關閉道具（上面切換）：沿用現有文字「本房間未開放道具」，所有「購買」按鈕變灰，準備時不彈出選擇。', '準備以後只有自己看到「本局使用：…」，取消準備才能改。'],
-  ready: ['點「準備」時彈出。沒有道具，或房主關閉了道具，就直接準備，不彈出。', '一張和多張用同一個面板。首夜卡單選（一局一張），預設選最強的一張並標「預設」；免查是另外的勾選。', '幾個人選了同一種卡也可以，不提示任何人。'],
-  result: ['開局時：選了同一種卡的人裡隨機抽一人。對身份沒用的卡（女巫的免毒、預言家的免查、狼美人的免刀）不參加抽籤，卡保留。免死、免刀、免毒是三種卡，各自抽。', '狼人的卡也有效：免刀擋自刀，免毒擋女巫的毒，免死兩樣都擋。', '救了你的卡：用掉，×N 減 1。', '沒起作用、沒被抽中、遊戲取消：卡保留，下一局還能用。沒被抽中的人在結束時才看到，和「沒起作用」是同一句話。'],
-  account: ['「我的賬戶」加「我的道具」：每種卡 ×N。', '道具記錄寫「買入 / 已用掉 / 沒有用上，保留」。'],
+  game: ['用了VIP卡：開局時就是本局VIP，和遊戲中買的一樣。', '別的玩家不知道誰是VIP。', '遊戲中沒用卡的人，還是可以在發言卡片或筆記頁買（150◈ 立刻扣，遊戲取消退金幣）。'],
+  room: ['<b>本局VIP</b> 是第五張卡：◈150，×N，和其他卡一樣買、一樣保留（藍框）。', '本局VIP 不抽籤：同一房間每個人都能用自己的卡。', '「背包」只是後台概念，玩家看不到這個詞。標題仍叫「道具」，每張卡只顯示「×N」和「購買」。', '購買成功：顯示「購買成功」；×N 和餘額是伺服器從資料庫查出的數字。已有的卡<b>不退款</b>，也不會被替換。', '購買沒有回應：頁面用同一個編號自動再送一次（不會重複扣款）。成功 →「購買成功」；被拒 → 顯示原因；再次沒有回應 →「網路不穩，無法確認是否購買成功。請重試，不會重複扣款。」，並重新讀取 ×N 和餘額。', '錢不夠：「金幣不足，還差 ◈N」+「去充值」（用 PR #256 的充值面板）。', '開局前，房間裡看不到別人選了什麼卡（刪掉現在的「已被 {名字} 啟用」）。', '房主關閉道具（上面切換）：沿用現有文字「本房間未開放道具」，所有「購買」按鈕變灰，準備時不彈出選擇。', '準備以後只有自己看到「本局使用：…」，取消準備才能改。'],
+  ready: ['<b>本局VIP</b> 是另外的勾選，和免查一樣：有卡就預設勾上，可以和一張首夜卡、免查一起用。', '點「準備」時彈出。沒有道具，或房主關閉了道具，就直接準備，不彈出。', '一張和多張用同一個面板。首夜卡單選（一局一張），預設選最強的一張並標「預設」；免查是另外的勾選。', '幾個人選了同一種卡也可以，不提示任何人。'],
+  result: ['<b>本局VIP</b>：遊戲正常結束就用掉，不管有沒有用 3 分鐘或看對局傾向（「本局已生效，已用掉」）。遊戲取消：卡回來，「沒有用上，下一局還能用」，不退金幣。', '開局時：選了同一種卡的人裡隨機抽一人。對身份沒用的卡（女巫的免毒、預言家的免查、狼美人的免刀）不參加抽籤，卡保留。免死、免刀、免毒是三種卡，各自抽。', '狼人的卡也有效：免刀擋自刀，免毒擋女巫的毒，免死兩樣都擋。', '救了你的卡：用掉，×N 減 1。', '沒起作用、沒被抽中、遊戲取消：卡保留，下一局還能用。沒被抽中的人在結束時才看到，和「沒起作用」是同一句話。'],
+  account: ['「我的賬戶」加「我的道具」：每種卡 ×N，現在多了本局VIP。', '道具記錄寫「買入 / 已用掉 / 沒有用上，保留」。本局VIP 用掉時寫「已用掉（本局已生效）」。'],
 }
-const QUESTIONS = '<li class="q">待你決定的規則見回覆中的列表。</li>'
+const QUESTIONS = ''
 
 function render() {
-  const screens = { room, ready: room, result, account }
+  const screens = { room, ready: room, result, account, game }
   $('screen').innerHTML = screens[S.screen]()
   $('footer').style.display = S.screen === 'room' || S.screen === 'ready' ? '' : 'none'
   $('footer').innerHTML = roomFooter()
   if (S.screen === 'ready' && !S.sheet && !S.ready) { if (S.perks && usableCount() > 0) S.sheet = true }
-  $('layer').innerHTML = S.sheet ? `<div class="mask" onclick="S.sheet=false;render()"></div><div class="sheet new">${readySheet()}</div>` : ''
+  $('layer').innerHTML = S.sheet ? `<div class="mask" onclick="S.sheet=false;render()"></div><div class="sheet">${readySheet()}</div>` : ''
   $('explain').innerHTML = `<ul>${EXPLAIN[S.screen].map((t) => `<li>${t}</li>`).join('')}${QUESTIONS}</ul>`
   document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('on', b.dataset.screen === S.screen))
   document.querySelectorAll('[data-bag]').forEach((b) => b.classList.toggle('on', b.dataset.bag === S.bag))
+  document.querySelectorAll('[data-coins]').forEach((b) => b.classList.toggle('on', Number(b.dataset.coins) === S.balance))
   document.querySelectorAll('[data-net]').forEach((b) => b.classList.toggle('on', b.dataset.net === S.net))
   document.querySelectorAll('[data-perks]').forEach((b) => b.classList.toggle('on', (b.dataset.perks === 'on') === S.perks))
 }
@@ -242,10 +262,11 @@ function render() {
 document.querySelector('.proto').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return
   const d = b.dataset
-  const reset = () => { S.ready = false; S.sheet = false; S.short = null; S.msg = null; S.pickN1 = undefined; S.pickCheck = undefined; S.bought = {}; S.balance = 25 }
+  const reset = () => { S.ready = false; S.sheet = false; S.short = null; S.msg = null; S.pickN1 = undefined; S.pickCheck = undefined; S.pickVip = undefined; S.bought = {} }
   if (d.screen) { S.screen = d.screen; reset() }
   if (d.bag) { S.bag = d.bag; reset() }
   if (d.perks) { S.perks = d.perks === 'on'; reset() }
+  if (d.coins) { S.balance = Number(d.coins); S.short = null; S.msg = null }
   if (d.net) { S.net = d.net; S.msg = null; S.short = null }
   if (b.id === 'markBtn') { S.mark = !S.mark; document.body.classList.toggle('nomark', !S.mark); b.classList.toggle('on', S.mark) }
   render()

@@ -138,9 +138,11 @@ Links:
 | two-at-once | The guards in the real schema; two buyers in one room | One payment and one row per player and game; two players of a room both hold it; other perks stay one per room | `BE/integration/FlywayMigrationsIntegrationTest.kt › V50 sells vote insight to many players of a room, once each, and keeps other perks one per room` |
 | teardown | The process dies between the payment and the purchase row | The next view writes the row from the ledger and unlocks; no second charge | `BE/integration/VoteInsightServiceIntegrationTest.kt › the process died after the payment - the next view writes the purchase row and unlocks, with no second charge` |
 | teardown | The same, and the game is cancelled before any view | The payment is paid back by settlement | `BE/integration/VoteInsightServiceIntegrationTest.kt › a cancelled game pays back a payment whose purchase row was never written` |
-| wrong-caller | Bought through the room perk buy | Refused; it is not a room card | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room perk buy does not sell vote insight` |
-| wrong-caller | Seen or chosen through the room | Not in the room view; choose is refused | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room view never lists a vote insight purchase, and the room cannot choose it` |
-| wrong-caller | The room perk catalog | The perk is not in it | `BE/integration/VoteInsightServiceIntegrationTest.kt › vote insight is not in the room catalog` |
+| rule | Bought through the room perk buy | A kept card (`OWNED`), not this game's VIP; one charge | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room perk buy sells 本局VIP as a card, not as this game's VIP` |
+| wrong-caller | Seen or chosen through the room | No holder in the room view; choose with no card is refused | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room view never lists a 本局VIP holder, and choose with no card is refused` |
+| rule | The room perk catalog | 本局VIP is in it | `BE/integration/VoteInsightServiceIntegrationTest.kt › 本局VIP is in the room catalog` |
+| rule | A 本局VIP card was chosen for this game | VIP from the start: the view is unlocked and an unlock charges nothing | `BE/integration/VoteInsightServiceIntegrationTest.kt › a 本局VIP card makes its holder this game's VIP with no payment in the game` |
+| rule | The game is cancelled: one player used a card, another bought during the game | The card comes back as a card; the purchase is paid back in coins | `BE/integration/VoteInsightServiceIntegrationTest.kt › a cancelled game gives a 本局VIP card back as a card, and an in-game purchase its coins` |
 | wrong-caller | The caller is not in the game | 403 on every endpoint | `BE/integration/controller/GameNotesControllerTest.kt › a user outside the game gets 403 on every endpoint` |
 | wrong-caller | The game is over | Refused; nothing is charged | `BE/integration/VoteInsightServiceIntegrationTest.kt › unlock on a finished game is refused and charges nothing` |
 | wrong-caller | The room has perks off | Refused; nothing is charged | `BE/integration/VoteInsightServiceIntegrationTest.kt › a room with perks off has no vote insight` |
@@ -433,7 +435,7 @@ Links:
 
 ## Perk cards (道具) — `backend/.../service/PerkService.kt` (`buy`, `choose`, `releaseForUser`, `onGameStart`), `PerkSettlementService.kt`
 
-Rule: a card is paid once, when it is bought, and stays the player's until it saves them. Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and 本局VIP keep their coin refunds.
+Rule: a card is paid once, when it is bought, and stays the player's until it saves them (a 本局VIP card: until a game it was chosen for ends normally). Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and a 本局VIP bought during the game keep their coin refunds.
 
 Lifecycle: one row per card in `perk_activations`. `OWNED` (no room) → `choose` makes it `ACTIVE` in a room → the game start binds it; a card that can never help its holder's role (`cardUseless`: 狼美人's 免刀, the witch's 免毒, the seer's 免查) becomes `VOID` even when it is the only one; when several other players chose the same card, one is drawn and the others become `VOID` (shown as in use until the game ends) → game end: `CONSUMED` if it saved the holder, else `RETURNED` plus a new `OWNED` row (price 0). A `VOID` card stays `VOID` (only `settled_at` is set), so the game review never counts it as a save; the account shows it as in use until settled, then as returned. A choice made again, a leave, a kick or the stale-room sweep puts an unbound card back to `OWNED`.
 
@@ -445,6 +447,7 @@ Links:
 - Text: perk descriptions in `V52` and `E2ePerkSeeder` (no more 「分配为狼人…退还」); `/help` section on perks; account status names `OWNED`/`RETURNED`.
 - Endpoints: `POST /api/room/perk/buy`, `POST /api/room/perk/choose`, `GET /api/perks/inventory`; `activate` and `withdraw` are removed.
 - Draw by role (owner 2026-12-19): the rule lives in `cardUseless` next to `KEPT_PERK_CODES`; `/help` line 「對你的身份沒用的卡…不參加抽籤，卡會保留。」; prototype `design/perk-backpack-prototype.html` result notes. No board-level rule (no witch or no seer in the game) and no exclusion for 免死.
+- 本局VIP card (owner 2026-12-20, prototype `design/perk-backpack-prototype.html`): the fifth code in `KEPT_PERK_CODES`, sold in the room at the in-game price; never drawn (every holder keeps it); marked at the deal, so a finished game uses it up; its holder is this game's VIP (`VoteInsightService.isVip` reads the bound row). Settlement tells it from an in-game purchase by the in-game payment (`VoteInsightService.paidInGame`): coins back for that one, a card back for the card.
 - 免查 "saved" its holder only when the night-1 seer check on them was blocked: `SeerHandler` marks the card at that moment (owner 2026-12-19); the deal never marks it. `/help` seal case 「第一夜預言家沒有查驗你」.
 
 | Kind | Case | Required behaviour | Proof |
@@ -474,7 +477,11 @@ Links:
 | wrong-caller | Buy or choose after the game started | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose after the game start are refused` |
 | wrong-caller | Another player looks at the room | No player's card is shown | `BE/integration/PerkServiceIntegrationTest.kt › the room view names no card holder` |
 | wrong-caller | A player who lost the draw reads their history during the game | The card shows as in use | `BE/integration/PerkServiceIntegrationTest.kt › a player who lost the draw sees the card in use until the game ends` |
-| wrong-caller | A 点将卡 or 本局VIP code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick and vote-insight codes` |
+| wrong-caller | A 点将卡 code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick codes` |
+| rule | A 本局VIP card | Bought in the room like the other cards; chosen together with one first-night card and 免查 | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP card - bought in the room, chosen with a first-night card and 免查` |
+| two-at-once | Several players of a room chose a 本局VIP card | No draw: each keeps it at the deal | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP cards - every holder keeps it at the deal, no draw` |
+| rule | A finished game, the 本局VIP card never used (no 3:00, no vote view) | Used up; one card less; no coins | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP card - used up when the game ends, even if never used` |
+| teardown | A cancelled game with a 本局VIP card | The card comes back; no coins | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP card - a cancelled game gives the card back and pays no coins` |
 | rule | The card saved its holder | Used up; one card less | `BE/integration/PerkServiceIntegrationTest.kt › a card that saved its holder is used up` |
 | rule | The card had no effect | It comes back after the game; no coins | `BE/integration/PerkServiceIntegrationTest.kt › a card that had no effect comes back after the game, with no coins` |
 | rule | 免查: the seer checks someone else on night 1 | The card comes back after the game; no coins | `BE/integration/PerkSettlementServiceIntegrationTest.kt › check immunity comes back when the seer checks someone else on night 1` |
@@ -485,6 +492,7 @@ Links:
 | rule | Only the seer chose 免查 | `VOID`, shown as in use, comes back; no check is blocked | `BE/integration/PerkServiceIntegrationTest.kt › only the seer chose 免查 - VOID, it comes back, and the seer's check is unaffected` |
 | rule | 狼美人 alone with 免刀 | `VOID` | `BE/integration/PerkServiceIntegrationTest.kt › 狼美人 alone with 免刀 - VOID` |
 | rule | 免死 on the witch | Stays in the draw (half of it still helps) | `BE/integration/PerkServiceIntegrationTest.kt › 免死 on the witch stays in the draw` |
+| rule | The room catalog | Fixed order 免死, 免刀, 免毒, 免查, 本局VIP | `BE/integration/PerkServiceIntegrationTest.kt › catalog lists the cards in a fixed order, 本局VIP last` |
 | rule | Every role × every card is classified | A new role fails the guard until it is classified | `BE/unit/service/CardUselessTest.kt › every role is classified for every kept card` |
 | rule | The holder is a wolf | The card stays live at the deal | `BE/integration/PerkServiceIntegrationTest.kt › a wolf's card stays live at the deal` |
 | rule | A wolf with 免刀 is knifed by the pack on night 1 | Survives; the card is used up | `BE/integration/NightImmunityIntegrationTest.kt › a wolf holding knife immunity survives a self-knife on night 1` |
@@ -521,6 +529,8 @@ Links:
 | wrong-caller | No cards | 準備 gets ready without the sheet | `FE/RoomViewPerks.test.ts › no cards: 準備 gets ready without the sheet` |
 | rule | One card | The same sheet, with that card chosen | `FE/RoomViewPerks.test.ts › one card: the same sheet, with that card chosen` |
 | rule | Several cards | The strongest first-night card and 免查 are chosen by default | `FE/RoomViewPerks.test.ts › several cards: the strongest first-night card and 免查 are chosen by default` |
+| rule | A 本局VIP card | A tick of its own with its two benefits (`perkSheet.vipGives`), on by default, sent with a first-night card and 免查 | `FE/RoomViewPerks.test.ts › 本局VIP is a tick of its own, on by default, chosen with a first-night card and 免查` |
+| rule | Only a 本局VIP card | Its tick alone, with no 「另外可加」 line | `FE/RoomViewPerks.test.ts › only a 本局VIP card: the sheet shows its tick alone` |
 | rule | Ready again after 取消準備 | The sheet starts from the earlier choice | `FE/RoomViewPerks.test.ts › ready again after 取消準備: the sheet starts from the earlier choice` |
 | rule | After ready | The panel shows this game's cards | `FE/RoomViewPerks.test.ts › after ready the panel shows this game's cards` |
 | rule | Counts | Each row shows ×N from the server, no holder names | `FE/RoomViewPerks.test.ts › each card shows how many I own and no holder` |
@@ -549,7 +559,7 @@ Links:
 
 ## This game's cards on the result page — `frontend/src/views/ResultView.vue`
 
-Rule: the block lists only my cards bound to this game, read from the server by game id (`GET /api/perks/my?gameId=N`, the caller's rows only): used → 「救了你，已用掉」; anything else → 「沒有用上，下一局還能用」.
+Rule: the block lists only my cards bound to this game, read from the server by game id (`GET /api/perks/my?gameId=N`, the caller's rows only): used → 「救了你，已用掉」 (本局VIP: 「本局已生效，已用掉」); anything else → 「沒有用上，下一局還能用」; a 本局VIP paid back in coins (bought during a cancelled game) shows no line.
 
 Links:
 
@@ -564,6 +574,7 @@ Links:
 | two-at-once | Two reads at once | Not possible | N/A — one read on mount |
 | wrong-caller | No card in this game | No block | `FE/ResultViewPerks.test.ts › no card in this game shows no block` |
 | rule | Used and returned cards | 「救了你，已用掉」 and 「沒有用上，下一局還能用」 | `FE/ResultViewPerks.test.ts › a used card and a returned card show their lines` |
+| rule | 本局VIP: used, a card back, coins paid back | 「本局已生效，已用掉」, 「沒有用上，下一局還能用」, no line | `FE/ResultViewPerks.test.ts › 本局VIP: used says 本局已生效, a card back says 下一局還能用, coins paid back show no line` |
 | rule | More than 50 newer rows in my history | This game's cards still show: they are read by game id | `FE/ResultViewPerks.test.ts › reads this game's cards from the server by game id, not from the newest history` |
 | rule | The server read by game id | That game's rows, even behind 50 newer ones; never another user's | `BE/integration/controller/PerkControllerTest.kt › GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's` |
 

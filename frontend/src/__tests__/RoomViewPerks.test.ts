@@ -72,12 +72,14 @@ const IMM = 'NIGHT1_IMMUNITY'
 const KNIFE = 'NIGHT1_KNIFE_IMMUNITY'
 const POISON = 'NIGHT1_POISON_IMMUNITY'
 const CHECK = 'NIGHT1_CHECK_IMMUNITY'
+const VIP = 'VOTE_INSIGHT'
 
 const CATALOG: Perk[] = [
   { perkCode: IMM, name: '首夜免死', description: 'knife and poison', priceCredits: 50 },
   { perkCode: KNIFE, name: '首夜免刀', description: 'knife', priceCredits: 30 },
   { perkCode: POISON, name: '首夜免毒', description: 'poison', priceCredits: 20 },
   { perkCode: CHECK, name: '首夜免查', description: 'check', priceCredits: 20 },
+  { perkCode: VIP, name: '本局VIP', description: 'vip', priceCredits: 150 },
 ]
 
 const inv = (owned: Record<string, number> = {}, chosen: string[] = []): PerkInventory => ({
@@ -574,6 +576,45 @@ describe('RoomView perk panel', () => {
     await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
     await flushPromises()
     expect(h.choosePerksMock).toHaveBeenCalledWith('1', [])
+  })
+
+  it('本局VIP is a tick of its own, on by default, chosen with a first-night card and 免查', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [CHECK]: 1, [VIP]: 1 }))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.get(`[data-testid="perk-opt-${VIP}"]`).attributes('role')).toBe('checkbox')
+    expect(checked(w, VIP)).toBe('true')
+    expect(checked(w, IMM)).toBe('true')
+    expect(w.get(`[data-testid="perk-opt-${VIP}"]`).text()).toContain(
+      '×1 · 對局傾向 ＋ 超長發言時長',
+    )
+
+    // Untick it, tick it again, untick: only its own tick changes.
+    await w.get(`[data-testid="perk-opt-${VIP}"]`).trigger('click')
+    await w.get(`[data-testid="perk-opt-${VIP}"]`).trigger('click')
+    expect(checked(w, VIP)).toBe('true')
+    await w.get(`[data-testid="perk-opt-${VIP}"]`).trigger('click')
+    expect(checked(w, VIP)).toBe('false')
+    expect(checked(w, CHECK)).toBe('true')
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledWith('1', [IMM, CHECK])
+  })
+
+  it('only a 本局VIP card: the sheet shows its tick alone', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [VIP]: 2 }))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid^="perk-opt-"]').map((o) => o.attributes('data-testid'))).toEqual(
+      [`perk-opt-${VIP}`],
+    )
+    expect(checked(w, VIP)).toBe('true')
+    expect(w.get('[data-testid="perk-sheet"]').text()).not.toContain('另外可加')
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledWith('1', [VIP])
   })
 
   it('ready again after 取消準備: the sheet starts from the earlier choice', async () => {

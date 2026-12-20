@@ -136,6 +136,10 @@ class VoteInsightService(
         return row.status == PerkActivationStatus.ACTIVE || row.status == PerkActivationStatus.CONSUMED
     }
 
+    /** [userId] paid for 本局VIP during game [gameId] (not with a card chosen in the room). */
+    fun paidInGame(gameId: Int?, userId: String): Boolean = gameId != null && creditTransactionRepository
+        .findFirstByUserIdAndGameIdAndTypeAndNote(userId, gameId, CreditTxType.PERK_SPEND, PERK_VOTE_INSIGHT) != null
+
     /** The price to become a VIP in this game now, or null when 本局VIP is not on sale here (perks off). */
     fun price(game: Game): Int? = perkFor(game)?.priceCredits
 
