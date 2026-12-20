@@ -567,6 +567,44 @@ describe('PlayerNotesSheet', () => {
     expect(w.get('[data-testid="note-vote-1"]').text()).toBe('當天投票：投 8號 Hu 付費專享')
   })
 
+  it('a day with two rounds labels each vote with its round and the note line lists both', async () => {
+    vi.mocked(gameService.getVoteInsight).mockResolvedValue({
+      ...UNLOCKED,
+      votes: {
+        u3: [
+          {
+            context: 'SHERIFF_ELECTION',
+            dayNumber: 1,
+            targetUserId: 'u8',
+            votedMe: false,
+            round: 1,
+          },
+          {
+            context: 'SHERIFF_ELECTION',
+            dayNumber: 1,
+            targetUserId: 'me',
+            votedMe: true,
+            round: 2,
+          },
+          { context: 'ELIMINATION', dayNumber: 1, targetUserId: 'u8', votedMe: false, round: 1 },
+          { context: 'ELIMINATION', dayNumber: 1, targetUserId: 'me', votedMe: true, round: 2 },
+        ],
+      },
+    })
+    const w = await open('u3', 3)
+
+    expect(w.get('[data-testid="note-vote-1"]').text()).toBe(
+      '當天投票：投 8號 Hu → 投了你 ● 付費專享',
+    )
+    await w.get('[data-testid="insight-toggle"]').trigger('click')
+    expect(w.findAll('[data-testid="insight-vote"]').map((v) => v.text())).toEqual([
+      '警長競選 · 第1輪投 8號 Hu',
+      '警長競選 · 第2輪投了你 ●',
+      '第1天 放逐 · 第1輪投 8號 Hu',
+      '第1天 放逐 · 第2輪投了你 ●',
+    ])
+  })
+
   it('locked: no vote is shown next to a note', async () => {
     const w = await open('u3', 3)
     expect(w.find('[data-testid="note-vote-1"]').exists()).toBe(false)

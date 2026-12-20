@@ -917,6 +917,8 @@ export interface SheriffElectionState {
   speakingOrder: string[] // userIds in order
   // Host-chosen speaking order direction (default ASC); set during SIGNUP
   currentSpeakerId?: string
+  /** Round 2 after a tie: the only candidates still in the race (also the speech order). Null in round 1. */
+  pkCandidates?: string[] | null
   hasPassed?: boolean // true if I chose to pass on signup
   myVote?: string // userId I voted for
   abstained?: boolean
@@ -980,6 +982,8 @@ export interface InsightVote {
   /** null = abstained */
   targetUserId: string | null
   votedMe: boolean
+  /** set only when that vote had two rounds (a tie, then a re-vote): 1 or 2 */
+  round?: number | null
 }
 
 /** 投票傾向 (paid): `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
@@ -1294,6 +1298,8 @@ export interface AbstainVoter {
 
 export interface VoteResultPayload {
   dayNumber: number
+  /** a re-vote followed this round (a tie or no votes) */
+  revote?: boolean
   tally: VoteResultTallyEntry[]
   eliminatedUserId: string | null
   eliminatedNickname: string | null
@@ -1321,6 +1327,8 @@ export interface IdiotRevealPayload {
 
 export interface SheriffResultPayload {
   dayNumber: number
+  /** a re-vote followed this round (a tie or no votes) */
+  revote?: boolean
   tally: VoteResultTallyEntry[]
   winnerUserId: string | null
   winnerNickname: string | null

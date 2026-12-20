@@ -6,7 +6,7 @@
  */
 import {expect, type Page, test} from '@playwright/test'
 import {type GameContext, setupGame} from './helpers/multi-browser'
-import {actName, type RoleName, sheriff} from './helpers/shell-runner'
+import {actName, type BotInfo, type RoleName, sheriff} from './helpers/shell-runner'
 import {verifyAllBrowsersPhase,} from './helpers/assertions'
 import {attachCompositeOnFailure, captureSnapshot} from './helpers/composite-screenshot'
 import {waitForCondition} from './helpers/state-polling'
@@ -384,13 +384,10 @@ test.describe('Sheriff election — multi-browser STOMP verification', () => {
     await expect(revealBtn).toBeEnabled({ timeout: 15_000 })
     await revealBtn.click()
 
-    // Backend transitions VOTING → RESULT (or TIED). Assert it.
+    // Every voter backed one candidate: one leader → RESULT. (A tie would open round 2.)
     await waitForCondition(
-        async () => {
-          const sub = await readSheriffSubPhase(ctx.hostPage, ctx.gameId)
-          return sub === 'RESULT' || sub === 'TIED'
-        },
-        'sheriff election RESULT/TIED reached after sheriff-reveal-result',
+        async () => (await readSheriffSubPhase(ctx.hostPage, ctx.gameId)) === 'RESULT',
+        'sheriff election RESULT reached after sheriff-reveal-result',
         15_000,
     )
 
@@ -435,3 +432,181 @@ test.describe('Sheriff election — multi-browser STOMP verification', () => {
     await captureSnapshot(ctx.pages, testInfo, 'sheriff-05-day-discussion')
   })
 })
+
+// ── Round 2: a tied election re-votes, as the exile vote does ─────────────────
+// One game per case. Three bots without a browser run; the five other bots vote by
+// script, the host abstains on the page. Round 1 ties A and B (C gets nothing): the
+// tied speak again, then only A and B can be voted for.
+
+interface Election {
+  subPhase?: string
+  pkCandidates?: string[] | null
+  currentSpeakerId?: string
+}
+
+async function readElection(page: Page, gameId: string): Promise<{ election: Election | null; sheriffId: string | null }> {
+  return page.evaluate(async (id: string) => {
+    const token = localStorage.getItem('jwt')
+    const res = await fetch(`/api/game/${id}/state`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) return { election: null, sheriffId: null }
+    const state = await res.json()
+    const sheriff = ((state?.players ?? []) as Array<{ userId: string; isSheriff: boolean }>).find((p) => p.isSheriff)
+    return { election: state?.sheriffElection ?? null, sheriffId: sheriff?.userId ?? null }
+  }, gameId)
+}
+
+/** Host abstains on the page, then reveals once every voter is in. */
+async function hostAbstainsAndReveals(game: GameContext): Promise<void> {
+  const abstain = game.hostPage.getByTestId('sheriff-abstain')
+  await abstain.waitFor({ state: 'visible', timeout: 10_000 })
+  await abstain.click()
+  const reveal = game.hostPage.getByTestId('sheriff-reveal-result')
+  await expect(reveal).toBeEnabled({ timeout: 15_000 })
+  await reveal.click()
+}
+
+/** voters[0..1] → a, voters[2..3] → b, voters[4] abstains (by script). */
+function splitVotes(voters: BotInfo[], a: BotInfo, b: BotInfo, room: string): void {
+  voters.slice(0, 2).forEach((v) => sheriff('vote', { player: actName(v), target: a.nick, room }))
+  voters.slice(2, 4).forEach((v) => sheriff('vote', { player: actName(v), target: b.nick, room }))
+  voters.slice(4).forEach((v) => sheriff('abstain', { player: actName(v), room }))
+}
+
+for (const outcome of ['elected', 'appointed'] as const) {
+  test.describe(`Sheriff tie round 2 — ${outcome}`, () => {
+    test.describe.configure({ mode: 'serial' })
+    test.setTimeout(process.env.CI ? 600_000 : 300_000)
+    let game: GameContext
+
+    test.beforeAll(async ({ browser }, testInfo) => {
+      testInfo.setTimeout(120_000)
+      game = await setupGame(browser, {
+        totalPlayers: 9,
+        hasSheriff: true,
+        sheriffSpeechOrder: 'HOST_DRAW',
+        roles: ['WEREWOLF', 'VILLAGER', 'SEER', 'WITCH', 'GUARD'] as RoleName[],
+        browserRoles: ['WEREWOLF', 'SEER', 'WITCH', 'GUARD', 'VILLAGER'] as RoleName[],
+      })
+    })
+
+    test.afterAll(async () => {
+      await game?.cleanup()
+    })
+
+    test.afterEach(async ({}, testInfo) => {
+      if (testInfo.status === 'failed' && game?.pages) await attachCompositeOnFailure(game.pages, testInfo)
+    })
+
+    test(
+      outcome === 'elected' ? 'tie → tie speeches → re-vote → elected' : 'tie → re-vote tie → host appoints',
+      async ({}, testInfo) => {
+        const wolfTargetSeat = (game.roleMap.VILLAGER ?? []).filter((b) => b.nick !== 'Host')[0]?.seat
+        expect(wolfTargetSeat, 'kit has a non-host villager').toBeDefined()
+        await driveMinimalNight1ViaDom(game, { wolfTargetSeat: wolfTargetSeat! })
+        await waitForCondition(
+            async () => (await readElection(game.hostPage, game.gameId)).election?.subPhase === 'SIGNUP',
+            'sheriff SIGNUP',
+            20_000,
+        )
+
+        // Candidates: three bots with no browser. Voters: the five other bots + the host.
+        const pageBotIds = new Set(Array.from(game.bots.values()).map((b) => b.userId))
+        const bots = game.allBots.filter((b) => b.nick !== 'Host')
+        const [a, b, c] = bots.filter((x) => !pageBotIds.has(x.userId)).sort((x, y) => x.seat - y.seat)
+        expect(c, 'three bots without a browser to run').toBeDefined()
+        const voters = bots.filter((x) => ![a, b, c].includes(x))
+        expect(voters).toHaveLength(5)
+        for (const cand of [a!, b!, c!]) sheriff('campaign', { player: actName(cand), room: game.roomCode })
+        for (const v of voters) sheriff('pass', { player: actName(v), room: game.roomCode })
+        sheriff('pass', { player: 'HOST', room: game.roomCode })
+        await waitForCondition(
+            async () => (await readElection(game.hostPage, game.gameId)).election?.subPhase === 'SPEECH',
+            'sheriff SPEECH',
+            15_000,
+        )
+        await advanceAllSheriffSpeeches(game.hostPage, game.gameId)
+        await waitForCondition(
+            async () => (await readElection(game.hostPage, game.gameId)).election?.subPhase === 'VOTING',
+            'round 1 vote opened',
+            15_000,
+        )
+
+        // Round 1: A 2, B 2, C 0 → a tie. Nobody is elected; A and B speak again.
+        splitVotes(voters, a!, b!, game.roomCode)
+        await hostAbstainsAndReveals(game)
+        await waitForCondition(
+            async () => {
+              const { election } = await readElection(game.hostPage, game.gameId)
+              return election?.subPhase === 'SPEECH' && (election.pkCandidates ?? []).length === 2
+            },
+            'round 2 tie speeches opened',
+            15_000,
+        )
+        const { election: r2, sheriffId: none } = await readElection(game.hostPage, game.gameId)
+        expect(r2?.pkCandidates).toEqual([a!.userId, b!.userId])
+        expect(r2?.currentSpeakerId).toBe(a!.userId)
+        expect(none).toBeNull()
+        for (const [, page] of Array.from(game.pages.entries())) {
+          await expect(page.getByTestId('sheriff-round2-banner')).toBeVisible({ timeout: 10_000 })
+        }
+        await expect(game.hostPage.getByTestId('sheriff-pk-speech-hint')).toBeVisible()
+        await captureSnapshot(game.pages, testInfo, `sheriff-tie-${outcome}-01-tie-speeches`)
+
+        // The tie speeches end; the re-vote opens by itself with only A and B on the ballot.
+        await advanceAllSheriffSpeeches(game.hostPage, game.gameId)
+        await waitForCondition(
+            async () => (await readElection(game.hostPage, game.gameId)).election?.subPhase === 'VOTING',
+            'round 2 re-vote opened',
+            15_000,
+        )
+        const voterPage = Array.from(game.bots.entries())
+            .filter(([role, bot]) => bot.nick !== 'Host' && game.pages.get(role) !== game.hostPage)
+            .map(([role]) => game.pages.get(role)!)[0]!
+        await expect(voterPage.getByTestId('sheriff-vote-row')).toHaveCount(2)
+
+        if (outcome === 'elected') {
+          voters.forEach((v) => sheriff('vote', { player: actName(v), target: b!.nick, room: game.roomCode }))
+          await hostAbstainsAndReveals(game)
+          await waitForCondition(
+              async () => (await readElection(game.hostPage, game.gameId)).election?.subPhase === 'RESULT',
+              're-vote elected one',
+              15_000,
+          )
+          expect((await readElection(game.hostPage, game.gameId)).sheriffId).toBe(b!.userId)
+        } else {
+          splitVotes(voters, a!, b!, game.roomCode)
+          await hostAbstainsAndReveals(game)
+          await waitForCondition(
+              async () => (await readElection(game.hostPage, game.gameId)).election?.subPhase === 'TIED',
+              're-vote tied again → host appoints',
+              15_000,
+          )
+          // Only A and B (tied in the re-vote) can be appointed.
+          const rows = game.hostPage.getByTestId('sheriff-appoint-row')
+          await expect(rows).toHaveCount(2)
+          await rows.nth(1).click()
+          await game.hostPage.getByTestId('sheriff-appoint').click()
+          await waitForCondition(
+              async () => (await readElection(game.hostPage, game.gameId)).election?.subPhase === 'RESULT',
+              'host appointed the sheriff',
+              15_000,
+          )
+          expect([a!.userId, b!.userId]).toContain((await readElection(game.hostPage, game.gameId)).sheriffId)
+        }
+        await expect(game.hostPage.getByTestId('sheriff-end-result')).toBeVisible({ timeout: 10_000 })
+        await captureSnapshot(game.pages, testInfo, `sheriff-tie-${outcome}-02-result`)
+
+        // 遊戲記錄 keeps both rounds: round 1's votes are not lost when the re-vote opens.
+        await game.hostPage.getByTestId('sheriff-end-result').click()
+        await game.hostPage.getByTestId('day-reveal-result').click({ timeout: 15_000 })
+        await game.hostPage.getByTestId('log-fab').click({ timeout: 15_000 })
+        const rounds = game.hostPage.getByTestId('log-sheriff-round')
+        await expect(rounds).toHaveCount(2, { timeout: 10_000 })
+        await expect(rounds.nth(0)).toContainText('第1輪')
+        await expect(rounds.nth(0)).toContainText('平票，進入第二輪')
+        await expect(rounds.nth(1)).toContainText('第2輪')
+        await captureSnapshot(game.pages, testInfo, `sheriff-tie-${outcome}-03-game-log`)
+      },
+    )
+  })
+}

@@ -62,7 +62,7 @@ class SheriffService(
         val playerMap = players.associateBy { it.userId }
 
         val speakingOrderIds = election.speakingOrder?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
-        val currentSpeakerId = speakingOrderIds.getOrNull(election.currentSpeakerIdx)
+        val currentSpeakerId = election.currentSpeechOrder().getOrNull(election.currentSpeakerIdx)
 
         val myVoteRecord = myPlayer?.let {
             voteRepository.findByGameIdAndVoteContextAndDayNumberAndVoterUserId(
@@ -72,7 +72,7 @@ class SheriffService(
         val myCandidate = candidates.firstOrNull { it.userId == myPlayer?.userId }
 
         val result = if (election.subPhase == ElectionSubPhase.RESULT || election.subPhase == ElectionSubPhase.TIED) {
-            buildResult(gameId, game, candidates, userMap, playerMap)
+            buildResult(gameId, game, candidates.filter { inRound(election, it.userId) }, userMap, playerMap)
         } else null
 
         // allVoted: every eligible player (alive, not a SPEECH-quitter) has cast a vote
@@ -132,6 +132,8 @@ class SheriffService(
             "decisionProgress" to decisionProgress,
             "speakingOrder" to speakingOrderIds,
             "currentSpeakerId" to currentSpeakerId,
+            // Round 2 (after a tie): the only candidates who can still be voted for. Null in round 1.
+            "pkCandidates" to election.pkCandidateUserIds?.let { election.pkCandidates() },
             // hasPassed: player explicitly chose not to run (QUIT but was never in the speaking order)
             "hasPassed" to (myCandidate?.status == CandidateStatus.QUIT && !speakingOrderIds.contains(myPlayer?.userId)),
             "myVote" to myVoteRecord?.targetUserId,
@@ -313,7 +315,7 @@ class SheriffService(
     fun advanceToNextSpeaker(context: GameContext, election: SheriffElection) {
         hostTimerService.cancel(context.gameId)
 
-        val order = election.speakingOrder?.split(",") ?: emptyList()
+        val order = election.currentSpeechOrder()
         val candidates = sheriffCandidateRepository.findByElectionId(election.id ?: error("Election has no ID"))
         val candidateStatusMap = candidates.associateBy { it.userId }.mapValues { it.value.status }
 
@@ -348,7 +350,7 @@ class SheriffService(
     /** The candidate whose turn it is to speak, or null (not in SPEECH, order not drawn yet). */
     fun currentSpeakerId(election: SheriffElection): String? {
         if (election.subPhase != ElectionSubPhase.SPEECH || election.currentSpeakerIdx == NO_SPEAKER) return null
-        return election.speakingOrder?.split(",")?.filter { it.isNotBlank() }?.getOrNull(election.currentSpeakerIdx)
+        return election.currentSpeechOrder().getOrNull(election.currentSpeakerIdx)
     }
 
     private fun revealResult(request: GameActionRequest, context: GameContext): GameActionResult {
@@ -378,8 +380,11 @@ class SheriffService(
                     gameRepository.save(context.game)
                     broadcastAfterCommit(context.gameId,
                         DomainEvent.PhaseChanged(context.gameId, GamePhase.DAY_DISCUSSION, DaySubPhase.RESULT_HIDDEN.name))
+                } else if (election.pkCandidateUserIds == null) {
+                    // Nobody voted in round 1: the re-vote opens at once, for every running candidate.
+                    openRevote(election, runningIds, speak = false, votes, tally, context)
                 } else {
-                    // Running candidates exist but got zero votes → TIED → host appoints
+                    // Nobody voted in the re-vote either → TIED → host appoints
                     election.subPhase = ElectionSubPhase.TIED
                     sheriffElectionRepository.save(election)
                     broadcastAfterCommit(context.gameId,
@@ -411,7 +416,10 @@ class SheriffService(
             // Schedule auto-advance to day discussion (60s)
             // Sheriff is shown on the RESULT screen until the host clicks
             // 显示结果 (SHERIFF_END_RESULT) — no auto-timer.
+        } else if (election.pkCandidateUserIds == null) {
+            openRevote(election, topCandidates, speak = true, votes, tally, context)
         } else {
+            // A second tie: the host appoints one of the candidates tied in the re-vote.
             election.subPhase = ElectionSubPhase.TIED
             sheriffElectionRepository.save(election)
             broadcastAfterCommit(context.gameId,
@@ -419,6 +427,29 @@ class SheriffService(
         }
         return GameActionResult.Success()
     }
+
+    /**
+     * Round 1 ended with no winner, as the exile vote's first tie: it is logged with no winner and
+     * its votes are deleted. The tied candidates speak again in seat order ([speak]), then the same
+     * voters vote again, only for them. Nobody voted at all: no speeches, the re-vote opens at once.
+     */
+    private fun openRevote(
+        election: SheriffElection, pool: Collection<String>, speak: Boolean,
+        votes: List<Vote>, tally: Map<String, Int>, context: GameContext,
+    ) {
+        actionLogService.recordSheriffResult(context.gameId, context.game.dayNumber, null, votes, tally, revote = true)
+        voteRepository.deleteAll(votes)
+        election.pkCandidateUserIds = pool.sortedBy { context.playerById(it)?.seatIndex ?: Int.MAX_VALUE }.joinToString(",")
+        election.subPhase = if (speak) ElectionSubPhase.SPEECH else ElectionSubPhase.VOTING
+        election.currentSpeakerIdx = 0
+        sheriffElectionRepository.save(election)
+        broadcastAfterCommit(context.gameId,
+            DomainEvent.PhaseChanged(context.gameId, GamePhase.SHERIFF_ELECTION, election.subPhase.name))
+    }
+
+    /** In round 2 only the re-vote's candidates are still in the race; in round 1 everyone is. */
+    private fun inRound(election: SheriffElection, userId: String): Boolean =
+        election.pkCandidateUserIds == null || userId in election.pkCandidates()
 
     private fun appoint(request: GameActionRequest, context: GameContext): GameActionResult {
         if (request.actorUserId != context.game.hostUserId)
@@ -432,6 +463,8 @@ class SheriffService(
         val candidates = sheriffCandidateRepository.findByElectionId(election.id ?: error("Election has no ID"))
         if (candidates.none { it.userId == targetUserId && it.status == CandidateStatus.RUNNING })
             return GameActionResult.Rejected("Target is not a running candidate")
+        if (!inRound(election, targetUserId))
+            return GameActionResult.Rejected("Target was not in the re-vote")
         // A real tie: only the tied leaders. Zero votes: any running candidate.
         val priorVotes = voteRepository.findByGameIdAndVoteContextAndDayNumber(
             context.gameId, VoteContext.SHERIFF_ELECTION, context.game.dayNumber,
@@ -530,7 +563,7 @@ class SheriffService(
     /** The only candidate still running, or null when there are more (or none). */
     private fun soleRunner(election: SheriffElection): String? =
         sheriffCandidateRepository.findByElectionId(election.id ?: error("Election has no ID"))
-            .filter { it.status == CandidateStatus.RUNNING }.map { it.userId }.singleOrNull()
+            .filter { it.status == CandidateStatus.RUNNING && inRound(election, it.userId) }.map { it.userId }.singleOrNull()
 
     /**
      * One candidate left (only one ran, or the rest quit): elected at once — no speech
@@ -571,6 +604,8 @@ class SheriffService(
         val candidate = sheriffCandidateRepository.findByElectionId(electionId)
             .firstOrNull { it.userId == request.actorUserId }
             ?: return GameActionResult.Rejected("Not a candidate")
+        if (!inRound(election, request.actorUserId))
+            return GameActionResult.Rejected("Only a tied candidate can withdraw now")
 
         val wasSpeaking = currentSpeakerId(election) == request.actorUserId
         candidate.status = CandidateStatus.QUIT
@@ -624,7 +659,7 @@ class SheriffService(
     private fun endCampaignIfNoneRunning(context: GameContext, election: SheriffElection): Boolean {
         val electionId = election.id ?: error("Election has no ID")
         // If no running candidates remain in the speaking order, skip to night
-        val speakingOrderIds = election.speakingOrder?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+        val speakingOrderIds = election.currentSpeechOrder()
         val allCandidates = sheriffCandidateRepository.findByElectionId(electionId)
         val anyRunningLeft = allCandidates.any { it.status == CandidateStatus.RUNNING && speakingOrderIds.contains(it.userId) }
         if (!anyRunningLeft) {
@@ -670,6 +705,8 @@ class SheriffService(
             return GameActionResult.Rejected("Cannot vote for yourself")
         if (candidates.none { it.userId == targetUserId && it.status == CandidateStatus.RUNNING })
             return GameActionResult.Rejected("Target is not a running candidate")
+        if (!inRound(election, targetUserId))
+            return GameActionResult.Rejected("Target is not in the re-vote")
 
         upsertVote(context.gameId, context.game.dayNumber, request.actorUserId, targetUserId)
         broadcastVotingUpdate(context.gameId)

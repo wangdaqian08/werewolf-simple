@@ -68,7 +68,7 @@ class VoteInsightUnlockRefundTest {
             on { findById(PERK_VOTE_INSIGHT) } doReturn Optional.of(Perk(PERK_VOTE_INSIGHT, "n", "d", 150))
         }
         return VoteInsightService(
-            perks, activations, games, players, mock(), mock(), mock(), wallet, ledger,
+            perks, activations, games, players, mock(), mock(), mock(), wallet, ledger, mock(),
             mock(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS),
         )
     }

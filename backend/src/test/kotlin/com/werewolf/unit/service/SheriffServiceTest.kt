@@ -67,7 +67,11 @@ class SheriffServiceTest {
         subPhase: ElectionSubPhase = ElectionSubPhase.SIGNUP,
         speakingOrder: String? = null,
         currentSpeakerIdx: Int = 0,
-    ) = SheriffElection(gameId = gameId, subPhase = subPhase, speakingOrder = speakingOrder, currentSpeakerIdx = currentSpeakerIdx).also {
+        pkCandidateUserIds: String? = null,
+    ) = SheriffElection(
+        gameId = gameId, subPhase = subPhase, speakingOrder = speakingOrder, currentSpeakerIdx = currentSpeakerIdx,
+        pkCandidateUserIds = pkCandidateUserIds,
+    ).also {
         val f = SheriffElection::class.java.getDeclaredField("id"); f.isAccessible = true; f.set(it, electionId)
     }
 
@@ -737,7 +741,7 @@ class SheriffServiceTest {
     // ── Group 4: revealResult() empty votes / all-abstain ────────────────────────
 
     @Test
-    fun `revealResult - all abstain with running candidates transitions to TIED`() {
+    fun `revealResult - all abstain in round 1 opens the re-vote at once for every running candidate`() {
         val candA = "cand:001"
         val candB = "cand:002"
         val electionObj = election(subPhase = ElectionSubPhase.VOTING)
@@ -762,11 +766,14 @@ class SheriffServiceTest {
         val result = sheriffService.handle(req, ctx)
 
         assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
-        assertThat(electionObj.subPhase).isEqualTo(ElectionSubPhase.TIED)
+        assertThat(electionObj.subPhase).isEqualTo(ElectionSubPhase.VOTING)
+        assertThat(electionObj.pkCandidateUserIds).isEqualTo("$candA,$candB")
+        verify(voteRepository).deleteAll(votes)
+        verify(actionLogService).recordSheriffResult(gameId, 1, null, votes, emptyMap(), true)
 
         val captor = argumentCaptor<DomainEvent>()
         verify(stompPublisher).broadcastGame(eq(gameId), captor.capture())
-        assertThat((captor.firstValue as DomainEvent.PhaseChanged).subPhase).isEqualTo(ElectionSubPhase.TIED.name)
+        assertThat((captor.firstValue as DomainEvent.PhaseChanged).subPhase).isEqualTo(ElectionSubPhase.VOTING.name)
     }
 
     @Test
@@ -795,9 +802,9 @@ class SheriffServiceTest {
     }
 
     @Test
-    fun `revealResult - no votes with running candidates transitions to TIED`() {
+    fun `revealResult - no votes in the re-vote transitions to TIED`() {
         val candA = "cand:001"
-        val electionObj = election(subPhase = ElectionSubPhase.VOTING, speakingOrder = candA)
+        val electionObj = election(subPhase = ElectionSubPhase.VOTING, speakingOrder = candA, pkCandidateUserIds = candA)
         val ctx = context(election = electionObj)
         // No votes cast
         whenever(voteRepository.findByGameIdAndVoteContextAndDayNumber(
@@ -1092,10 +1099,41 @@ class SheriffServiceTest {
     }
 
     @Test
-    fun `revealResult - transitions to TIED when multiple candidates share the top vote count`() {
+    fun `revealResult - a first tie opens the tie speeches for the tied candidates, nobody elected`() {
         val candA = "cand:001"
         val candB = "cand:002"
         val electionObj = election(subPhase = ElectionSubPhase.VOTING)
+        val ctx = context(election = electionObj, players = listOf(player(hostId, 0), player(guestId, 1), player(candB, 2), player(candA, 3)))
+        val votes = listOf(
+            Vote(gameId = gameId, voteContext = VoteContext.SHERIFF_ELECTION, dayNumber = 1,
+                voterUserId = guestId, targetUserId = candA),
+            Vote(gameId = gameId, voteContext = VoteContext.SHERIFF_ELECTION, dayNumber = 1,
+                voterUserId = hostId, targetUserId = candB),
+        )
+        whenever(voteRepository.findByGameIdAndVoteContextAndDayNumber(
+            gameId, VoteContext.SHERIFF_ELECTION, 1
+        )).thenReturn(votes)
+        whenever(sheriffElectionRepository.save(any<SheriffElection>())).thenAnswer { it.arguments[0] }
+
+        val result = sheriffService.handle(GameActionRequest(gameId, hostId, ActionType.SHERIFF_REVEAL_RESULT), ctx)
+
+        assertThat(result).isInstanceOf(GameActionResult.Success::class.java)
+        assertThat(electionObj.subPhase).isEqualTo(ElectionSubPhase.SPEECH)
+        assertThat(electionObj.pkCandidateUserIds).isEqualTo("$candB,$candA") // seat order
+        assertThat(electionObj.currentSpeakerIdx).isEqualTo(0)
+        assertThat(electionObj.electedSheriffUserId).isNull()
+        assertThat(ctx.game.sheriffUserId).isNull()
+        verify(voteRepository).deleteAll(votes)
+        val captor = argumentCaptor<DomainEvent>()
+        verify(stompPublisher).broadcastGame(eq(gameId), captor.capture())
+        assertThat((captor.firstValue as DomainEvent.PhaseChanged).subPhase).isEqualTo(ElectionSubPhase.SPEECH.name)
+    }
+
+    @Test
+    fun `revealResult - a tie in the re-vote transitions to TIED`() {
+        val candA = "cand:001"
+        val candB = "cand:002"
+        val electionObj = election(subPhase = ElectionSubPhase.VOTING, pkCandidateUserIds = "$candA,$candB")
         val ctx = context(election = electionObj)
         // Each candidate receives exactly 1 vote → tied
         val votes = listOf(

@@ -263,10 +263,10 @@ class SheriffElectionEdgeCaseIntegrationTest {
         assertThat(game.sheriffUserId).isEqualTo(g3.userId)
     }
 
-    // ── Case 1.b: All abstain → TIED → host appoints ─────────────────────────
+    // ── Case 1.b: All abstain → re-vote at once → all abstain again → TIED → host appoints ──
 
     @Test
-    fun `sheriff election - all abstain creates TIED state, host appoints sheriff`() {
+    fun `sheriff election - all abstain twice (round 1 and the re-vote) creates TIED state, host appoints sheriff`() {
         val (players, roomId) = setupSheriffRoom("EC1b")
         val host = players[0]; val g1 = players[1]; val g2 = players[2]; val g3 = players[3]
         val g4 = players[4]; val g5 = players[5]
@@ -292,7 +292,14 @@ class SheriffElectionEdgeCaseIntegrationTest {
         assertThat(action(g4.token, gameId, "SHERIFF_ABSTAIN").statusCode).isEqualTo(HttpStatus.OK)
         assertThat(action(g5.token, gameId, "SHERIFF_ABSTAIN").statusCode).isEqualTo(HttpStatus.OK)
 
-        // Host reveals result → TIED (running candidates exist but no one voted for them)
+        // Round 1 with no votes: no speeches, the re-vote opens at once for every running candidate.
+        assertThat(action(host.token, gameId, "SHERIFF_REVEAL_RESULT").statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase).isEqualTo(ElectionSubPhase.VOTING)
+        listOf(host, g4, g5).forEach {
+            assertThat(action(it.token, gameId, "SHERIFF_ABSTAIN").statusCode).isEqualTo(HttpStatus.OK)
+        }
+
+        // The re-vote has no votes either → TIED (host appoints)
         assertThat(action(host.token, gameId, "SHERIFF_REVEAL_RESULT").statusCode).isEqualTo(HttpStatus.OK)
 
         val tiedElection = sheriffElectionRepository.findByGameId(gameId).orElseThrow()

@@ -36,6 +36,8 @@ import {
   MOCK_ROOM_AS_HOST,
   MOCK_SHERIFF_RESULT,
   MOCK_SHERIFF_TIED,
+  MOCK_SHERIFF_REVOTE_SPEECH,
+  MOCK_SHERIFF_REVOTE,
   MOCK_SHERIFF_SIGNUP,
   MOCK_SHERIFF_SPEECH_AUDIENCE,
   MOCK_SHERIFF_SPEECH_CANDIDATE,
@@ -151,6 +153,8 @@ const SHERIFF_PRESETS: Record<string, SheriffElectionState> = {
   VOTING_WITH_HOST_CANDIDATE: MOCK_SHERIFF_VOTING_WITH_HOST_CANDIDATE,
   RESULT: MOCK_SHERIFF_RESULT,
   TIED: MOCK_SHERIFF_TIED,
+  REVOTE_SPEECH: MOCK_SHERIFF_REVOTE_SPEECH,
+  REVOTE: MOCK_SHERIFF_REVOTE,
 }
 
 // The speech card and its countdown are added to every state that leaves the mock.
@@ -671,6 +675,7 @@ export function setupMocks() {
     available: true,
     unlocked: mockInsightUnlocked,
     price: 150,
+    // shortcut: kept at 1 (the votes below have 3 rounds) so the /help shot of the locked view stays; fix it with the next help-screenshots run.
     rounds: 1,
     votes: mockInsightUnlocked
       ? Object.fromEntries(
@@ -682,6 +687,21 @@ export function setupMocks() {
                 dayNumber: 1,
                 targetUserId: mockGameState.players[i % 3 === 0 ? 0 : 1]?.userId ?? null,
                 votedMe: i % 3 === 0,
+              },
+              // Day 2 was a tie, then a PK re-vote: both rounds are kept.
+              {
+                context: 'ELIMINATION',
+                dayNumber: 2,
+                targetUserId: mockGameState.players[3]?.userId ?? null,
+                votedMe: false,
+                round: 1,
+              },
+              {
+                context: 'ELIMINATION',
+                dayNumber: 2,
+                targetUserId: mockGameState.players[5]?.userId ?? null,
+                votedMe: false,
+                round: 2,
               },
             ],
           ]),

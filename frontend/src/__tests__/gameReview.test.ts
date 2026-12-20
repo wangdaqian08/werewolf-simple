@@ -541,7 +541,8 @@ describe('GameReview', () => {
       '警長4號 Sia 當選',
       '放逐平票，無人出局（狼人倒鉤）',
       'PK9號 Val〔村民〕 被投出',
-      '警長無警長',
+      // A sheriff entry with no winner is a first-round tie: a second round follows.
+      '警長平票，進入第二輪',
     ])
     expect(tally(wrapper)).toEqual([
       '4號〔預言家〕 2票 ← 5,6 out',

@@ -271,10 +271,12 @@ const threats = computed(() =>
     return player ? [{ player, count: x.count }] : []
   }),
 )
-/** His exile vote on that day, as text; empty when it is locked or he cast none. */
+/** His exile vote(s) on that day, as text, both rounds of a tie; empty when locked or he cast none. */
 function voteOnDay(dayNumber: number) {
-  const v = targetVotes.value.find((x) => x.context === 'ELIMINATION' && x.dayNumber === dayNumber)
-  return v ? voteText(v) : ''
+  return targetVotes.value
+    .filter((x) => x.context === 'ELIMINATION' && x.dayNumber === dayNumber)
+    .map(voteText)
+    .join(' → ')
 }
 const earlierNotes = computed(() =>
   notes.value
@@ -305,9 +307,11 @@ function voteClass(v: InsightVote) {
 }
 
 function voteLabel(v: InsightVote) {
-  return v.context === 'SHERIFF_ELECTION'
-    ? t('notes.sheriffVote')
-    : t('notes.exileVote', { n: v.dayNumber })
+  const label =
+    v.context === 'SHERIFF_ELECTION'
+      ? t('notes.sheriffVote')
+      : t('notes.exileVote', { n: v.dayNumber })
+  return v.round ? `${label} · ${t('log.round', { n: v.round })}` : label
 }
 
 watch(notes, (list) => emit('noted', [...new Set(list.map((n) => n.targetUserId))]))

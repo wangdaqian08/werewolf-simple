@@ -549,6 +549,34 @@ export const MOCK_SHERIFF_TIED: SheriffElectionState = {
   },
 }
 
+// Round 2 after a tie: Alice (u2) and Tom (u6) tied, Bob (u3) ran but is out of the tie.
+const REVOTE_CANDIDATES: SheriffElectionState['candidates'] = [
+  { userId: 'u2', nickname: 'Alice', avatar: '😊', status: 'RUNNING' },
+  { userId: 'u3', nickname: 'Bob', avatar: '🎭', status: 'RUNNING' },
+  { userId: 'u6', nickname: 'Tom', avatar: '🐯', status: 'RUNNING' },
+]
+
+export const MOCK_SHERIFF_REVOTE_SPEECH: SheriffElectionState = {
+  subPhase: 'SPEECH',
+  timeRemaining: 0,
+  candidates: REVOTE_CANDIDATES,
+  speakingOrder: ['u2', 'u3', 'u6'],
+  pkCandidates: ['u2', 'u6'],
+  currentSpeakerId: 'u2',
+  canVote: true,
+}
+
+export const MOCK_SHERIFF_REVOTE: SheriffElectionState = {
+  subPhase: 'VOTING',
+  timeRemaining: 0,
+  candidates: REVOTE_CANDIDATES,
+  speakingOrder: ['u2', 'u3', 'u6'],
+  pkCandidates: ['u2', 'u6'],
+  canVote: true,
+  allVoted: false,
+  voteProgress: { voted: 3, total: 8 },
+}
+
 // 混血兒 (u1) with Alice (u2, a wolf) as 榜樣.
 const MIXED_BLOOD_MENTOR_SEAT = { userId: 'u2', seatIndex: 2, nickname: 'Alice' }
 const MIXED_BLOOD_NO_MENTOR: NonNullable<GameState['mixedBlood']> = {
@@ -1280,6 +1308,71 @@ export const MOCK_ACTION_LOG: ActionLogEntry[] = [
     }),
     targetUserId: 'u5',
     createdAt: '2024-01-01T12:00:00Z',
+  },
+  // Day 2: a tie, then the PK re-vote — the drawer shows both rounds.
+  {
+    id: 3,
+    eventType: 'VOTE_RESULT',
+    message: JSON.stringify({
+      dayNumber: 2,
+      tally: [
+        {
+          userId: 'u4',
+          nickname: 'Dave',
+          seatIndex: 4,
+          votes: 2,
+          voters: [
+            { userId: 'u1', nickname: 'You', seatIndex: 1 },
+            { userId: 'u2', nickname: 'Bob', seatIndex: 2 },
+          ],
+        },
+        {
+          userId: 'u6',
+          nickname: 'Frank',
+          seatIndex: 6,
+          votes: 2,
+          voters: [
+            { userId: 'u4', nickname: 'Dave', seatIndex: 4 },
+            { userId: 'u7', nickname: 'Grace', seatIndex: 7 },
+          ],
+        },
+      ],
+      eliminatedUserId: null,
+      eliminatedNickname: null,
+      eliminatedSeatIndex: null,
+      abstainCount: 0,
+      abstainVoters: [],
+      revote: true,
+    }),
+    targetUserId: null,
+    createdAt: '2024-01-02T12:00:00Z',
+  },
+  {
+    id: 4,
+    eventType: 'VOTE_RESULT',
+    message: JSON.stringify({
+      dayNumber: 2,
+      tally: [
+        {
+          userId: 'u6',
+          nickname: 'Frank',
+          seatIndex: 6,
+          votes: 3,
+          voters: [
+            { userId: 'u1', nickname: 'You', seatIndex: 1 },
+            { userId: 'u2', nickname: 'Bob', seatIndex: 2 },
+            { userId: 'u7', nickname: 'Grace', seatIndex: 7 },
+          ],
+        },
+      ],
+      eliminatedUserId: 'u6',
+      eliminatedNickname: 'Frank',
+      eliminatedSeatIndex: 6,
+      abstainCount: 0,
+      abstainVoters: [],
+    }),
+    targetUserId: 'u6',
+    createdAt: '2024-01-02T12:05:00Z',
   },
 ]
 
