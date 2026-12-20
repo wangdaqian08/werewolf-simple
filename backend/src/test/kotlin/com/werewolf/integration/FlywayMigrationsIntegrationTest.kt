@@ -625,7 +625,7 @@ class FlywayMigrationsIntegrationTest {
 
     @Test
     fun `V55 renames 投票倾向 to 本局VIP and keeps its code, price and purchases`() {
-        flyway("54").migrate()
+        flyway("53").migrate() // the last migration before V55 on main (V54 comes with PR #269)
         sql {
             exec("INSERT INTO users (user_id, nickname) VALUES ('host', 'host')")
             exec("INSERT INTO rooms (room_id, room_code, host_user_id, total_players) VALUES (1, '101', 'host', 6)")
