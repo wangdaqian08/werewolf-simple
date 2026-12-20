@@ -287,6 +287,22 @@
         }}
       </div>
 
+      <!-- Who has voted, who has not, who does not vote: for every player (same as the day vote) -->
+      <template v-if="election.voterIds">
+        <VoteCountChip
+          class="sheriff-vote-count"
+          :voted="election.votedPlayerIds?.length ?? 0"
+          :total="election.voterIds.length"
+        />
+        <VoteStatusGrid
+          class="sheriff-vote-grid"
+          :players="players ?? []"
+          :my-user-id="myUserId"
+          :voted-player-ids="election.votedPlayerIds"
+          :voter-ids="election.voterIds"
+        />
+      </template>
+
       <div class="spacer" />
       <div class="action-footer">
         <!-- Already voted / abstained — locked state -->
@@ -339,14 +355,6 @@
 
         <template v-if="isHost">
           <div class="host-divider" />
-          <div v-if="election.voteProgress" class="vote-progress-label">
-            {{
-              $t('sheriff.voteProgress', {
-                voted: election.voteProgress.voted,
-                total: election.voteProgress.total,
-              })
-            }}
-          </div>
           <button
             class="btn btn-primary"
             data-testid="sheriff-reveal-result"
@@ -598,6 +606,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import Avatar from '@/components/Avatar.vue'
 import ActionMenu from '@/components/ActionMenu.vue'
 import SpeechCard from '@/components/SpeechCard.vue'
+import VoteCountChip from '@/components/VoteCountChip.vue'
+import VoteStatusGrid from '@/components/VoteStatusGrid.vue'
 import LanguageToggle from '@/components/LanguageToggle.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
 import type {
@@ -1210,12 +1220,16 @@ const phaseChipLabel = computed(() => {
   text-align: center;
 }
 
-/* Vote progress label */
-.vote-progress-label {
-  font-size: 0.6875rem;
-  color: var(--muted);
-  text-align: center;
-  letter-spacing: 0.05em;
+/* The vote status spans the page like the day vote's (its own padding sets the edge). */
+.sheriff-vote-count,
+.sheriff-vote-grid {
+  margin: 0 -1.25rem;
+}
+.sheriff-vote-count {
+  padding-bottom: 0;
+}
+.sheriff-vote-grid {
+  flex: none;
 }
 
 /* Self-row (cannot select self) */

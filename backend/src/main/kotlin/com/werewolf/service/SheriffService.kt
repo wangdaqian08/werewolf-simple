@@ -84,9 +84,10 @@ class SheriffService(
         }.map { it.userId }.toSet().intersect(alivePlayerIds)
         val totalAlivePlayers = alivePlayerIds.size
         val eligibleVoterCount = totalAlivePlayers - ineligibleIds.size
-        val submittedVoteCount = voteRepository.findByGameIdAndVoteContextAndDayNumber(
+        val submittedVotes = voteRepository.findByGameIdAndVoteContextAndDayNumber(
             gameId, VoteContext.SHERIFF_ELECTION, game.dayNumber
-        ).size
+        )
+        val submittedVoteCount = submittedVotes.size
         val autoCountedVoters = ineligibleIds.size
         // allVoted is true when all eligible voters have submitted a vote (including voluntary abstains).
         // If eligibleVoterCount == 0 (all alive players are ineligible), voting is trivially complete.
@@ -147,6 +148,10 @@ class SheriffService(
             // voteProgress: ineligible voters (RUNNING candidates + speech-quitters) count as auto-voted
             "voteProgress" to mapOf("voted" to submittedVoteCount + autoCountedVoters, "total" to totalAlivePlayers),
             "result" to result,
+            // Public while the vote is open: who has voted or abstained (ids only, never a target),
+            // and who may vote in this round (the same players allVoted waits for).
+            "votedPlayerIds" to submittedVotes.map { it.voterUserId }.takeIf { election.subPhase == ElectionSubPhase.VOTING },
+            "voterIds" to (alivePlayerIds - ineligibleIds).toList().takeIf { election.subPhase == ElectionSubPhase.VOTING },
         )
     }
 

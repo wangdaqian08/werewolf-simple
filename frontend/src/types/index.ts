@@ -935,6 +935,9 @@ export interface SheriffElectionState {
   canVote?: boolean // false if I quit campaign
   allVoted?: boolean // true when every eligible player has voted (host uses this to show Reveal button)
   voteProgress?: { voted: number; total: number } // how many eligible players have voted so far
+  /** VOTING only: who has voted or abstained (ids, never a target) and who may vote this round. */
+  votedPlayerIds?: string[] | null
+  voterIds?: string[] | null
   result?: {
     sheriffId: string
     sheriffNickname: string
@@ -1071,6 +1074,7 @@ export interface VotingState {
   votedPlayerIds?: string[] // userIds of players who have cast a vote (public, no target revealed)
   votesSubmitted?: number // how many players have cast a vote (shown before reveal)
   totalVoters?: number // total players eligible to vote
+  voterIds?: string[] | null // VOTING / RE_VOTING: who may vote this round (public); null when no vote is open
   pkCandidates?: string[] // RE_VOTING: the tied players; only they can be voted
   tally?: VoteTally[] // per-player vote counts — hidden until tallyRevealed
   abstainVoters?: VoteVoter[]

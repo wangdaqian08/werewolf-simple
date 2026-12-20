@@ -377,6 +377,122 @@ button.seat{cursor:pointer}
     <tr><td>自爆後</td><td class="off">無</td><td>進入黑夜</td><td class="off">無</td></tr>
     <tr><td>平票發言</td><td>同上</td><td>同上；沒有投票和公布結果</td><td class="off">無，沒有投票按鈕</td></tr>
   </table>
+
+  <h2>七、投票狀態：誰投了、誰還沒投，所有人都看到</h2>
+  <style>
+  /* section 七 only. The seat colours copy PlayerSlot: slot-ready / slot-alive / slot-waiting / slot-dead. */
+  .vs .chip{display:inline-flex;align-items:center;gap:6px;margin:0 16px 8px;background:var(--paper);border:1px solid var(--border-l);border-radius:16px;padding:4px 10px;font-size:12px;color:var(--muted)}
+  .vs .chip b{color:var(--text)}
+  .vs .chip i{font-style:normal;color:var(--border)}
+  .vs .vgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 14px 10px}
+  .vs .vseat{position:relative;min-height:62px;border-radius:6px;padding:6px 2px;text-align:center;font-size:11px;overflow:hidden}
+  .vs .vseat b{display:block;font-size:13px}
+  .vs .s-ready{background:rgba(45,106,63,.12);border:1px solid rgba(45,106,63,.4);color:var(--green)}
+  .vs .s-alive{background:var(--card);border:1px solid var(--border-l);color:var(--text)}
+  .vs .s-waiting{background:var(--bg);border:1px solid var(--border-l);color:var(--muted)}
+  .vs .s-dead{background:var(--paper);border:1px solid var(--border-l);opacity:.45;color:var(--text)}
+  .vs .s-dead::after{content:'✕';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(26,20,12,.55);color:#fff;font-size:20px;font-weight:700}
+  .vs .s-me{position:absolute;top:2px;right:3px;font-size:9px;color:#fff;background:var(--red);border-radius:999px;padding:0 4px}
+  .vs .cands{margin:0 16px 8px;display:flex;flex-direction:column;gap:6px}
+  .vs .cand{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--card);border:1px solid var(--border-l);border-radius:8px;font-size:14px}
+  .vs .cand.sel{border-color:var(--gold);background:var(--gold-soft)}
+  .vs .lbl{margin:0 16px 4px;font-size:12px;color:var(--muted)}
+  .vs .voted-badge{text-align:center;padding:10px;color:var(--green);font-weight:700}
+  .vs .legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted);margin:4px 0}
+  .vs .legend span{display:inline-flex;align-items:center;gap:4px}
+  .vs .legend .vseat{min-height:0;width:16px;height:16px;padding:0}
+  .vs .legend .s-dead::after{font-size:11px}
+  </style>
+  <div class="vs">
+  <p>兩個畫面用同一個座位區：<b>同樣的顏色、同樣的「x / y 已投票」</b>。投給誰、有沒有棄票，揭曉之前誰都看不到：棄票和投票一樣是綠色。</p>
+  <div class="legend">
+    <span><i class="vseat s-ready"></i>綠：已投票（含棄票）</span>
+    <span><i class="vseat s-alive"></i>白：還沒投</span>
+    <span><i class="vseat s-waiting"></i>灰：本輪不投票 <span class="off">（新，建議）</span></span>
+    <span><i class="vseat s-dead"></i>✕：出局</span>
+  </div>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="vsRoles">
+    <button data-role="voter">投票的玩家（4號 / 2號）</button>
+    <button data-role="cand">候選人 / PK 台上（7號 / 5號）</button>
+    <button data-role="host">房主（1號，也投票）</button>
+    <button data-role="dead">出局的玩家（9號）</button>
+  </div>
+  <div class="ctl-label">演示</div>
+  <div class="ctl">
+    <button id="vsVote">我投票</button>
+    <button id="vsAbstain">我棄票</button>
+    <button id="vsOther">別人投一票</button>
+    <button id="vsRound" aria-pressed="false">白天：第二輪重投</button>
+    <button id="vsReset">重來</button>
+  </div>
+  <p class="cap">警長投票（候選人 2、7、11 號；5 號發言時退水；9 號被房主宣布出局）</p>
+  <div class="phone"><div class="screen short" id="vsSheriff"></div></div>
+  <p class="cap">白天放逐投票（4、9 號昨晚出局；第二輪時 5、8 號在 PK 台上）</p>
+  <div class="phone"><div class="screen short" id="vsDay"></div></div>
+  <table class="m" style="margin-top:10px">
+    <tr><th>情況</th><th>誰看到</th><th>中文</th><th>English</th></tr>
+    <tr><td>警長投票、白天投票、白天重投，揭曉之前</td><td>所有人（投票的人、候選人、房主、出局的人、旁觀者）</td><td>座位區；「3 / 7 已投票」</td><td>seat grid; "3 / 7 voted"</td></tr>
+    <tr><td>某人投了票或棄了票</td><td>所有人</td><td>他的座位變綠（棄票也是綠）</td><td>their seat turns green (an abstention too)</td></tr>
+    <tr><td>本輪不投票：警長候選人、發言時退水的人、PK 台上的人、已翻牌白癡</td><td>所有人</td><td>座位灰色，沒有字 <span class="off">（新，建議）</span>；白癡另有 🃏</td><td>grey seat, no words (new, proposed); idiot keeps 🃏</td></tr>
+    <tr><td>出局的人</td><td>所有人</td><td>座位 ✕（和現在白天一樣）</td><td>seat ✕ (as the day vote today)</td></tr>
+    <tr><td>警長投票，房主</td><td>房主</td><td>上面的「x / y 已投票」；揭曉按鈕旁原來的「5/8 已投票」<span class="strike">去掉</span>（它把候選人算成已投，和白天的數不一樣）</td><td>"x / y voted" above; the old "5/8 voted" next to Reveal is removed</td></tr>
+    <tr><td>白天 PK 發言中（還不能投票）</td><td>所有人</td><td>沒有計數，座位不變色（和現在一樣）</td><td>no count, no seat colours (as today)</td></tr>
+    <tr><td>揭曉之後</td><td>所有人</td><td>和現在一樣：白天顯示誰投了誰；警長進入結果畫面</td><td>as today</td></tr>
+  </table>
+  </div>
+  <script>
+  (() => {
+    const N = ['阿明','大雄','靜香','胖虎','小明','阿強','小美','老王','阿花','志明','春嬌','小傑'];
+    const SH = { cands:[2, 7, 11], quit:[5], dead:[9] };      // sheriff vote
+    const DAY = { dead:[4, 9], pk:[5, 8] };                   // day vote
+    let role = 'voter', round2 = false, sh, day;
+    const reset = () => { sh = { voted:[3, 10] }; day = { voted:[3, 6, 10] }; round2 = false; };
+    const meOf = (stage) => role === 'host' ? 1 : role === 'dead' ? 9 : role === 'cand' ? (stage === 'sh' ? 7 : 5) : (stage === 'sh' ? 4 : 2);
+    const sheriffVoters = () => N.map((_, i) => i + 1).filter(s => !SH.dead.includes(s) && !SH.cands.includes(s) && !SH.quit.includes(s));
+    const dayVoters = () => N.map((_, i) => i + 1).filter(s => !DAY.dead.includes(s) && !(round2 && DAY.pk.includes(s)));
+    const deadIn = (stage) => stage === 'sh' ? SH.dead : DAY.dead;
+    // the one shared rule: dead → ✕; voted → green; may vote → white; else grey
+    const cls = (s, voters, voted, dead) => dead.includes(s) ? 's-dead' : voted.includes(s) ? 's-ready' : voters.includes(s) ? 's-alive' : 's-waiting';
+    const grid = (voters, voted, dead, me) => `<div class="chip"><b>${voted.length}</b><i>/</i><b>${voters.length}</b>已投票</div>
+      <div class="vgrid">${N.map((n, i) => { const s = i + 1; return `<div class="vseat ${cls(s, voters, voted, dead)}"><b>${s}號</b>${n}${s === me ? '<span class="s-me">我</span>' : ''}</div>`; }).join('')}</div>`;
+    function footer(stage, voters, voted, me){
+      const dead = deadIn(stage).includes(me);
+      let f;
+      if (dead) f = `<button class="btn btn-secondary" disabled>投票已禁用</button>`;
+      else if (!voters.includes(me)) f = `<button class="btn btn-secondary" disabled>${stage === 'sh' ? '候選人不參與投票' : '你在PK臺上，本輪不能投票'}</button>`;
+      else if (voted.includes(me)) f = stage === 'sh' ? `<div class="voted-badge">✓ 已投票 — 小美</div>` : `<button class="btn btn-secondary">取消投票</button>`;
+      else f = `<div class="row"><button class="btn btn-gold">${stage === 'sh' ? '確認投票' : '投票'}</button><button class="btn btn-secondary" style="flex:0 0 76px">${stage === 'sh' ? '棄票' : '棄權'}</button></div>`;
+      if (role === 'host') f += `<button class="btn btn-primary" ${voted.length >= voters.length ? '' : 'disabled'}>${stage === 'sh' ? '揭曉結果' : '公佈結果'}</button>`;
+      return `<footer class="footer">${f}</footer>`;
+    }
+    function draw(){
+      document.querySelectorAll('#vsRoles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.role === role));
+      document.getElementById('vsRound').setAttribute('aria-pressed', round2);
+      let me = meOf('sh'), v = sheriffVoters();
+      document.getElementById('vsSheriff').innerHTML = `<header class="hdr"><div class="pill">警長投票</div><span class="lang">EN</span></header>
+        <div class="lbl">演講結束，選出你心中的警長。</div><div class="lbl">候選人 (3)</div>
+        <div class="cands">${SH.cands.map(c => `<div class="cand ${c === 7 && sh.voted.includes(me) && role !== 'cand' ? 'sel' : ''}"><span>${c}號 · ${N[c-1]}</span><span class="off">候選人</span></div>`).join('')}</div>
+        <div class="lbl">5號 發言時退出競選，失去投票權</div>
+        ${grid(v, sh.voted, SH.dead, me)}${footer('sh', v, sh.voted, me)}`;
+      me = meOf('day'); v = dayVoters();
+      document.getElementById('vsDay').innerHTML = `<header class="hdr"><div class="pill">第 2 天<span class="sep">·</span>投票階段</div><span class="lang">EN</span></header>
+        ${round2 ? `<div class="banner gold"><span>🔁 第二輪投票 <b>· PK：5號 · 8號</b></span></div>` : ''}
+        ${grid(v, day.voted, DAY.dead, me)}${footer('day', v, day.voted, me)}`;
+    }
+    const act = (fn) => () => { fn(); draw(); };
+    const castMine = () => { for (const [st, stage, voters] of [[sh, 'sh', sheriffVoters()], [day, 'day', dayVoters()]]) { const me = meOf(stage); if (voters.includes(me) && !st.voted.includes(me)) st.voted.push(me); } };
+    document.getElementById('vsVote').onclick = act(castMine);
+    document.getElementById('vsAbstain').onclick = act(castMine);   // an abstention looks exactly like a vote
+    document.getElementById('vsOther').onclick = act(() => {
+      for (const [st, stage, voters] of [[sh, 'sh', sheriffVoters()], [day, 'day', dayVoters()]]) { const next = voters.find(s => !st.voted.includes(s) && s !== meOf(stage) && s !== 1); if (next) st.voted.push(next); }
+    });
+    document.getElementById('vsRound').onclick = act(() => { round2 = !round2; day.voted = round2 ? [3] : [3, 6, 10]; });
+    document.getElementById('vsReset').onclick = act(reset);
+    document.getElementById('vsRoles').addEventListener('click', e => { if (e.target.dataset.role) { role = e.target.dataset.role; draw(); } });
+    reset(); draw();
+  })();
+  </script>
 </div>
 
 <script>

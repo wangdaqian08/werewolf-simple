@@ -172,8 +172,8 @@ test('vote count shows and Reveal Result enables after Give Up Vote', async ({ p
   await goToSheriffSignup(page)
   await page.evaluate(() => (window as any).__debug.sheriffPhase('VOTING'))
 
-  // Vote progress label shows X/Y 已投票 (X/Y voted in English)
-  await expect(page.getByText(/\d+\/\d+ (?:已投票|voted)/i)).toBeVisible()
+  // The shared vote count shows "x / y 已投票" (the same chip as the day vote)
+  await expect(page.getByTestId('vote-count')).toHaveText(/2\s*\/\s*6/)
 
   // Reveal Result is visible but disabled (not all voted)
   const revealBtn = page.getByRole('button', { name: /(?:揭曉結果|Reveal Result)/i })
@@ -189,6 +189,28 @@ test('vote count shows and Reveal Result enables after Give Up Vote', async ({ p
 
   // Reveal Result is now enabled
   await expect(revealBtn).toBeEnabled()
+})
+
+// ── Vote status for all: who has voted, who has not, who does not vote ───────
+// Mock VOTING: u2 quit in the speech, u6 runs, u4 is dead; u3 and u7 have voted.
+
+test('every player sees who has voted in the sheriff vote; an abstention looks like a vote', async ({
+  page,
+}) => {
+  await goToSheriffSignup(page)
+  await page.evaluate(() => (window as any).__debug.sheriffPhase('VOTING'))
+
+  const seat = (n: number) => page.getByTestId('vote-status-grid').locator(`[data-seat="${n}"]`)
+  await expect(seat(3)).toHaveClass(/slot-ready/)
+  await expect(seat(7)).toHaveClass(/slot-ready/)
+  await expect(seat(1)).toHaveClass(/slot-alive/)
+  await expect(seat(2)).toHaveClass(/slot-waiting/) // quit in the speech: no vote
+  await expect(seat(6)).toHaveClass(/slot-waiting/) // candidate: no vote
+  await expect(seat(4)).toHaveClass(/slot-dead/)
+
+  await page.getByTestId('sheriff-abstain').click()
+  await expect(seat(1)).toHaveClass(/slot-ready/)
+  await expect(page.getByTestId('vote-count')).toHaveText(/6\s*\/\s*6/)
 })
 
 // ── Test 6: abstaining clears previously selected candidate ──────────────────
@@ -349,7 +371,7 @@ test('debug panel Voting and Tied buttons open those sheriff sub-phases', async 
   await page.getByTestId('debug-sheriff-voting').click()
   await expect(wrap).toHaveAttribute('data-phase-sub', 'VOTING')
   await expect(page.getByTestId('sheriff-reveal-result')).toBeVisible()
-  await expect(page.getByText(/0\/8 (已投票|voted)/)).toBeVisible()
+  await expect(page.getByTestId('vote-count')).toHaveText(/2\s*\/\s*6/)
 
   await page.getByTestId('debug-sheriff-tied').click()
   await expect(wrap).toHaveAttribute('data-phase-sub', 'TIED')

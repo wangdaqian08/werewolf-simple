@@ -1097,7 +1097,6 @@ export default {
     tiedAppoint: 'Tie — the host appoints the sheriff',
     tieRound2: 'Tie — round 2',
     voteForfeited: 'Vote forfeited',
-    voteProgress: '{voted}/{total} voted',
     voted: '✓ Voted — {name}',
     votedMark: 'VOTED ✓',
     waitingForHost: 'Waiting for host…',

@@ -1029,6 +1029,65 @@ class SheriffServiceTest {
         assertThat(vp["total"]).isEqualTo(3)
     }
 
+    // ── Group 6b: buildState() — vote status for all (who voted, who may vote) ──
+
+    private val candA = "cand:A"
+    private val candB = "cand:B"
+    private val quitter = "quit:001"
+    private val deadId = "dead:001"
+    private val voterId = "voter:001"
+
+    private fun sheriffVote(voter: String, target: String?) =
+        Vote(gameId = gameId, voteContext = VoteContext.SHERIFF_ELECTION, dayNumber = 1, voterUserId = voter, targetUserId = target)
+
+    /** Two running candidates, one speech-quitter, one dead player, three voters (host, guest, voter). */
+    private fun statusState(sub: ElectionSubPhase, votes: List<Vote>, viewer: GamePlayer): Map<String, Any?> {
+        val candidates = listOf(
+            SheriffCandidate(electionId = electionId, userId = candA, status = CandidateStatus.RUNNING),
+            SheriffCandidate(electionId = electionId, userId = candB, status = CandidateStatus.RUNNING),
+            SheriffCandidate(electionId = electionId, userId = quitter, status = CandidateStatus.QUIT),
+        )
+        setupBuildState(election(subPhase = sub, speakingOrder = "$candA,$candB,$quitter"), candidates, votes, viewer)
+        val players = listOf(
+            player(hostId, 0), player(guestId, 1), player(candA, 2), player(candB, 3),
+            player(quitter, 4), player(deadId, 5).also { it.alive = false }, player(voterId, 6),
+        )
+        return sheriffService.buildState(gameId, game(), viewer, players)
+    }
+
+    @Test
+    fun `buildState VOTING - votedPlayerIds lists who voted or abstained, voterIds who may vote`() {
+        val state = statusState(ElectionSubPhase.VOTING,
+            listOf(sheriffVote(guestId, candA), sheriffVote(voterId, null)), player(candB, 3))
+
+        @Suppress("UNCHECKED_CAST")
+        assertThat(state["votedPlayerIds"] as List<String>).containsExactlyInAnyOrder(guestId, voterId)
+        // Not the candidates, not the speech-quitter, not the dead.
+        @Suppress("UNCHECKED_CAST")
+        assertThat(state["voterIds"] as List<String>).containsExactlyInAnyOrder(hostId, guestId, voterId)
+    }
+
+    @Test
+    fun `buildState - outside VOTING there is no vote status`() {
+        for (sub in listOf(ElectionSubPhase.SIGNUP, ElectionSubPhase.SPEECH)) {
+            val state = statusState(sub, emptyList(), player(hostId, 0))
+            assertThat(state["votedPlayerIds"]).describedAs(sub.name).isNull()
+            assertThat(state["voterIds"]).describedAs(sub.name).isNull()
+        }
+    }
+
+    @Test
+    fun `buildState VOTING - another player's state is the same whether a voter picked A, picked B or abstained`() {
+        val states = listOf(candA, candB, null).map { target ->
+            statusState(ElectionSubPhase.VOTING, listOf(sheriffVote(voterId, target)), player(hostId, 0))
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        assertThat(states[0]["votedPlayerIds"] as List<String>).containsExactly(voterId)
+        assertThat(states[1]).isEqualTo(states[0])
+        assertThat(states[2]).isEqualTo(states[0])
+    }
+
     // ── Group 7: buildState() / buildResult() — QUIT candidates excluded ───────
 
     @Test

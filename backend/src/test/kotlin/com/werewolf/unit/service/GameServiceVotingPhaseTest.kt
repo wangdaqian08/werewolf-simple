@@ -209,6 +209,57 @@ class GameServiceVotingPhaseTest {
         assertThat(voting["votesSubmitted"]).isEqualTo(2)
     }
 
+    // ── Vote status for all: who may vote this round ─────────────────────────
+
+    private fun votingStateFor(game: Game, players: List<GamePlayer>, votes: List<Vote>, viewer: String): Map<String, Any?> {
+        setupGameAndPlayers(game, players, players.map { user(it.userId, it.userId) })
+        whenever(voteRepository.findByGameIdAndVoteContextAndDayNumber(gameId, VoteContext.ELIMINATION, day)).thenReturn(votes)
+        whenever(eliminationHistoryRepository.findByGameIdAndDayNumber(gameId, day)).thenReturn(Optional.empty())
+        return votingResult(gameService.getGameState(gameId, viewer))
+    }
+
+    @Test
+    fun `vote status - voterIds lists who may vote this round - not the dead, not a revealed idiot`() {
+        val players = listOf(
+            player(hostId, 0), player("u2", 1),
+            player("u3", 2).also { it.alive = false },
+            player("u4", 3, PlayerRole.IDIOT).also { it.canVote = false; it.idiotRevealed = true },
+        )
+        val voting = votingStateFor(game(), players, emptyList(), "u3")
+
+        assertThat(voting["voterIds"] as List<String>).containsExactlyInAnyOrder(hostId, "u2")
+    }
+
+    @Test
+    fun `vote status - RE_VOTING voterIds leaves out the PK candidates`() {
+        val players = listOf(player(hostId, 0), player("u1", 1), player("u2", 2), player("u3", 3))
+        val g = game(VotingSubPhase.RE_VOTING.name).also { it.pkCandidateUserIds = "u1,u2" }
+        val voting = votingStateFor(g, players, emptyList(), "u3")
+
+        assertThat(voting["voterIds"] as List<String>).containsExactlyInAnyOrder(hostId, "u3")
+    }
+
+    @Test
+    fun `vote status - no voterIds while no vote is open (PK speeches, after the reveal)`() {
+        val players = listOf(player(hostId, 0), player("u1", 1), player("u2", 2))
+        for (sub in listOf(VotingSubPhase.PK_SPEECH, VotingSubPhase.VOTE_RESULT)) {
+            val g = game(sub.name).also { it.pkCandidateUserIds = "u1,u2" }
+            assertThat(votingStateFor(g, players, emptyList(), hostId)["voterIds"]).describedAs(sub.name).isNull()
+        }
+    }
+
+    @Test
+    fun `vote status - before the reveal, another player's state is the same whether a voter picked A, picked B or abstained`() {
+        val players = listOf(player(hostId, 0), player("u1", 1), player("u2", 2), player("u3", 3))
+        val states = listOf("u1", "u2", null).map { target ->
+            votingStateFor(game(), players, listOf(vote("u3", target)), hostId)
+        }
+
+        assertThat(states[0]["votedPlayerIds"] as List<String>).containsExactly("u3")
+        assertThat(states[1]).isEqualTo(states[0])
+        assertThat(states[2]).isEqualTo(states[0])
+    }
+
     // ── Tally ────────────────────────────────────────────────────────────────
 
     @Test

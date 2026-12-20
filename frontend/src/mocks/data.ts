@@ -444,7 +444,10 @@ export const MOCK_SHERIFF_VOTING: SheriffElectionState = {
   speakingOrder: ['u2', 'u6'],
   canVote: true,
   allVoted: false,
-  voteProgress: { voted: 0, total: 8 },
+  voteProgress: { voted: 4, total: 8 },
+  // u2 quit in the speech, u6 runs, u4 is dead: six voters, two have voted
+  votedPlayerIds: ['u3', 'u7'],
+  voterIds: ['u1', 'u3', 'u5', 'u7', 'u8', 'u9'],
 }
 
 // Host (u1) quit campaign during SPEECH — canVote=false, allVoted=false
@@ -460,7 +463,9 @@ export const MOCK_SHERIFF_VOTING_HOST_QUIT: SheriffElectionState = {
   speakingOrder: ['u1', 'u2', 'u6'],
   canVote: false,
   allVoted: false,
-  voteProgress: { voted: 1, total: 8 },
+  voteProgress: { voted: 4, total: 8 },
+  votedPlayerIds: ['u3'],
+  voterIds: ['u3', 'u5', 'u7', 'u8', 'u9'],
 }
 
 // u1 (host) is a running candidate in VOTING — tests self-vote prevention
@@ -474,7 +479,9 @@ export const MOCK_SHERIFF_VOTING_WITH_HOST_CANDIDATE: SheriffElectionState = {
   speakingOrder: ['u1', 'u6'],
   canVote: true,
   allVoted: false,
-  voteProgress: { voted: 0, total: 8 },
+  voteProgress: { voted: 2, total: 8 },
+  votedPlayerIds: [],
+  voterIds: ['u2', 'u3', 'u5', 'u7', 'u8', 'u9'],
 }
 
 export const MOCK_SHERIFF_RESULT: SheriffElectionState = {
@@ -575,6 +582,9 @@ export const MOCK_SHERIFF_REVOTE: SheriffElectionState = {
   canVote: true,
   allVoted: false,
   voteProgress: { voted: 3, total: 8 },
+  // u2, u3, u6 still run, u4 is dead: five voters, none has voted yet
+  votedPlayerIds: [],
+  voterIds: ['u1', 'u5', 'u7', 'u8', 'u9'],
 }
 
 // 混血兒 (u1) with Alice (u2, a wolf) as 榜樣.
@@ -1021,6 +1031,7 @@ export function makeVotingScenario(
           votedPlayerIds: ['u3', 'u5', 'u7'],
           votesSubmitted: 3,
           totalVoters: 8,
+          voterIds: ['u1', 'u2', 'u3', 'u5', 'u6', 'u7', 'u8', 'u9'],
           tally: MOCK_VOTE_TALLY,
         } satisfies VotingState,
       }

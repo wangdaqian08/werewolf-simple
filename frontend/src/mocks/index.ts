@@ -885,6 +885,8 @@ export function setupMocks() {
             canVote: false,
             allVoted: true,
             voteProgress: { voted: t, total: t },
+            voterIds: e.voterIds?.filter((id) => id !== 'u1'),
+            votedPlayerIds: e.voterIds?.filter((id) => id !== 'u1'),
           },
         }
         pushGameStateUpdate()
@@ -924,6 +926,7 @@ export function setupMocks() {
             abstained: false,
             allVoted: true,
             voteProgress: { voted: t, total: t },
+            votedPlayerIds: e.voterIds, // the mock lets everyone else vote at once
           },
         }
         pushGameStateUpdate()
@@ -937,6 +940,7 @@ export function setupMocks() {
             abstained: true,
             allVoted: true,
             voteProgress: { voted: t, total: t },
+            votedPlayerIds: e.voterIds, // an abstention looks like a vote
           },
         }
         pushGameStateUpdate()

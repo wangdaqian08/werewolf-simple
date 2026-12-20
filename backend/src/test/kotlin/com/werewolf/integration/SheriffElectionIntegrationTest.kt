@@ -422,4 +422,31 @@ class SheriffElectionIntegrationTest {
         // Speeches run straight away.
         assertThat(endSpeech(r.host.token, gameId).statusCode).isEqualTo(HttpStatus.OK)
     }
+
+    private fun sheriffState(token: String, gameId: Int): Map<*, *> =
+        restTemplate.exchange("/api/game/$gameId/state", org.springframework.http.HttpMethod.GET, HttpEntity<Unit>(headers(token)), Map::class.java)
+            .body!!["sheriffElection"] as Map<*, *>
+
+    @Test
+    fun `sheriff vote status - every player sees who has voted and who may vote, never a target`() {
+        val r = setupSheriffRoom("SVS")
+        val gameId = startGameAndOpenSheriffElection(r.host, listOf(r.host, r.g1, r.g2, r.g3, r.g4, r.g5), r.roomId)
+        listOf(r.g1, r.g2).forEach { assertThat(action(it.token, gameId, "SHERIFF_CAMPAIGN").statusCode).isEqualTo(HttpStatus.OK) }
+        listOf(r.host, r.g3, r.g4, r.g5).forEach { assertThat(action(it.token, gameId, "SHERIFF_PASS").statusCode).isEqualTo(HttpStatus.OK) }
+        advanceSpeechUntilVoting(r.host.token, gameId)
+
+        assertThat(action(r.host.token, gameId, "SHERIFF_VOTE", r.g1.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(r.g3.token, gameId, "SHERIFF_ABSTAIN").statusCode).isEqualTo(HttpStatus.OK)
+
+        // A voter who has not voted, a candidate and the host all see the same status.
+        for (viewer in listOf(r.g4, r.g1, r.host)) {
+            val st = sheriffState(viewer.token, gameId)
+            assertThat(st["votedPlayerIds"] as List<*>).containsExactlyInAnyOrder(r.host.userId, r.g3.userId)
+            assertThat(st["voterIds"] as List<*>).containsExactlyInAnyOrder(r.host.userId, r.g3.userId, r.g4.userId, r.g5.userId)
+        }
+        // The host changes the vote to the other candidate: another player's page cannot tell.
+        val before = sheriffState(r.g4.token, gameId)
+        assertThat(action(r.host.token, gameId, "SHERIFF_VOTE", r.g2.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(sheriffState(r.g4.token, gameId)).isEqualTo(before)
+    }
 }

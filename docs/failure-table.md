@@ -111,6 +111,37 @@ Links:
 | rule | I have notes | Those players are marked and counted on the button | `FE/dayPhase.test.ts › marks the players I have notes on and counts them on the overview button` |
 | rule | The day and voting headers | The language flag is next to the timer, not in the middle | `frontend/e2e/day-header-flag.spec.ts › day header: the flag is next to the timer, not in the middle` |
 
+## Vote status for all — `frontend/src/components/VoteStatusGrid.vue`, `VoteCountChip.vue` (in `VotingPhase.vue` and `SheriffElection.vue`); `backend/.../service/GameService.kt` (`votingPhase`), `SheriffService.kt` (`buildState`)
+
+Rule: while a vote is open (sheriff `VOTING`, day `VOTING` and `RE_VOTING`), every page shows, from the last state the backend sent, who has voted, who has not and who does not vote this round; nobody sees a target or an abstention before the reveal.
+
+Links:
+
+- The backend sends `votedPlayerIds` (ids of who voted or abstained) and `voterIds` (who may vote this round; the players the sheriff `allVoted` and the day `totalVoters` count). `voterIds` is null when no vote is open (PK speeches, after the reveal, other sheriff sub-phases).
+- `GameView` rebuilds both screens on every sub-phase change and refetches on `VoteSubmitted` (day) and `PhaseChanged` (sheriff vote): the grid keeps nothing of its own.
+- The same count chip ("x / y 已投票", `vote.voted`) replaces the host-only sheriff count (`sheriff.voteProgress`, removed). `voteProgress` stays in the state for `e2e/real/helpers/flow-drivers.ts`.
+- Mocks (`mocks/data.ts`, `mocks/index.ts`, `mocks/speech.ts`), the demo page, `/help` (one line under 投票), the prototype `design/speech-countdown-prototype.html` section 七.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The refetch after a vote fails | N/A for the grid: it makes no call | N/A — the grid only draws the state GameView last stored; a failed refetch keeps the last status until the next vote event refetches |
+| slow | The refetch is slow | N/A for the grid: it makes no call | N/A — the last status stays on screen until the answer arrives; nothing is guessed on the page |
+| order | Two vote events, and their refetches answer in the wrong order | The newer status should win | OPEN — needs the owner: GameView's refetch has no order guard (true for every state field, not only this one), so for a moment an older answer can show one green seat fewer, until the next event |
+| teardown | Rebuilt on a sub-phase change (GameView key) | The status is there at once from the state | `FE/voteStatus.test.ts › a voter, a candidate, the host and a dead player all see the same seats and count` |
+| two-at-once | Two players vote at the same moment | Every page shows both after the refetch: the list is read from the votes table | `BE/integration/SheriffElectionIntegrationTest.kt › sheriff vote status - every player sees who has voted and who may vote, never a target` |
+| wrong-caller | A page that does not vote (candidate, dead, host) asks for the state | It gets the same ids and no target | `BE/integration/SheriffElectionIntegrationTest.kt › sheriff vote status - every player sees who has voted and who may vote, never a target` |
+| wrong-caller | No vote is open (sheriff sign-up or speech, day PK speeches, after the reveal) | No status | `FE/voteStatus.test.ts › outside the vote there is no status` |
+| wrong-caller | No vote is open (backend) | `voterIds` is null | `BE/unit/service/GameServiceVotingPhaseTest.kt › vote status - no voterIds while no vote is open (PK speeches, after the reveal)` |
+| rule | A voter picked A, picked B or abstained (day) | Another player's state is the same | `BE/unit/service/GameServiceVotingPhaseTest.kt › vote status - before the reveal, another player's state is the same whether a voter picked A, picked B or abstained` |
+| rule | A voter picked A, picked B or abstained (sheriff) | Another player's state is the same | `BE/unit/service/SheriffServiceTest.kt › buildState VOTING - another player's state is the same whether a voter picked A, picked B or abstained` |
+| rule | Who may vote in the sheriff vote | Not the candidates, not the speech-quitters, not the dead | `BE/unit/service/SheriffServiceTest.kt › buildState VOTING - votedPlayerIds lists who voted or abstained, voterIds who may vote` |
+| rule | Who may vote in the day vote | Not the dead, not a revealed idiot | `BE/unit/service/GameServiceVotingPhaseTest.kt › vote status - voterIds lists who may vote this round - not the dead, not a revealed idiot` |
+| rule | Day re-vote | The PK candidates do not vote and show grey | `FE/voteStatus.test.ts › re-vote: the PK candidates are grey` |
+| rule | A player is declared out mid-vote | Their vote is dropped and they leave the voters, on every page | `BE/integration/HostDeclareOutIntegrationTest.kt › vote status - a player declared out mid-vote leaves both who voted and who may vote, on every page` |
+| rule | The marks | Voted green, not yet plain, no vote grey, dead ✕ — the same piece in both votes | `FE/voteStatus.test.ts › voted is green, may vote is plain, no vote this round is grey, dead is crossed out` |
+| rule | My own pick before I confirm (day) | Gold, even on a seat that has voted; a tap is passed up | `FE/voteStatus.test.ts › my own pick shows gold, and a tap is passed up` |
+| rule | The sheriff host | One count only, the same as everyone's | `FE/voteStatus.test.ts › the host has no second, different count next to the reveal button` |
+
 ## Buying 本局VIP — `backend/.../service/VoteInsightService.kt` (`unlock`, `isVip`)
 
 Rule: the payment is the purchase, and the purchase is the VIP status for this game (`isVip` is the same fact as `view().unlocked`, read only). `WalletService.debit` takes the credits and writes the ledger row in one database transaction, so the two are never apart. The purchase row (`perk_activations`) is written after the payment and can always be written again from the ledger. Nothing is paid back in this path, because nothing can be half done.
