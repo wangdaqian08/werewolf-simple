@@ -50,7 +50,9 @@
             $t(
               gameStore.state.myRolePick.tookEffect
                 ? 'game.rolePickTookEffect'
-                : 'game.rolePickMissed',
+                : gameStore.state.myRolePick.noSeats
+                  ? 'rolePick.noSeatsRefunded'
+                  : 'game.rolePickMissed',
               { price: gameStore.state.myRolePick.price },
             )
           }}

@@ -778,6 +778,7 @@ export default {
     villagerDesc: 'Plain villager',
     seats: '{n} seat(s) this game',
     noSeats: 'Not on this board',
+    noSeatsRefunded: 'Not on this board: role-pick card {price}◈ refunded',
     insufficient: 'Not enough coins',
     unavailable: 'Unavailable',
     mixedBlood: 'Mixed Blood',

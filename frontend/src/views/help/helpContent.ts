@@ -188,7 +188,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       line('選好就', k('凍結'), '金幣，', red('抽中才真的扣'), '。'),
       {
         kind: 'seal',
-        cases: ['沒抽中', '遊戲取消', '房間沒開局'],
+        cases: ['沒抽中', '本局無此陣營', '遊戲取消', '房間沒開局'],
         note: '自動退回，不用申請。',
       },
       { kind: 'sub', title: '首夜道具' },

@@ -129,7 +129,7 @@ textarea{width:100%;min-height:70px;border:1px solid var(--border);border-radius
 
 <script>
 // prototype state only — real prices come from /payment/products
-const S = { screen: 'lobby', ver: 'new', who: 'google', room: true, mark: true, perkShort: false, insShort: false, confirm: false }
+const S = { screen: 'lobby', ver: 'new', who: 'google', room: true, mark: true, perkShort: false, insShort: false, confirm: false, rpGone: false }
 const BAL = { lobby: 250, account: 250, room: 5, game: 5 }
 const PACKS = [
   { n: '超值包', c: 150, b: 15, p: 'A$4.99' },
@@ -208,16 +208,30 @@ function room() {
   const perkErr = !S.perkShort ? ''
     : !isNew() ? `<p style="color:var(--red);font-size:14px">Insufficient credits</p>`
     : N(`<div class="short"><span>金幣不足，還差 ◈25</span><button class="btn-topup" onclick="openBuy(30)">去充值</button></div>`)
+  // Fix 3 (2026-12-19): the host took the chosen card's camp off the board after the buy.
+  const gonePanel = `
+    <div class="panel">
+      <div class="rp-head"><span>點將卡 · 準備前必選</span><span>餘額 ◈70 <span class="muted" style="font-weight:400">（凍結 30）</span></span></div>
+      <div class="rp-sub">選一個陣營。抽中才扣金幣；沒抽中、遊戲取消都會把金幣退回。</div>
+      <div class="rp-grid">
+        <div class="rp-card"><b>不使用 <small>免費</small></b><span class="muted">隨機發牌</span></div>
+        <div class="rp-card"><b>🐺 狼人 <small>◈30</small></b><span class="muted">本局 2 個名額</span></div>
+        <div class="rp-card"><b>✨ 神 <small>◈25</small></b><span class="muted">本局 2 個名額</span></div>
+        <div class="rp-card"><b>🌾 村民 <small>◈10</small></b><span class="muted">本局 2 個名額</span></div>
+        ${N(`<div class="rp-card off" style="border:1.5px solid var(--red)"><b>🧬 混血兒 <small>◈30</small></b><span class="muted">本局無此陣營</span></div>`)}
+      </div>
+      <p class="muted" style="font-size:13px;margin-top:8px">開局後身份牌：<b>本局無此陣營，點將卡 30◈ 已退回</b></p>
+    </div>`
   return `
     <div class="muted" style="font-size:13px">房間 123 · 9 人局 · 你還沒入座</div>
-    <div class="panel">
+    ${S.rpGone && isNew() ? gonePanel : `<div class="panel">
       <div class="rp-head"><span>點將卡 · 準備前必選</span><span>餘額 ◈5</span></div>
       <div class="rp-sub">選一個陣營。抽中才扣金幣；沒抽中、遊戲取消都會把金幣退回。</div>
       <div class="rp-grid">
         <div class="rp-card"><b>不使用 <small>免費</small></b><span class="muted">隨機發牌</span></div>
         ${cards.map(([n, p, d]) => `<div><div class="rp-card off"><b>${n} <small>◈${p}</small></b><span class="muted">${d}<br>餘額不足</span></div>${topLink(p)}</div>`).join('')}
       </div>
-    </div>
+    </div>`}
     <div class="panel" style="display:flex;flex-direction:column;gap:8px">
       <div class="rp-head" style="font-weight:500"><span>道具 · 免死／免刀／免毒限一張</span><span>◈ 5</span></div>
       <button class="perk" onclick="S.perkShort=true;render()"><b>首夜免刀 · ◈30</b>第一夜狼人的刀殺不死你。（點我試試）</button>
@@ -270,7 +284,7 @@ function pay() {
 const EXPLAIN = {
   lobby: ['「充值」從小文字鏈接改成金色按鈕，放在餘額旁，高 40px。', '點了以後從底部彈出「充值金幣」面板（和其他畫面同一個）。面板每次打開都向服務器重新讀取餘額。', '訪客也看到按鈕。打開面板後不列金幣包，只顯示「訪客賬號無法充值，請使用 Google 登錄。」（和現在大廳的攔法一樣），到不了 Stripe。'],
   account: ['金幣卡片的餘額右邊加「＋ 充值」，點了彈出同一個面板。', '訪客也看到按鈕，在面板裡被攔下（同大廳）。'],
-  room: ['點將卡的「去充值」不再跳到「我的賬戶」，改為在房間裡彈出面板，並顯示「還差多少」。', '道具面板錢不夠：中文提示「金幣不足，還差 ◈25」+「去充值」按鈕（原來是英文 Insufficient credits）。', '訪客：「去充值」照樣顯示，在面板裡被攔下（同大廳）。', '付款後回來的路見畫面 5。'],
+  room: ['點將卡的「去充值」不再跳到「我的賬戶」，改為在房間裡彈出面板，並顯示「還差多少」。', '道具面板錢不夠：中文提示「金幣不足，還差 ◈25」+「去充值」按鈕（原來是英文 Insufficient credits）。', '訪客：「去充值」照樣顯示，在面板裡被攔下（同大廳）。', '付款後回來的路見畫面 5。', '點將卡（上方「點將卡」按鈕）：房主在你選卡後撤掉這個陣營，卡仍顯示為已選、變灰，寫「本局無此陣營」，凍結金額不變；開局時退回，身份牌寫「本局無此陣營，點將卡 30◈ 已退回」，不寫「未抽中」（沒有抽籤）。真的沒抽中仍寫「點將卡未抽中，30◈ 已退回」。'],
   game: ['點兩次解鎖觸發「金幣不足」。這行字完整顯示（原來被切掉一半），旁邊是「去充值」。', '面板說明：會暫時離開這局，座位保留；付款後返回遊戲，再點「解鎖」（和現在一樣點兩次）。不自動解鎖，金幣由你決定怎麼用。', '解鎖時由服務器查數據庫裡的餘額扣款。夠就扣，並馬上顯示投票傾向。', '發言倒數不受影響：不自動暫停。', '訪客：照樣顯示，在面板裡被攔下。'],
   pay: ['付款成功／取消後，如果你在一個房間或遊戲裡，主按鈕改為「返回房間 / 返回遊戲」，「返回大廳」變次要。', '「返回房間 / 返回遊戲」由服務器查你現在所在的房間或遊戲（數據庫），不靠瀏覽器記錄。', '餘額也從服務器讀取。不自動解鎖任何東西。', '沒有房間時和現在一樣。取消頁用同樣的按鈕，不解鎖、不扣錢。'],
 }
@@ -284,7 +298,7 @@ function opts() {
     o.innerHTML = `<button data-room="room">房間裡</button><button data-room="game">遊戲中</button><button data-room="">沒有房間</button>`
   } else if (S.screen === 'room') {
     l.textContent = '道具'
-    o.innerHTML = `<button onclick="S.perkShort=false;render()">重置錯誤</button>`
+    o.innerHTML = `<button onclick="S.perkShort=false;render()">重置錯誤</button><button onclick="S.rpGone=!S.rpGone;render()">點將卡：房主撤掉已選陣營</button>`
   } else { l.textContent = ''; o.innerHTML = '' }
 }
 

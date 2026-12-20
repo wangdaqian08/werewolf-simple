@@ -766,6 +766,7 @@ export default {
     villagerDesc: '平民',
     seats: '本局 {n} 個名額',
     noSeats: '本局無此陣營',
+    noSeatsRefunded: '本局無此陣營，點將卡 {price}◈ 已退回',
     insufficient: '餘額不足',
     unavailable: '暫不可用',
     mixedBlood: '混血兒',

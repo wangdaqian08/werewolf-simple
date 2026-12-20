@@ -385,6 +385,7 @@ Links:
 - Endpoints: `POST /api/room/perk/buy`, `POST /api/room/perk/choose`, `GET /api/perks/inventory`; `activate` and `withdraw` are removed.
 - Draw by role (owner 2026-12-19): the rule lives in `cardUseless` next to `KEPT_PERK_CODES`; `/help` line 「對你的身份沒用的卡…不參加抽籤，卡會保留。」; prototype `design/perk-backpack-prototype.html` result notes. No board-level rule (no witch or no seer in the game) and no exclusion for 免死.
 - 免查 "saved" its holder only when the night-1 seer check on them was blocked: `SeerHandler` marks the card at that moment (owner 2026-12-19); the deal never marks it. `/help` seal case 「第一夜預言家沒有查驗你」.
+- 点将卡 whose camp is not on the dealt board (the host took it off after the buy): the pick and its frozen coins stay until the deal, which refunds them. `myRolePick.noSeats` (owner-only payload, `GameService` state) tells this from a lost draw; the reveal says `rolePick.noSeatsRefunded` 「本局無此陣營，點將卡 N◈ 已退回」 instead of `game.rolePickMissed` 「點將卡未抽中…」; `/help` seal case 「本局無此陣營」; real e2e `role-pick-card.spec.ts` 「Role-pick card that misses」. The post-game review (`rv.rolePickMiss` 未抽中) does not tell the two apart yet.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -428,6 +429,8 @@ Links:
 | rule | The holder is a wolf | The card stays live at the deal | `BE/integration/PerkServiceIntegrationTest.kt › a wolf's card stays live at the deal` |
 | rule | A wolf with 免刀 is knifed by the pack on night 1 | Survives; the card is used up | `BE/integration/NightImmunityIntegrationTest.kt › a wolf holding knife immunity survives a self-knife on night 1` |
 | rule | The game review after settlement | A card that lost the draw never shows as protecting its holder | `BE/integration/GameReviewIntegrationTest.kt › a 免毒 holder who lost the draw, knifed and poisoned, shows a POISON death after settlement` |
+| rule | 点将卡 whose camp is not on the dealt board | Refunded at the deal; the holder's payload says `noSeats`, a lost draw does not | `BE/integration/PerkServiceIntegrationTest.kt › myRolePick tells a lost draw from a board with no such role` |
+| rule | The reveal of a 点将卡 refunded because the board had no such role | 「本局無此陣營，點將卡 N◈ 已退回」; 「點將卡未抽中」 only for a lost draw | `FE/gameViewRolePickLine.test.ts › says the board had no such role when the card was refunded for that reason, not 未抽中` |
 | rule | 点将卡 「凍結」 amount | Counts role picks only; a chosen card's coins never come back | `BE/integration/RolePickServiceIntegrationTest.kt › a chosen perk card is not counted as frozen - its coins never come back` |
 | rule | Switching 点将卡 while holding one | 餘額不足 only when balance + 凍結 is below the price (the server gives the held card's coins back first) | `FE/RolePickPanel.test.ts › switching cards counts the held card: the server gives its frozen coins back first` |
 | rule | Counts | `inventory` counts `OWNED` cards per kind and lists this room's choice | `BE/integration/PerkServiceIntegrationTest.kt › inventory counts owned cards and lists the choice in this room` |
@@ -446,6 +449,7 @@ Links:
 - The 点将卡 panel lost its wolf hint (`rolePick.immunityHint`): a wolf's card now works.
 - The 去充值 path is the unit "Too few coins for a perk" above.
 - After ready the panel shows 「本局使用：…」 to the player only.
+- The 点将卡 panel (`RolePickPanel`) reloads on a board change; a chosen card whose camp left the board stays shown, selected and off with 「本局無此陣營」 (`rolePick.noSeats`), as the GOD card already did; the reveal line for it is in the unit "Perk cards (道具)".
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -463,6 +467,7 @@ Links:
 | rule | Ready again after 取消準備 | The sheet starts from the earlier choice | `FE/RoomViewPerks.test.ts › ready again after 取消準備: the sheet starts from the earlier choice` |
 | rule | After ready | The panel shows this game's cards | `FE/RoomViewPerks.test.ts › after ready the panel shows this game's cards` |
 | rule | Counts | Each row shows ×N from the server, no holder names | `FE/RoomViewPerks.test.ts › each card shows how many I own and no holder` |
+| rule | The host takes a chosen 点将卡's camp off the board (混血兒 or the gods) | The card stays shown and selected, off, with 「本局無此陣營」; 凍結 still matches its price | `FE/RolePickPanel.test.ts › a chosen 混血兒 card stays shown, selected and off with 本局無此陣營 when the board loses it` |
 
 ## My perks on the account page — `frontend/src/views/AccountView.vue`
 

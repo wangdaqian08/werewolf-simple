@@ -772,7 +772,7 @@ export interface GameState {
   players: GamePlayer[]
   myRole?: PlayerRole
   /** Requesting user's own role-pick card outcome; null/absent when none held. */
-  myRolePick?: { choice: PaidRolePick; tookEffect: boolean; price: number } | null
+  myRolePick?: { choice: PaidRolePick; tookEffect: boolean; noSeats: boolean; price: number } | null
   /** Private, 混血兒 only: my 榜樣; the rest is set once the game is over. */
   mixedBlood?: {
     mentor: { userId: string; seatIndex: number; nickname: string } | null
