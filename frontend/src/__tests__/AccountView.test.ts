@@ -10,6 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AccountView from '@/views/AccountView.vue'
 import { MOCK_USER_STATS } from '@/mocks/data'
+import { setLocale } from '@/i18n'
 import type { MyPerkActivation, PaymentOrderSummary, Wallet } from '@/types'
 
 const h = vi.hoisted(() => ({
@@ -227,6 +228,39 @@ describe('AccountView', () => {
     expect(h.getInventoryMock).toHaveBeenCalledWith() // no room: all my cards
     expect(wrapper.get('[data-testid="my-card-NIGHT1_IMMUNITY"]').text()).toBe('首夜免死×0')
     expect(wrapper.get('[data-testid="my-card-NIGHT1_POISON_IMMUNITY"]').text()).toBe('首夜免毒×2')
+  })
+
+  it('perk names come from the locale, not the server text', async () => {
+    // What the database sends (V31 / V50 / E2ePerkSeeder): Simplified Chinese.
+    h.getMyPerksMock.mockResolvedValue([
+      { ...perk('REFUNDED'), perkCode: 'ROLE_PICK_WOLF', perkName: '点将卡·狼人' },
+      { ...perk('ACTIVE'), perkCode: 'ROLE_PICK_GOD', perkName: '点将卡·神' },
+      { ...perk('REFUNDED'), perkCode: 'ROLE_PICK_VILLAGER', perkName: '点将卡·村民' },
+      { ...perk('CONSUMED'), perkCode: 'VOTE_INSIGHT', perkName: '本局VIP' },
+      { ...perk('RETURNED'), perkCode: 'NIGHT1_KNIFE_IMMUNITY', perkName: '首夜免刀' },
+    ])
+    const names = async () => {
+      const { wrapper } = await mountAccount()
+      return {
+        history: wrapper.findAll('[data-testid="perk-row"] .row-name').map((n) => n.text()),
+        mine: wrapper.get('[data-testid="my-card-NIGHT1_IMMUNITY"]').text(),
+      }
+    }
+    expect(await names()).toEqual({
+      history: ['點將卡 · 狼人', '點將卡 · 神', '點將卡 · 村民', '本局VIP', '首夜免刀'],
+      mine: '首夜免死×0',
+    })
+    setLocale('en')
+    expect(await names()).toEqual({
+      history: [
+        'Role card · Wolf',
+        'Role card · Good',
+        'Role card · Villager',
+        'VIP this game',
+        'First-night knife immunity',
+      ],
+      mine: 'First-night immunity×0',
+    })
   })
 
   it('a failed perk count read shows a message; the rest of the page works', async () => {

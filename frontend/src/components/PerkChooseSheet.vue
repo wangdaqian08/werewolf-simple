@@ -18,7 +18,7 @@
       >
         <span class="pcs-dot" aria-hidden="true" />
         <span class="pcs-info">
-          <b>{{ opt ? opt.name : $t('perkSheet.none') }}</b>
+          <b>{{ opt ? perkName(opt.perkCode, opt.name) : $t('perkSheet.none') }}</b>
           <span v-if="opt && opt.perkCode === strongest" class="pcs-tag">{{
             $t('perkSheet.default')
           }}</span>
@@ -44,7 +44,7 @@
           ticked.includes(card.perkCode) ? '✓' : ''
         }}</span>
         <span class="pcs-info">
-          <b>{{ card.name }}</b>
+          <b>{{ perkName(card.perkCode, card.name) }}</b>
           <span class="pcs-count"
             >×{{ counts[card.perkCode]
             }}<template v-if="card.perkCode === VIP">
@@ -71,6 +71,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
 import type { Perk } from '@/types'
+import { perkName } from '@/utils/perkText'
 
 // Cards ticked on their own, next to the one first-night card: 免查 and 本局VIP.
 const VIP = 'VOTE_INSIGHT'

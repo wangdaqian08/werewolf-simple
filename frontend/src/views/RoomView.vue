@@ -167,8 +167,10 @@
         </p>
         <div v-for="perk in perks" :key="perk.perkCode" class="perk-row" :class="{ dim: perksOff }">
           <span class="perk-info">
-            <span class="perk-name">{{ perk.name }} · ◈{{ perk.priceCredits }}</span>
-            <span class="perk-desc">{{ perk.description }}</span>
+            <span class="perk-name"
+              >{{ perkName(perk.perkCode, perk.name) }} · ◈{{ perk.priceCredits }}</span
+            >
+            <span class="perk-desc">{{ perkDesc(perk.perkCode, perk.description) }}</span>
           </span>
           <span
             class="perk-count"
@@ -336,6 +338,7 @@ import RoomSetupPanel from '@/components/RoomSetupPanel.vue'
 import ShareButton from '@/components/ShareButton.vue'
 import LanguageToggle from '@/components/LanguageToggle.vue'
 import { wolfBounds } from '@/utils/wolfBounds'
+import { perkDesc, perkName } from '@/utils/perkText'
 import { useNavigationGuard } from '@/composables/useNavigationGuard'
 import { useRoomStatus } from '@/composables/useRoomStatus'
 import { useConnectionLifecycle } from '@/composables/useConnectionLifecycle'
@@ -431,8 +434,8 @@ const counts = computed<Record<string, number>>(() => {
   )
 })
 const usingText = computed(() => {
-  const names = (inventory.value?.chosen ?? []).map(
-    (c) => perks.value.find((p) => p.perkCode === c)?.name ?? c,
+  const names = (inventory.value?.chosen ?? []).map((c) =>
+    perkName(c, perks.value.find((p) => p.perkCode === c)?.name ?? c),
   )
   return names.length ? names.join(' ＋ ') : t('room.perkUsingNone')
 })

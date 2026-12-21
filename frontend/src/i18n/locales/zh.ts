@@ -512,6 +512,29 @@ export default {
     timeout: '正在確認付款，你可以先離開；金幣到賬後會顯示在餘額和充值記錄裡',
     waiting: '正在等待支付確認…',
   },
+  perkText: {
+    NIGHT1_IMMUNITY: {
+      name: '首夜免死',
+      desc: '第一夜狼人的刀和女巫的毒都殺不死你（與被救無法區分）。沒用上的道具留到下一局。',
+    },
+    NIGHT1_KNIFE_IMMUNITY: {
+      name: '首夜免刀',
+      desc: '第一夜狼人的刀殺不死你（與被救無法區分）。沒用上的道具留到下一局。',
+    },
+    NIGHT1_POISON_IMMUNITY: {
+      name: '首夜免毒',
+      desc: '第一夜女巫的毒殺不死你。沒用上的道具留到下一局。',
+    },
+    NIGHT1_CHECK_IMMUNITY: {
+      name: '首夜免查',
+      desc: '第一夜預言家查驗你時，只會看到「無法查驗」。拿到狼人也有效。通靈師、石像鬼的查驗和機械狼的學習不受影響。沒用上的道具留到下一局。',
+    },
+    VOTE_INSIGHT: { name: '本局VIP', desc: '這一局成為VIP：對局傾向 ＋ 超長發言時長。' },
+    ROLE_PICK_WOLF: { name: '點將卡 · 狼人' },
+    ROLE_PICK_GOD: { name: '點將卡 · 神' },
+    ROLE_PICK_VILLAGER: { name: '點將卡 · 村民' },
+    ROLE_PICK_MIXED_BLOOD: { name: '點將卡 · 混血兒' },
+  },
   perkSheet: {
     confirmReady: '確認準備',
     default: '預設',

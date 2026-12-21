@@ -581,3 +581,26 @@ Links:
 | rule | More than 50 newer rows in my history | This game's cards still show: they are read by game id | `FE/ResultViewPerks.test.ts › reads this game's cards from the server by game id, not from the newest history` |
 | rule | The server read by game id | That game's rows, even behind 50 newer ones; never another user's | `BE/integration/controller/PerkControllerTest.kt › GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's` |
 
+## Perk names and descriptions on screen — `frontend/src/utils/perkText.ts`
+
+Rule: a perk's name and description come from the locale files by perk code (`perkText.<CODE>.name` / `.desc`), in the UI's language and script; the server's text (the database row, Simplified Chinese) shows only for a code the locale files do not know.
+
+Links:
+
+- Callers: the room panel and its 「本局使用」 line (`RoomView.vue`), the choose sheet (`PerkChooseSheet.vue`), 我的道具 and 道具記錄 (`AccountView.vue`), 本局道具 (`ResultView.vue`).
+- Same names elsewhere: the 点将卡 panel (`rolePick.*`, 點將卡 · 狼人), the 本局VIP card and its lock (`notes.unlock`, `notes.vipGives`, `perkSheet.vipGives`), the `/help` sub-titles and price labels (`helpContent.ts`, zh only; the guard test holds the sub-titles to `perkText.*.name`), and the help screenshot `account-perks.webp` (rerun `scripts/help-screenshots.mjs` when a name changes).
+- The server text stays as it is: `V19`, `V31`, `V45`, `V48`–`V50`, `V52`, `V55` and `E2ePerkSeeder` (Simplified), mock data `MOCK_PERK_CATALOG`, `MOCK_MY_PERKS`, `MOCK_HELP_FACTS`. Only the descriptions of the room cards show (the room catalog hides role picks), so the role-pick rows' old refund text is never shown.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The server sends a code the locale files do not know (a new perk) | Its server name and description show | `FE/perkText.test.ts › a code the locale files do not know shows the server text` |
+| slow | Text is slow | Nothing to wait for | N/A — the text is in the bundle; no call |
+| order | The player switches the language with the page open | The names follow the new language | `FE/perkText.test.ts › the name follows a language switch` |
+| teardown | The page goes away | Nothing | N/A — a pure lookup; it holds no state |
+| two-at-once | Two pages read a name at once | Nothing | N/A — a pure lookup; it holds no state |
+| wrong-caller | A perk the seeder sells has no name (or, for a room card, no description) in one locale | The test suite fails, before a player sees server text | `FE/perkText.test.ts › every perk the seeder sells has a name in both locales, and every room card a description` |
+| rule | Room panel and choose sheet, server text in Simplified | zh: Traditional name and description; en: English | `FE/RoomViewPerks.test.ts › card names and descriptions come from the locale, not the server text` |
+| rule | 我的道具 and 道具記錄 | zh: 點將卡 · 狼人, 本局VIP; en: English | `FE/AccountView.test.ts › perk names come from the locale, not the server text` |
+| rule | 本局道具 on the result page | The locale's name | `FE/ResultViewPerks.test.ts › card names come from the locale, not the server text` |
+| rule | `/help` (zh only) | Each card sub-title is the zh locale name | `FE/perkText.test.ts › the help sub-titles are the zh card names` |
+
