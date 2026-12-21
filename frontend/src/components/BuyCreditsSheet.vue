@@ -34,7 +34,7 @@
           :disabled="buying"
           @click="handleBuy(p.productKey)"
         >
-          <span class="buy-name">{{ p.name }}</span>
+          <span class="buy-name">{{ productName(p.productKey, p.name) }}</span>
           <span class="buy-credits"
             >◈ {{ p.credits
             }}<template v-if="p.bonusCredits"> +{{ p.bonusCredits }}</template></span
@@ -75,6 +75,7 @@ import { leaveForPayment } from '@/composables/useNavigationGuard'
 import { paymentService, type CreditProduct } from '@/services/paymentService'
 import { useUserStore } from '@/stores/userStore'
 import { formatMoney } from '@/utils/money'
+import { productName } from '@/utils/productName'
 
 const props = defineProps<{
   /** The price the player could not pay; shows how much is missing. */

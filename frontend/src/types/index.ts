@@ -192,6 +192,7 @@ export interface MyPerkActivation {
 /** One of the caller's own payment orders (GET /api/payment/orders). */
 export interface PaymentOrderSummary {
   orderNo: string
+  productKey: string
   productName: string
   credits: number
   amountCents: number

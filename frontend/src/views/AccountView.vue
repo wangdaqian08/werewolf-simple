@@ -167,7 +167,9 @@
                   data-testid="order-row"
                 >
                   <div class="row-main">
-                    <span class="row-name">{{ order.productName }}</span>
+                    <span class="row-name">{{
+                      productName(order.productKey, order.productName)
+                    }}</span>
                     <span class="row-amount amount-gold">◈{{ order.credits }}</span>
                   </div>
                   <div class="row-sub">
@@ -268,6 +270,7 @@
 <script lang="ts" setup>
 import { formatMoney } from '@/utils/money'
 import { perkName } from '@/utils/perkText'
+import { productName } from '@/utils/productName'
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'

@@ -108,18 +108,16 @@
       <section v-if="myCards.length" class="result-perks" data-testid="result-perks">
         <b class="result-perks-title">{{ $t('result.perks') }}</b>
         <div v-for="(c, i) in myCards" :key="i" data-testid="result-perk">
-          {{ perkName(c.perkCode, c.perkName) }}：<span
-            :class="c.status === 'CONSUMED' ? 'perk-used' : 'perk-back'"
-            >{{
-              $t(
-                c.status !== 'CONSUMED'
-                  ? 'result.perkBack'
-                  : c.perkCode === VIP
-                    ? 'result.vipUsed'
-                    : 'result.perkUsed',
-              )
-            }}</span
-          >
+          {{ $t('result.perkLine', { name: perkName(c.perkCode, c.perkName) })
+          }}<span :class="c.status === 'CONSUMED' ? 'perk-used' : 'perk-back'">{{
+            $t(
+              c.status !== 'CONSUMED'
+                ? 'result.perkBack'
+                : c.perkCode === VIP
+                  ? 'result.vipUsed'
+                  : 'result.perkUsed',
+            )
+          }}</span>
         </div>
       </section>
 

@@ -109,6 +109,7 @@ class PaymentControllerTest {
         val row = rows.single()
         assertThat(row["orderNo"]).isNotNull()
         assertThat(row["productName"]).isEqualTo("Starter Pack")
+        assertThat(row["productKey"]).isEqualTo("test-pack")
         assertThat(row["credits"]).isEqualTo(100)
         assertThat(row["amountCents"]).isEqualTo(199)
         assertThat(row["currency"]).isEqualTo("usd")

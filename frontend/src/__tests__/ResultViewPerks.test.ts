@@ -87,6 +87,17 @@ describe('ResultView perk block', () => {
     expect(w.get('[data-testid="result-perk"]').text()).not.toMatch(/\p{Script=Han}/u)
   })
 
+  it('the en line uses an ASCII colon, not the full-width one', async () => {
+    h.getGamePerks.mockResolvedValue([
+      row({ perkCode: 'NIGHT1_CHECK_IMMUNITY', perkName: '首夜免查' }),
+    ])
+    setLocale('en')
+    const w = await mountResult()
+    expect(w.get('[data-testid="result-perk"]').text()).toBe(
+      'First-night check immunity: not used, you can use it next game',
+    )
+  })
+
   it('no card in this game shows no block', async () => {
     h.getGamePerks.mockResolvedValue([
       row({ perkCode: 'ROLE_PICK_WOLF', perkName: '點將卡·狼', status: 'CONSUMED' }), // not a card
