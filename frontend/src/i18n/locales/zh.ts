@@ -512,6 +512,7 @@ export default {
     timeout: '正在確認付款，你可以先離開；金幣到賬後會顯示在餘額和充值記錄裡',
     waiting: '正在等待支付確認…',
   },
+  productName: { starter: '入門包', value: '超值包', big: '豪華包' },
   perkText: {
     NIGHT1_IMMUNITY: {
       name: '首夜免死',
@@ -614,6 +615,7 @@ export default {
     mixedBloodSide: '你的榜樣是 {n}號（{role}），你屬於{camp}',
     win: '勝利',
     playAgain: '再來一局',
+    perkLine: '{name}：',
     perkBack: '沒有用上，下一局還能用',
     perks: '本局道具',
     perkUsed: '救了你，已用掉',

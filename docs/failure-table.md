@@ -578,6 +578,7 @@ Links:
 | wrong-caller | No card in this game | No block | `FE/ResultViewPerks.test.ts › no card in this game shows no block` |
 | rule | Used and returned cards | 「救了你，已用掉」 and 「沒有用上，下一局還能用」 | `FE/ResultViewPerks.test.ts › a used card and a returned card show their lines` |
 | rule | 本局VIP: used, a card back, coins paid back | 「本局已生效，已用掉」, 「沒有用上，下一局還能用」, no line | `FE/ResultViewPerks.test.ts › 本局VIP: used says 本局已生效, a card back says 下一局還能用, coins paid back show no line` |
+| rule | The en UI | The name and the line are joined by the locale's `result.perkLine` (zh `：`, en `: `), never a full-width colon in English | `FE/ResultViewPerks.test.ts › the en line uses an ASCII colon, not the full-width one` |
 | rule | More than 50 newer rows in my history | This game's cards still show: they are read by game id | `FE/ResultViewPerks.test.ts › reads this game's cards from the server by game id, not from the newest history` |
 | rule | The server read by game id | That game's rows, even behind 50 newer ones; never another user's | `BE/integration/controller/PerkControllerTest.kt › GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's` |
 
@@ -588,7 +589,7 @@ Rule: a perk's name and description come from the locale files by perk code (`pe
 Links:
 
 - Callers: the room panel and its 「本局使用」 line (`RoomView.vue`), the choose sheet (`PerkChooseSheet.vue`), 我的道具 and 道具記錄 (`AccountView.vue`), 本局道具 (`ResultView.vue`).
-- Same names elsewhere: the 点将卡 panel (`rolePick.*`, 點將卡 · 狼人), the 本局VIP card and its lock (`notes.unlock`, `notes.vipGives`, `perkSheet.vipGives`), the `/help` sub-titles and price labels (`helpContent.ts`, zh only; the guard test holds the sub-titles to `perkText.*.name`), and the help screenshot `account-perks.webp` (rerun `scripts/help-screenshots.mjs` when a name changes).
+- Same names elsewhere: the 点将卡 panel (`rolePick.*`, 點將卡 · 狼人; en calls the 神 camp "God" in `rolePick.god`, `rolePick.campGod` and `perkText.ROLE_PICK_GOD`, like `rv.rolePickCamp.GOD`, because "Good" also covers villagers), the 本局VIP card and its lock (`notes.unlock`, `notes.vipGives`, `perkSheet.vipGives`), the `/help` sub-titles and price labels (`helpContent.ts`, zh only; the guard test holds the sub-titles to `perkText.*.name`), and the help screenshot `account-perks.webp` (rerun `scripts/help-screenshots.mjs` when a name changes).
 - The server text stays as it is: `V19`, `V31`, `V45`, `V48`–`V50`, `V52`, `V55` and `E2ePerkSeeder` (Simplified), mock data `MOCK_PERK_CATALOG`, `MOCK_MY_PERKS`, `MOCK_HELP_FACTS`. Only the descriptions of the room cards show (the room catalog hides role picks), so the role-pick rows' old refund text is never shown.
 
 | Kind | Case | Required behaviour | Proof |
@@ -603,4 +604,26 @@ Links:
 | rule | 我的道具 and 道具記錄 | zh: 點將卡 · 狼人, 本局VIP; en: English | `FE/AccountView.test.ts › perk names come from the locale, not the server text` |
 | rule | 本局道具 on the result page | The locale's name | `FE/ResultViewPerks.test.ts › card names come from the locale, not the server text` |
 | rule | `/help` (zh only) | Each card sub-title is the zh locale name | `FE/perkText.test.ts › the help sub-titles are the zh card names` |
+| rule | The en 点将卡 panel | The 神 card and its draw note say "God" / "a god role", not "Good" | `FE/RolePickPanel.test.ts › en calls the god camp "God", not "Good" (villagers are good too)` |
+
+## Pack names on screen — `frontend/src/utils/productName.ts`
+
+Rule: a top-up pack's name comes from the locale files by product key (`productName.<key>`), in the UI's language and script; the server's name (the database row, Simplified Chinese) shows only for a key the locale files do not know.
+
+Links:
+
+- Callers: the buy sheet (`BuyCreditsSheet.vue`, `GET /api/payment/products` sends `productKey`) and 充值記錄 (`AccountView.vue`; `PaymentService.listOrders` now sends `productKey` next to `productName`; `PaymentOrderSummary.productKey`).
+- The server name stays as it is: `V19` and `E2eProductSeeder` (Simplified), mock data `MOCK_PRODUCTS`, `MOCK_PAYMENT_ORDERS`. The Stripe checkout page still shows the server name (`StripeGatewayImpl` `setName`); it is Stripe's page, not this UI.
+- Help screenshots `buy-packs.webp` and `account-orders.webp` (rerun `scripts/help-screenshots.mjs` when a name changes).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The server sends a key the locale files do not know (a new pack) | Its server name shows | `FE/BuyCreditsSheet.test.ts › pack names come from the locale by product key, not the server text` |
+| fails | The order's product row is missing | The server sends an empty name and key; the row shows no name | `BE/unit/service/AccountHistoryFallbackTest.kt › listOrders falls back to an empty productName and productKey when the product row is missing` |
+| slow | Text is slow | Nothing to wait for | N/A — the text is in the bundle; no call |
+| order | The player switches the language with the page open | The names follow the new language | `FE/AccountView.test.ts › pack names come from the locale by product key, not the server text` |
+| teardown | The page goes away | Nothing | N/A — a pure lookup; it holds no state |
+| two-at-once | Two pages read a name at once | Nothing | N/A — a pure lookup; it holds no state |
+| wrong-caller | A pack the seeds sell (also a retired one an old order names) has no name in one locale | The test suite fails, before a player sees server text | `FE/productName.test.ts › every pack the seeds sell has a name in both locales` |
+| rule | 充值記錄 rows | Each row carries its product key | `BE/integration/controller/PaymentControllerTest.kt › GET payment-orders returns only the caller's orders with all fields` |
 

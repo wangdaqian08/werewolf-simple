@@ -90,6 +90,7 @@ function perk(
 const ORDERS: PaymentOrderSummary[] = [
   {
     orderNo: 'WW1',
+    productKey: 'test-starter',
     productName: 'Starter Pack',
     credits: 100,
     amountCents: 499,
@@ -99,6 +100,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW2',
+    productKey: 'test-value',
     productName: 'Value Pack',
     credits: 300,
     amountCents: 999,
@@ -108,6 +110,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW3',
+    productKey: 'test-big',
     productName: 'Big Pack',
     credits: 700,
     amountCents: 1999,
@@ -117,6 +120,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW4',
+    productKey: 'test-fail',
     productName: 'Fail Pack',
     credits: 100,
     amountCents: 499,
@@ -126,6 +130,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW5',
+    productKey: 'test-euro',
     productName: 'Euro Pack',
     credits: 100,
     amountCents: 999,
@@ -254,7 +259,7 @@ describe('AccountView', () => {
     expect(await names()).toEqual({
       history: [
         'Role card · Wolf',
-        'Role card · Good',
+        'Role card · God',
         'Role card · Villager',
         'VIP this game',
         'First-night knife immunity',
@@ -321,6 +326,24 @@ describe('AccountView', () => {
     // Other sections are unaffected.
     expect(wrapper.find('[data-testid="perk-row"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="order-row"]').exists()).toBe(true)
+  })
+
+  it('pack names come from the locale by product key, not the server text', async () => {
+    h.listOrdersMock.mockResolvedValue({
+      orders: [
+        { ...ORDERS[0]!, orderNo: 'K1', productKey: 'starter', productName: '入门包' },
+        { ...ORDERS[0]!, orderNo: 'K2', productKey: 'value', productName: '超值包' },
+        { ...ORDERS[0]!, orderNo: 'K3', productKey: 'big', productName: '豪华包' },
+        { ...ORDERS[0]!, orderNo: 'K4', productKey: 'new-pack', productName: '新包' },
+      ],
+      hasMore: false,
+    })
+    const { wrapper } = await mountAccount()
+    const names = () => wrapper.findAll('[data-testid="order-row"] .row-name').map((r) => r.text())
+    expect(names()).toEqual(['入門包', '超值包', '豪華包', '新包'])
+    setLocale('en')
+    await flushPromises()
+    expect(names()).toEqual(['Starter pack', 'Value pack', 'Deluxe pack', '新包'])
   })
 
   it('renders all four order status labels', async () => {
@@ -764,6 +787,7 @@ describe('AccountView help link', () => {
 describe('AccountView self-service refund', () => {
   const base: PaymentOrderSummary = {
     orderNo: 'WW9',
+    productKey: 'value',
     productName: '超值包',
     credits: 330,
     amountCents: 499,

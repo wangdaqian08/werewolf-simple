@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
+import { setLocale } from '@/i18n'
 
 const h = vi.hoisted(() => ({
   getProducts: vi.fn(),
@@ -91,6 +92,19 @@ describe('BuyCreditsSheet', () => {
     expect(wrapper.get('[data-testid="buy-terms-line"]').text()).toContain('Prices in AUD.')
     expect(wrapper.get('[data-testid="buy-terms-link"]').attributes('href')).toBe('/terms.html')
     expect(wrapper.get('[data-testid="buy-refunds-link"]').attributes('href')).toBe('/refunds.html')
+  })
+
+  it('pack names come from the locale by product key, not the server text', async () => {
+    h.getProducts.mockResolvedValue([
+      ...PRODUCTS,
+      { ...PRODUCTS[0]!, productKey: 'new', name: '新包' },
+    ])
+    const wrapper = await mountSheet()
+    const names = () => wrapper.findAll('.buy-name').map((n) => n.text())
+    expect(names()).toEqual(['超值包', '豪華包', '新包'])
+    setLocale('en')
+    await flushPromises()
+    expect(names()).toEqual(['Value pack', 'Deluxe pack', '新包'])
   })
 
   it('each open reads the balance from the server', async () => {

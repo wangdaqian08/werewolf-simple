@@ -515,6 +515,7 @@ export default {
       'Still confirming your payment. You can leave; the coins will show in your balance and payments once they arrive.',
     waiting: 'Confirming your payment…',
   },
+  productName: { starter: 'Starter pack', value: 'Value pack', big: 'Deluxe pack' },
   perkText: {
     NIGHT1_IMMUNITY: {
       name: 'First-night immunity',
@@ -537,7 +538,7 @@ export default {
       desc: 'Be VIP this game: voting tendencies + long speeches.',
     },
     ROLE_PICK_WOLF: { name: 'Role card · Wolf' },
-    ROLE_PICK_GOD: { name: 'Role card · Good' },
+    ROLE_PICK_GOD: { name: 'Role card · God' },
     ROLE_PICK_VILLAGER: { name: 'Role card · Villager' },
     ROLE_PICK_MIXED_BLOOD: { name: 'Role card · Mixed Blood' },
   },
@@ -620,6 +621,7 @@ export default {
     mixedBloodSide: 'Your role model is #{n} ({role}); you are on {camp}',
     win: 'Won',
     playAgain: 'Play Again',
+    perkLine: '{name}: ',
     perkBack: 'not used, you can use it next game',
     perks: 'Perks this game',
     perkUsed: 'saved you, used up',
@@ -801,7 +803,7 @@ export default {
     free: 'Free',
     wolf: 'Wolf',
     wolfDesc: 'Werewolf / Wolf King / Mech Wolf',
-    god: 'Good',
+    god: 'God',
     godDesc: 'Seer, Witch, Hunter…',
     villager: 'Villager',
     villagerDesc: 'Plain villager',
@@ -814,7 +816,7 @@ export default {
     drawNote:
       'If more than {n} players want {camp}, seats are drawn at random; if you miss out you get a random role and {price}◈ back.',
     campWolf: 'wolf',
-    campGod: 'a good role',
+    campGod: 'a god role',
     campVillager: 'villager',
     loadFailed: 'Failed to load role card',
     retry: 'Retry',

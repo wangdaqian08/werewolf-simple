@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import RolePickPanel from '@/components/RolePickPanel.vue'
 import type { RolePickChoice, RolePickView } from '@/types'
+import { setLocale } from '@/i18n'
 
 function view(opts: Partial<RolePickView> = {}): RolePickView {
   return {
@@ -156,6 +157,13 @@ describe('RolePickPanel', () => {
     await flushPromises()
     expect(w.emitted('topUp')).toEqual([[20]])
     expect(link.attributes('href')).toBeUndefined()
+  })
+  it('en calls the god camp "God", not "Good" (villagers are good too)', async () => {
+    setLocale('en')
+    const w = await mountPanel({ view: view({ choice: 'GOD' }) })
+    expect(card(w, 'GOD').text()).toContain('God')
+    expect(card(w, 'GOD').text()).not.toContain('Good')
+    expect(w.get('[data-testid="role-pick-draw-note"]').text()).toContain('want a god role')
   })
 })
 

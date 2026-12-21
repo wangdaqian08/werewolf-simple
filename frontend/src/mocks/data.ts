@@ -1525,6 +1525,7 @@ export const MOCK_PRODUCTS: CreditProduct[] = [
 export const MOCK_PAYMENT_ORDERS: PaymentOrderSummary[] = [
   {
     orderNo: 'WW20260610001',
+    productKey: 'big',
     productName: '豪华包',
     credits: 800,
     amountCents: 999,
