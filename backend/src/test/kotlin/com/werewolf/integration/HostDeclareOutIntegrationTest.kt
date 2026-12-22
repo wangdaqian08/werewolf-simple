@@ -221,6 +221,25 @@ class HostDeclareOutIntegrationTest {
     }
 
     @Test
+    fun `vote status - a player declared out mid-vote leaves both who voted and who may vote, on every page`() {
+        val t = startGame("DOW")
+        setPhase(t, GamePhase.DAY_VOTING, VotingSubPhase.VOTING.name)
+        nightPhaseRepository.save(NightPhase(gameId = t.gameId, dayNumber = 2).also { it.subPhase = NightSubPhase.COMPLETE })
+        assertThat(action(t.g(4), t.gameId, "SUBMIT_VOTE", t.g(5).userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(t.g(5), t.gameId, "SUBMIT_VOTE", null).statusCode).isEqualTo(HttpStatus.OK)
+
+        assertThat(declareOut(t, t.g(4)).statusCode).isEqualTo(HttpStatus.OK)
+
+        for (viewer in listOf(t.host, t.g(4), t.g(2))) {
+            @Suppress("UNCHECKED_CAST")
+            val voting = restTemplate.exchange("/api/game/${t.gameId}/state", HttpMethod.GET, HttpEntity<Unit>(headers(viewer.token)), Map::class.java)
+                .body!!["votingPhase"] as Map<String, Any?>
+            assertThat(voting["votedPlayerIds"] as List<*>).containsExactly(t.g(5).userId) // an abstention counts as voted
+            assertThat(voting["voterIds"] as List<*>).contains(t.g(5).userId).doesNotContain(t.g(4).userId)
+        }
+    }
+
+    @Test
     fun `voting state - the revealed tally shows what was counted, the voted-out player keeps their votes`() {
         val t = startGame("DOS")
         setPhase(t, GamePhase.DAY_VOTING, VotingSubPhase.VOTING.name)

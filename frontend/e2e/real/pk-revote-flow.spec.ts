@@ -92,7 +92,21 @@ test.describe('PK re-vote — after a tie only the tied players can be voted for
 
             expect(vote(ctx, seer, v2), 'a PK candidate cannot vote').toBe(false)
             expect(vote(ctx, witch, wolfA), 'only a PK candidate can be voted for').toBe(false)
+            // Vote status for all: every page shows the PK candidates grey (no vote), the dead crossed out.
+            const everyPage = [ctx.hostPage, ...ctx.pages.values()]
+            const seatOn = (page: Page, b: BotInfo) =>
+                page.getByTestId('vote-status-grid').locator(`[data-seat="${b.seat}"]`)
+            for (const page of everyPage) {
+                await expect(seatOn(page, seer)).toHaveClass(/slot-waiting/)
+                await expect(seatOn(page, v2)).toHaveClass(/slot-waiting/)
+                await expect(seatOn(page, v1)).toHaveClass(/slot-dead/)
+                await expect(seatOn(page, witch)).toHaveClass(/slot-alive/)
+            }
             expect(vote(ctx, witch, seer)).toBe(true)
+            for (const page of everyPage) {
+                await expect(seatOn(page, witch)).toHaveClass(/slot-ready/)
+                await expect(page.getByTestId('vote-count')).toHaveText(/1\s*\/\s*3/)
+            }
             expect(vote(ctx, wolfA, seer)).toBe(true)
             expect(vote(ctx, wolfB, seer)).toBe(true)
 

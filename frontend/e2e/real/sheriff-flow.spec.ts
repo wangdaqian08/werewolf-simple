@@ -26,6 +26,28 @@ let test2CampaignerUserIds = new Set<string>()
 // role, so the host is structurally guaranteed not to become a candidate.
 let test2BrowserCandidateNick: string | null = null
 
+/** The sheriff vote status as a page receives it, in seats. */
+async function readVoteStatus(page: Page, gameId: string) {
+  return page.evaluate(async (id: string) => {
+    const res = await fetch(`/api/game/${id}/state`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('jwt')}` },
+    })
+    const s = await res.json()
+    const seat = (uid: string): number =>
+        s.players.find((p: { userId: string }) => p.userId === uid)?.seatIndex
+    const e = s.sheriffElection
+    return {
+      hostSeat: seat(s.hostId),
+      candidateSeats: (e.candidates as Array<{ userId: string; status: string }>)
+          .filter((c) => c.status === 'RUNNING')
+          .map((c) => seat(c.userId)),
+      votedSeats: ((e.votedPlayerIds ?? []) as string[]).map(seat),
+      voterCount: ((e.voterIds ?? []) as string[]).length,
+      result: e.result ?? null,
+    }
+  }, gameId)
+}
+
 test.describe('Sheriff election — multi-browser STOMP verification', () => {
   // One game per describe: a later test needs the earlier ones, so a retry must
   // replay the group from its first test, not resume mid-game after beforeAll.
@@ -371,11 +393,30 @@ test.describe('Sheriff election — multi-browser STOMP verification', () => {
     sheriff('vote', { target: targetNick!, room: ctx.roomCode })
     sheriff('abstain', { player: targetNick!, room: ctx.roomCode })
 
+    // Vote status for all: every page (the candidate's too) shows who has voted; only the host has not.
+    const st = await readVoteStatus(ctx.hostPage, ctx.gameId)
+    expect(st.votedSeats.length, 'every voter but the host has voted').toBe(st.voterCount - 1)
+    const everyPage = [ctx.hostPage, ...ctx.pages.values()]
+    const seatOn = (page: Page, seat: number) =>
+        page.getByTestId('vote-status-grid').locator(`[data-seat="${seat}"]`)
+    for (const page of everyPage) {
+      await expect(seatOn(page, st.hostSeat)).toHaveClass(/slot-alive/)
+      await expect(seatOn(page, st.candidateSeats[0]!)).toHaveClass(/slot-waiting/)
+      await expect(seatOn(page, st.votedSeats[0]!)).toHaveClass(/slot-ready/)
+      await expect(page.getByTestId('vote-count'))
+          .toHaveText(new RegExp(`${st.voterCount - 1}\\s*/\\s*${st.voterCount}`))
+    }
+
     // Host abstains via DOM so allVoted flips true (host is never a
     // candidate; sheriff.sh's bot fan-out doesn't include the host).
     const abstainBtn = ctx.hostPage.getByTestId('sheriff-abstain')
     await abstainBtn.waitFor({ state: 'visible', timeout: 10_000 })
     await abstainBtn.click()
+    // An abstention looks exactly like a vote, and no page is sent a target before the reveal.
+    for (const page of everyPage) await expect(seatOn(page, st.hostSeat)).toHaveClass(/slot-ready/)
+    const seen = await readVoteStatus([...ctx.pages.values()][0]!, ctx.gameId)
+    expect(seen.votedSeats).toContain(st.hostSeat)
+    expect(seen.result, 'no tally before the reveal').toBeNull()
 
     // Host reveals result via DOM. Wait for the button to enable so we
     // never click before the backend's allVoted gate flips.

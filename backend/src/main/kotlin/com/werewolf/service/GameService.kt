@@ -557,6 +557,9 @@ class GameService(
                 "votedPlayerIds" to votes.map { it.voterUserId },
                 "votesSubmitted" to votes.size,
                 "totalVoters" to players.count { it.alive && it.canVote && it.userId !in pk },
+                // Public: who may vote in the open vote (ids only). Null while no vote is open.
+                "voterIds" to if (game.subPhase in setOf(VotingSubPhase.VOTING.name, VotingSubPhase.RE_VOTING.name))
+                    players.filter { it.alive && it.canVote && it.userId !in pk }.map { it.userId } else null,
                 "tally" to tallyList,
                 "abstainVoters" to abstainVoters,
                 "tallyRevealed" to tallyRevealed,

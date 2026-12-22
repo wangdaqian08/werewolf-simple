@@ -279,7 +279,12 @@
         </button>
       </div>
       <div class="demo-phone">
-        <SheriffElection :election="sheriffState" :my-user-id="DEMO_ME_ID" :is-host="false" />
+        <SheriffElection
+          :election="sheriffState"
+          :my-user-id="DEMO_ME_ID"
+          :is-host="false"
+          :players="players"
+        />
       </div>
     </DemoSection>
 

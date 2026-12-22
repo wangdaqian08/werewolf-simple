@@ -121,14 +121,11 @@
       <!-- Before reveal: simple vote count -->
       <!-- PK speeches: no vote is open, so no count and no tally. -->
       <template v-if="isPkSpeech" />
-      <div v-else-if="!isRevealed" class="vote-count-bar">
-        <div class="tally-chip tally-chip-count">
-          <span class="tally-votes">{{ votingPhase.votesSubmitted ?? 0 }}</span>
-          <span class="tally-sep">/</span>
-          <span class="tally-total">{{ votingPhase.totalVoters ?? '?' }}</span>
-          <span class="tally-label">{{ $t('vote.voted') }}</span>
-        </div>
-      </div>
+      <VoteCountChip
+        v-else-if="!isRevealed"
+        :voted="votingPhase.votesSubmitted ?? 0"
+        :total="votingPhase.totalVoters"
+      />
 
       <!-- After reveal: vote columns showing who voted for whom -->
       <div v-else class="vote-columns-wrap">
@@ -213,30 +210,15 @@
         </div>
       </div>
 
-      <!-- Player grid -->
-      <section class="player-grid">
-        <PlayerSlot
-          v-for="player in players"
-          :key="player.userId"
-          :self="player.userId === myUserId"
-          :seat="player.seatIndex"
-          :nickname="player.nickname"
-          :avatar="player.avatar"
-          :variant="votingSlotVariant(player)"
-          mode="room"
-          @click="onVotingTap(player)"
-        >
-          <template v-if="player.isSheriff" #badge>
-            <div class="sheriff-badge" data-testid="sheriff-badge">⭐</div>
-          </template>
-          <template v-if="player.idiotRevealed" #overlay>
-            <div class="slot-overlay idiot-overlay">🃏</div>
-          </template>
-          <template v-else-if="!player.isAlive" #overlay>
-            <div class="slot-overlay dead-overlay">✕</div>
-          </template>
-        </PlayerSlot>
-      </section>
+      <!-- Player grid: who has voted, who has not, who does not vote (shared with the sheriff vote) -->
+      <VoteStatusGrid
+        :players="players"
+        :my-user-id="myUserId"
+        :voted-player-ids="votingPhase.votedPlayerIds"
+        :voter-ids="votingPhase.voterIds"
+        :selected-id="effectiveSelected"
+        @tap="onVotingTap"
+      />
 
       <!-- Footer -->
       <footer class="voting-footer">
@@ -701,6 +683,8 @@ import type {
   VipLock,
 } from '@/types'
 import PlayerSlot from '@/components/PlayerSlot.vue'
+import VoteStatusGrid from '@/components/VoteStatusGrid.vue'
+import VoteCountChip from '@/components/VoteCountChip.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
 import SpeechCard from '@/components/SpeechCard.vue'
 import ActionLogDrawer from '@/components/ActionLogDrawer.vue'
@@ -910,24 +894,6 @@ const showLog = ref(false)
 const showSettings = ref(false)
 
 // ── Slot variants ─────────────────────────────────────────────────────────────
-function votingSlotVariant(player: GamePlayer) {
-  if (!player.isAlive) return 'dead' as const
-  const hasVoted = props.votingPhase.votedPlayerIds?.includes(player.userId)
-
-  // Selected player being voted for (gold border) - show before or after voting
-  if (player.userId === effectiveSelected.value) {
-    return 'selected' as const
-  }
-
-  // After voting, all voted players show 'ready' (green)
-  if (hasVoted) {
-    return 'ready' as const
-  }
-
-  // Alive players show 'alive' (no special border)
-  return 'alive' as const
-}
-
 function shootSlotVariant(player: GamePlayer) {
   if (!player.isAlive || player.userId === props.votingPhase.eliminatedPlayerId)
     return 'dead' as const
@@ -984,50 +950,12 @@ function onBadgeTap(player: GamePlayer) {
   background: var(--bg);
 }
 
-/* Before-reveal: simple vote count bar */
-.vote-count-bar {
-  display: flex;
-  align-items: center;
-  padding: 0.25rem 1rem 0.5rem;
-  min-height: 2.5rem;
-}
-
 .tally-abstain {
   color: var(--muted);
 }
 
 .vote-col-abstain {
   opacity: 0.7;
-}
-
-.tally-chip {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: var(--paper);
-  border: 1px solid var(--border-l);
-  border-radius: 1rem;
-  padding: 0.25rem 0.625rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.tally-chip-count {
-  gap: 0.375rem;
-}
-
-.tally-sep {
-  color: var(--border);
-}
-
-.tally-total {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.tally-label {
-  color: var(--muted);
 }
 
 /* After-reveal: vote columns (who voted for whom) */
@@ -1195,17 +1123,12 @@ function onBadgeTap(player: GamePlayer) {
   margin-bottom: 0.375rem;
 }
 
-/* Dead / Idiot overlays on player slots */
+/* Dead overlay on the shot and badge grids (the vote grid is VoteStatusGrid) */
 .dead-overlay {
   background: rgba(26, 20, 12, 0.55);
   color: #fff;
   font-size: 1.25rem;
   font-weight: 700;
-}
-
-.idiot-overlay {
-  background: rgba(160, 120, 48, 0.75);
-  font-size: 1.375rem;
 }
 
 /* RE_VOTING banner */

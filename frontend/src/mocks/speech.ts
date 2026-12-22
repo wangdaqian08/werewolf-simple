@@ -102,14 +102,31 @@ export function createMockSpeech(
         ...s,
         sheriffElection:
           next >= c.order.length
-            ? { ...e, subPhase: 'VOTING', currentSpeakerId: undefined }
+            ? {
+                ...e,
+                subPhase: 'VOTING',
+                currentSpeakerId: undefined,
+                // who spoke (ran or quit in the speech) does not vote
+                votedPlayerIds: [],
+                voterIds: s.players
+                  .filter((p) => p.isAlive && !e.speakingOrder.includes(p.userId))
+                  .map((p) => p.userId),
+              }
             : { ...e, currentSpeakerId: c.order[next]?.userId },
       })
       return
     }
     idx = next
     if (c.stage === 'PK' && next >= c.order.length && s.votingPhase) {
-      set({ ...s, votingPhase: { ...s.votingPhase, subPhase: 'RE_VOTING', canVote: pkCanVote } })
+      const voterIds = s.players
+        .filter(
+          (p) => p.isAlive && p.canVote !== false && !c.order.some((o) => o.userId === p.userId),
+        )
+        .map((p) => p.userId)
+      set({
+        ...s,
+        votingPhase: { ...s.votingPhase, subPhase: 'RE_VOTING', canVote: pkCanVote, voterIds },
+      })
     }
   }
 
