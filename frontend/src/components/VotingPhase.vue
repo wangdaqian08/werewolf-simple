@@ -235,6 +235,8 @@
               <button
                 class="btn btn-primary vote-btn"
                 data-testid="voting-continue"
+                :class="{ 'is-loading': actionPending }"
+                :disabled="actionPending"
                 @click="emit('continueVoting')"
               >
                 {{ $t('vote.continue') }}
