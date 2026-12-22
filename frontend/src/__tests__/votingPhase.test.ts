@@ -452,7 +452,7 @@ describe('VotingPhase - Badge Handover UI Bug', () => {
     // Check that host can see the continue button
     const buttons = wrapper.findAll('button')
     const buttonLabels = buttons.map((btn) => btn.text())
-    expect(buttonLabels).toContain('繼續')
+    expect(buttonLabels).toContain('→ 進入夜晚')
   })
 
   it('host can continue to night after badge is destroyed (VOTE_RESULT phase)', async () => {
@@ -506,7 +506,7 @@ describe('VotingPhase - Badge Handover UI Bug', () => {
     // Check that host can see the continue button
     const buttons = wrapper.findAll('button')
     const buttonLabels = buttons.map((btn) => btn.text())
-    expect(buttonLabels).toContain('繼續')
+    expect(buttonLabels).toContain('→ 進入夜晚')
   })
 })
 

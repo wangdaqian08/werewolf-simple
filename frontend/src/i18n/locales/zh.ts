@@ -1156,7 +1156,6 @@ export default {
     badgeDestroyed: '警徽已銷燬',
     badgePassed: '警徽已移交給 {name}',
     chooseBadgeHeir: '選擇警徽繼承人',
-    continue: '繼續',
     eliminated: '出局',
     eliminated2: '你已出局',
     histOut: '出局 · 座位{n} {name}',
