@@ -119,6 +119,7 @@ Links:
 
 - The backend sends `votedPlayerIds` (ids of who voted or abstained) and `voterIds` (who may vote this round; the players the sheriff `allVoted` and the day `totalVoters` count). `voterIds` is null when no vote is open (PK speeches, after the reveal, other sheriff sub-phases).
 - `GameView` rebuilds both screens on every sub-phase change and refetches on `VoteSubmitted` (day) and `PhaseChanged` (sheriff vote): the grid keeps nothing of its own.
+- Every refetch goes through `gameService.getState`, whose order guard never hands back a state older than one already returned (`FE/gameServiceOrder.test.ts`).
 - The same count chip ("x / y 已投票", `vote.voted`) replaces the host-only sheriff count (`sheriff.voteProgress`, removed). `voteProgress` stays in the state for `e2e/real/helpers/flow-drivers.ts`.
 - Mocks (`mocks/data.ts`, `mocks/index.ts`, `mocks/speech.ts`), the demo page, `/help` (one line under 投票), the prototype `design/speech-countdown-prototype.html` section 七.
 
@@ -126,7 +127,7 @@ Links:
 |---|---|---|---|
 | fails | The refetch after a vote fails | N/A for the grid: it makes no call | N/A — the grid only draws the state GameView last stored; a failed refetch keeps the last status until the next vote event refetches |
 | slow | The refetch is slow | N/A for the grid: it makes no call | N/A — the last status stays on screen until the answer arrives; nothing is guessed on the page |
-| order | Two vote events, and their refetches answer in the wrong order | The newer status should win | OPEN — needs the owner: GameView's refetch has no order guard (true for every state field, not only this one), so for a moment an older answer can show one green seat fewer, until the next event |
+| order | Two vote events, and their refetches answer in the wrong order (the last vote is in the newer answer) | The newer status wins: the last vote stays green and the host can reveal | `FE/gameViewStaleRead.test.ts › the older answer landing last does not undo the last vote: the host can still reveal` |
 | teardown | Rebuilt on a sub-phase change (GameView key) | The status is there at once from the state | `FE/voteStatus.test.ts › a voter, a candidate, the host and a dead player all see the same seats and count` |
 | two-at-once | Two players vote at the same moment | Every page shows both after the refetch: the list is read from the votes table | `BE/integration/SheriffElectionIntegrationTest.kt › sheriff vote status - every player sees who has voted and who may vote, never a target` |
 | wrong-caller | A page that does not vote (candidate, dead, host) asks for the state | It gets the same ids and no target | `BE/integration/SheriffElectionIntegrationTest.kt › sheriff vote status - every player sees who has voted and who may vote, never a target` |
