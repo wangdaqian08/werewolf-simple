@@ -344,6 +344,29 @@ class MechWolfMediumNightIntegrationTest {
         loneMechKillsOnNight2("LM2S") { "MECH_SKIP" to null }
 
     @Test
+    fun `night 2 - a wolf kill sent before wolf_open_eyes is refused, the turn opens after the cue`() {
+        val g = setupGame("N2W")
+        val wolf = g.packWolves.first()
+        try {
+            nightOrchestrator.initNight(g.gameId, 2)
+
+            // The night-entry cue plays now (test profile: 500 ms): no turn is open yet.
+            assertThat(nightPhaseRepository.findByGameIdAndDayNumber(g.gameId, 2).orElseThrow().subPhase).isEqualTo(NightSubPhase.WAITING)
+            assertThat(act(g.token(wolf), g.gameId, "WOLF_KILL", g.villagers[0].userId).statusCode)
+                .describedAs("kill before wolf_open_eyes").isEqualTo(HttpStatus.BAD_REQUEST)
+
+            waitForSubPhase(g.gameId, 2, NightSubPhase.WEREWOLF_PICK)
+            ok(g.token(wolf), g.gameId, "WOLF_KILL", g.villagers[0].userId)
+            val night = broadcastFingerprint(g.gameId)
+            assertThat(night.first()).isEqualTo("PhaseChanged:NIGHT/WAITING")
+            assertThat(night.indexOfFirst { "[wolf_open_eyes.mp3]" in it }).isNotNegative
+                .isLessThan(night.indexOfFirst { !it.startsWith("AudioSequence") && it.endsWith("WEREWOLF_PICK") })
+        } finally {
+            nightOrchestrator.cancelNightPhase(g.gameId)
+        }
+    }
+
+    @Test
     fun `state API - pack wolves never see the mechanical wolf and the reverse`() {
         val g = setupGame("SAP", confirmRoles = false)
         val (pack1, pack2) = g.packWolves

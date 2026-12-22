@@ -707,3 +707,26 @@ Links:
 | fails | The backend refuses | The button is on again | `FE/gameViewHostPacing.test.ts › the backend refuses: the button is on again, so the host can tap once more` |
 | fails | The request fails on the network | The button is on again; the host is not stuck | `FE/gameViewHostPacing.test.ts › the request fails on the network: the button is on again, so the host is not stuck` |
 | wrong-caller | A player who is not the host | No → 進入夜晚 button | `FE/gameViewHostPacing.test.ts › a player who is not the host gets no 進入夜晚 button` |
+
+## Night start and turn order — `backend/.../game/night/NightOrchestrator.kt` (`initNight`, the role loop)
+
+Rule: every night opens in WAITING while the night-entry cue plays; each role's turn opens (and its actions are accepted) only after that role's open-eyes cue, and the night never waits for an action that was already sent.
+
+Links:
+
+- Callers that start a night: `GamePhasePipeline.startNight` (night 1, with the WAITING pause), `VotingPipeline.goToNight` and `processGoToNightWithEventCollection` (every later night: after a vote result, a second PK tie, or `continueToNight` after a self-destruct day, a badge handover, a knight duel or a host declare-out). All of them go through `initNight`, so the rule is kept in one place.
+- What reads the sub-phase: each role handler's sub-phase check (`WerewolfHandler`, `GargoyleHandler`, …), `NightPhase.vue` (WAITING shows the 「夜晚即將開始」 sleep screen), the mock night 2 in `frontend/src/mocks/index.ts` (already WAITING), the real e2e night drivers (they wait for each turn's sub-phase).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| wrong-caller | A wolf confirms a kill on night 2 while 「天黑請閉眼」 still plays | Refused; the wolves' turn opens after 「狼人請睜眼」 and the kill is taken then | `BE/integration/MechWolfMediumNightIntegrationTest.kt › night 2 - a wolf kill sent before wolf_open_eyes is refused, the turn opens after the cue` |
+| rule | Night 2 on a standard board | Starts in WAITING; WEREWOLF_PICK is sent only after wolf_open_eyes | `BE/unit/service/NightOrchestratorTest.kt › night 2 starts in WAITING - the wolves' turn opens only after wolf_open_eyes` |
+| rule | Night 2 on a gargoyle board (石像鬼 acts first) | Starts in WAITING; GARGOYLE_PICK is sent only after gargoyle_open_eyes | `BE/unit/service/NightOrchestratorTest.kt › night 2 on a gargoyle board starts in WAITING - the gargoyle's turn opens only after gargoyle_open_eyes` |
+| rule | Night 1 | Starts in WAITING and pauses before the first turn | `BE/unit/service/NightOrchestratorTest.kt › startNightPhase with withWaiting=true - sub-phase starts as WAITING` |
+| order | An action arrives between the turn's sub-phase write and the loop's await | Not lost: the turn ends | `BE/unit/service/NightOrchestratorTest.kt › an action that arrives while the loop sets up its await is never lost` |
+| order | A late signal from the previous night | Does not end this night's first turn | `BE/unit/service/NightOrchestratorTest.kt › a stray action signal from before the night does not complete the wolves' turn` |
+| fails | The loop fails before the first turn opens (night saved in WAITING) | It restarts; each cue plays once and the night reaches the day | `BE/unit/service/NightLoopRecoveryTest.kt › night 2 - a failure before the first turn opens restarts from WAITING, each cue played once` |
+| fails | The loop keeps failing | It stops, marks the night stalled and tells the table once | `BE/unit/service/NightLoopRecoveryTest.kt › always failing - stops after max attempts, marks the night stalled and tells the table once` |
+| slow | A living role's player does not act | The night waits for them (host-paced); it does not skip the turn | `BE/unit/service/NightOrchestratorTest.kt › REGRESSION - alive role blocks forever until submitAction is called` |
+| teardown | The night is cancelled while the loop runs | Not restarted, not marked stalled | `BE/unit/service/NightLoopRecoveryTest.kt › a cancelled night is not restarted and not marked stalled` |
+| two-at-once | The host resumes a night whose loop still runs | Refused: never two loops for one game | `BE/unit/service/NightLoopRecoveryTest.kt › resumeNight is rejected for a non-host, outside the night, and while the loop runs` |
