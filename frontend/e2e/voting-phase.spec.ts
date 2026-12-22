@@ -75,7 +75,7 @@ test('host sees Continue button after reveal — no auto-advance countdown', asy
   await loadVotingScenario(page, 'Revealed')
 
   await expect(page.locator('.reveal-countdown')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^(?:繼續|Continue)$/i })).toBeVisible()
+  await expect(page.getByTestId('voting-continue')).toHaveText(/^→ (?:進入夜晚|Night)$/)
 })
 
 test('host does not see Reveal button after tally is revealed', async ({ page }) => {
@@ -222,7 +222,7 @@ test('idiot voting button shows disabled state', async ({ page }) => {
   await loadVotingScenario(page, 'Idiot Reveal')
 
   // In VOTE_RESULT phase, host should see continue button (not voting buttons)
-  const continueButton = page.locator('.vote-actions').getByRole('button', { name: /繼續/i })
+  const continueButton = page.locator('.vote-actions').getByTestId('voting-continue')
   await expect(continueButton).toBeVisible()
   
   // Verify no voting buttons are shown (since voting phase is over)

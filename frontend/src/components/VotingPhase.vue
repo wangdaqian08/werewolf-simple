@@ -239,7 +239,7 @@
                 :disabled="actionPending"
                 @click="emit('continueVoting')"
               >
-                {{ $t('vote.continue') }}
+                {{ $t('vote.night') }}
               </button>
             </div>
           </template>

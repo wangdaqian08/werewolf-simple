@@ -1179,7 +1179,6 @@ export default {
     badgeDestroyed: 'Badge Destroyed',
     badgePassed: 'Badge passed to {name}',
     chooseBadgeHeir: 'Choose badge heir',
-    continue: 'Continue',
     eliminated: 'ELIMINATED',
     eliminated2: 'Eliminated',
     histOut: 'Eliminated · Seat {n} {name}',
