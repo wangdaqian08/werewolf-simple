@@ -1067,7 +1067,7 @@ export interface VotingState {
   dayNumber: number
   phaseDeadline: number // always 0: phases are host-paced
   phaseStarted: number
-  canVote?: boolean // false if dead/spectator/already voted
+  canVote?: boolean // backend: may I vote this round (false if dead, revealed idiot, PK candidate, PK speeches)
   myVote?: string // userId I voted for
   myVoteSkipped?: boolean
   selectedPlayerId?: string

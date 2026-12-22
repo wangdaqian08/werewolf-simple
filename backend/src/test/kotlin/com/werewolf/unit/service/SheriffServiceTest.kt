@@ -199,6 +199,24 @@ class SheriffServiceTest {
         assertThat(state["canVote"]).isEqualTo(true)
     }
 
+    @Test
+    fun `buildState - canVote false when the player is dead`() {
+        // Declared out by the host mid-election: vote() rejects "Dead players cannot vote".
+        val myPlayer = player(guestId, 1).also { it.alive = false }
+        val election = election(subPhase = ElectionSubPhase.VOTING, speakingOrder = "other:001")
+
+        whenever(sheriffElectionRepository.findByGameId(gameId)).thenReturn(Optional.of(election))
+        whenever(sheriffCandidateRepository.findByElectionId(electionId)).thenReturn(emptyList())
+        whenever(userRepository.findAllById(any())).thenReturn(emptyList())
+        whenever(voteRepository.findByGameIdAndVoteContextAndDayNumberAndVoterUserId(
+            gameId, VoteContext.SHERIFF_ELECTION, 1, guestId
+        )).thenReturn(Optional.empty())
+
+        val state = sheriffService.buildState(gameId, game(), myPlayer, listOf(player(hostId, 0), myPlayer))
+
+        assertThat(state["canVote"]).isEqualTo(false)
+    }
+
     // ── Group 2b: signUp() action ────────────────────────────────────────────
 
     @Test
