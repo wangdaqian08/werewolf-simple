@@ -22,9 +22,6 @@
           </span>
         </template>
       </div>
-      <div v-if="pkStage.includes(myUserId)" class="revote-banner" data-testid="pk-stage-note">
-        {{ $t('vote.youAreOnThe') }}
-      </div>
 
       <!-- PK speeches: the tied players speak in seat order; the re-vote opens after the last one -->
       <SpeechCard
@@ -844,7 +841,7 @@ const pkSeats = computed(() =>
 // The backend decides who votes this round (revealed idiot, PK candidate); the stage only picks the words.
 const myCanVote = computed(() => props.votingPhase.canVote !== false)
 const noVoteKey = computed(() =>
-  pkStage.value.includes(props.myUserId) ? 'vote.pkNoVote' : 'vote.idiotNoVote',
+  pkStage.value.includes(props.myUserId) ? 'vote.youAreOnThe' : 'vote.idiotNoVote',
 )
 
 const allVotesIn = computed(

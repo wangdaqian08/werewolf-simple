@@ -1019,7 +1019,7 @@ describe('VotingPhase — PK re-vote and badge heir rules', () => {
 
   it('a PK candidate is told they cannot vote this round', () => {
     const wrapper = mountAs('p2', voting({ pkCandidates: ['p2', 'p3'], canVote: false }))
-    expect(wrapper.find('[data-testid="pk-stage-note"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="voting-no-vote"]').text()).toBe('你在PK臺上，本輪不能投票')
   })
 
   it('the dying sheriff cannot pick himself as the badge heir', async () => {
@@ -1387,14 +1387,17 @@ describe('VotingPhase — who may vote this round (the footer follows votingPhas
     const note = w.find('[data-testid="voting-no-vote"]')
     expect(note.exists()).toBe(true)
     expect(note.attributes('disabled')).toBeDefined()
-    expect(note.text()).toBe('PK候選人不參與投票')
+    expect(note.text()).toBe('你在PK臺上，本輪不能投票')
+    // Prototype: the message is shown once, in the footer — no second note under the banner.
+    expect(has(w, 'pk-stage-note')).toBe(false)
   })
 
   it('a host on the PK stage gets no vote or abstain button and keeps the reveal button', () => {
     const w = mountAs('p3', voting({ canVote: false }), { isHost: true })
     expect(has(w, 'voting-vote')).toBe(false)
     expect(has(w, 'voting-skip')).toBe(false)
-    expect(w.find('[data-testid="voting-no-vote"]').text()).toBe('PK候選人不參與投票')
+    expect(w.find('[data-testid="voting-no-vote"]').text()).toBe('你在PK臺上，本輪不能投票')
+    expect(has(w, 'pk-stage-note')).toBe(false)
     expect(has(w, 'voting-reveal')).toBe(true)
   })
 

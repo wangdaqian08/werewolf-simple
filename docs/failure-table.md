@@ -358,11 +358,11 @@ Links:
 
 - Backend source of `canVote`: `GameService.kt` (day vote: alive, not a revealed idiot, not on the PK stage, not during PK speeches) and `SheriffService.buildState` (alive, not running, not a speech-quitter). The rejections it mirrors: `VotingPipeline.vote` and `SheriffService.vote` / `abstain`.
 - The same footer in other places: the host footer and the living-player footer in `VotingPhase`, the dead footer (投票已禁用), the PK-speech footer (no buttons), and the sheriff footer (候選人不參與投票 / 已放棄投票 / 投票已禁用). A seat tap is gated by the same `canVote` (`onVotingTap`, `SheriffElection` row tap).
-- Names: `vote.idiotNoVote`, `vote.pkNoVote` (new), `vote.youAreOnThe` (the PK banner above the grid), `vote.votingDisabled`, `sheriff.candidatesCanTVote`, `sheriff.voteForfeited`. Mock data mirrors the backend: `canVote` stays true after a vote (`mocks/index.ts`, `mocks/data.ts` `VOTING_VOTED`), and a mock PK candidate gets `canVote: false` in the re-vote (`mocks/speech.ts`).
+- Names: `vote.idiotNoVote`, `vote.youAreOnThe` (now the PK candidate's footer; the second copy under the PK banner is removed, as in `design/speech-countdown-prototype.html`), `vote.votingDisabled`, `sheriff.candidatesCanTVote`, `sheriff.voteForfeited`. Mock data mirrors the backend: `canVote` stays true after a vote (`mocks/index.ts`, `mocks/data.ts` `VOTING_VOTED`), and a mock PK candidate gets `canVote: false` in the re-vote (`mocks/speech.ts`).
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
-| wrong-caller | A PK candidate in the re-vote taps the footer | No vote or abstain button; a disabled 「PK候選人不參與投票」 | `FE/votingPhase.test.ts › a PK candidate in the re-vote gets no vote or abstain button, only the cannot-vote state` |
+| wrong-caller | A PK candidate in the re-vote taps the footer | No vote or abstain button; a disabled 「你在PK臺上，本輪不能投票」, shown once | `FE/votingPhase.test.ts › a PK candidate in the re-vote gets no vote or abstain button, only the cannot-vote state` |
 | wrong-caller | The host is a PK candidate | No vote or abstain button; the cannot-vote line and the reveal button | `FE/votingPhase.test.ts › a host on the PK stage gets no vote or abstain button and keeps the reveal button` |
 | wrong-caller | A revealed idiot | The idiot cannot-vote state, not the PK one | `FE/votingPhase.test.ts › a revealed idiot gets the idiot cannot-vote state` |
 | wrong-caller | A dead player in the day vote | Only the disabled 投票已禁用 | `FE/votingPhase.test.ts › a dead player gets only the disabled voting button` |
