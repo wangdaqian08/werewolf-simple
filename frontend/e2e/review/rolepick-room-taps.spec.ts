@@ -38,7 +38,7 @@ async function agree(page: Page, roomId: number, choice: string | null, frozen: 
   const w = await get(page, '/wallet')
   const live = ((await get(page, '/perks/my')) as any[]).filter((p) => p.perkCode.startsWith('ROLE_PICK') && p.status === 'ACTIVE')
   const panelBal = (await page.getByTestId('rp-balance').innerText()).trim()
-  const selL = page.locator('.rp-card.rp-sel')
+  const selL = page.locator('[data-testid^="role-pick-"][aria-pressed="true"]')
   const sel = (await selL.count()) ? await selL.first().getAttribute('data-testid') : null
   console.log(`[rolepick-room] ${label}: view=${JSON.stringify({ c: view.choice, f: view.frozenCredits })} wallet=${w.balance} live=${live.map((p) => p.perkCode)} panel="${panelBal}" sel=${sel}`)
   expect(view.choice, `${label}: backend choice`).toBe(choice)
@@ -130,13 +130,12 @@ test.describe('点将卡 room taps', () => {
       await expect(p2.getByTestId('role-pick-locked')).toBeVisible({ timeout: UI })
       await expect(p2.getByTestId('role-pick-WOLF')).toBeDisabled()
       expect(await agree(p2, roomId, 'VILLAGER', 10, 'ready')).toBe(base - 10)
-      // 取消準備 has no test id (RoomView.vue): the footer's outline button.
-      await p2.locator('.room-footer .btn-outline').click()
+      await p2.getByTestId('undo-ready-btn').click()
       await expect(p2.getByTestId('role-pick-locked')).toHaveCount(0, { timeout: UI })
       await expect(p2.getByTestId('role-pick-WOLF')).toBeEnabled()
 
       // 5. Leave the room: the card is refunded; come back: no pick.
-      await p2.locator('.back-btn').first().click()
+      await p2.getByTestId('room-leave-btn').click()
       await p2.waitForURL(`${BASE_URL}/`, { timeout: UI })
       const afterLeave = (await get(p2, '/wallet')).balance
       console.log(`[rolepick-room] after leave wallet=${afterLeave}`)

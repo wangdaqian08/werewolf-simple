@@ -2,6 +2,8 @@
   <div
     :class="['player-slot', variantClass, mode === 'room' && 'slot-room', self && 'slot-self']"
     :data-seat="seat"
+    :data-testid="`seat-${seat}`"
+    :data-variant="variant ?? 'empty'"
     @click="$emit('click')"
   >
     <!-- ── Room mode: square card with avatar circle ── -->

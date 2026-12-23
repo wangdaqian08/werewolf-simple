@@ -7,6 +7,7 @@
   <div
     :class="{ 'night-mode': isNight }"
     class="game-wrap"
+    data-testid="game-wrap"
     :data-phase="gameStore.state?.phase ?? ''"
     :data-phase-sub="
       gameStore.state?.nightPhase?.subPhase ??

@@ -150,7 +150,7 @@ test.describe('table reload / reconnect mid-phase (6p, sheriff)', () => {
     const sheriffPage = t.pages.get(s.sheriffUserId)!
     expect(s.speech?.status).toBe('CHOOSING')
     await reload(sheriffPage, 'sheriff choosing the order')
-    const pick = sheriffPage.locator('.seat-pickable').first()
+    const pick = sheriffPage.locator('[data-testid^="day-slot-"][data-pickable]').first()
     await pick.click({ timeout: 10_000 })
     await sheriffPage.getByTestId('day-order-confirm').click()
     s = await waitState(t, (x) => x.speech?.status === 'WAITING', 'order set')
@@ -195,7 +195,7 @@ test.describe('table reload / reconnect mid-phase (6p, sheriff)', () => {
     // witch votes the seer, then reloads; w1 + hunter vote seer too → seer (sheriff) out
     s = await st(t)
     const wp = pageAt(t, s, witch)
-    await wp.locator(`.player-grid [data-seat="${seer}"]`).first().click()
+    await wp.getByTestId(`seat-${seer}`).first().click()
     await wp.getByTestId('voting-vote').click()
     await expect(wp.getByTestId('voting-unvote')).toBeVisible({ timeout: 10_000 })
     await reload(wp, 'voter after re-vote')
@@ -206,7 +206,7 @@ test.describe('table reload / reconnect mid-phase (6p, sheriff)', () => {
     await inSync(t, 'badge handover (vote)')
     const dying = t.pages.get(idAt(s, seer))!
     await reload(dying, 'voted-out sheriff at BADGE_HANDOVER')
-    await dying.locator(`.player-grid [data-seat="${hunter}"]`).first().click()
+    await dying.getByTestId(`seat-${hunter}`).first().click()
     await dying.getByTestId('badge-pass').click()
     s = await waitState(t, (x) => x.votingPhase?.subPhase !== 'BADGE_HANDOVER', 'badge passed')
     await inSync(t, 'after badge')

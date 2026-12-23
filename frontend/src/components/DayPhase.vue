@@ -328,6 +328,7 @@
           'seat-picked': choosing && player.userId === pickedId,
         }"
         :data-testid="`day-slot-${player.seatIndex}`"
+        :data-pickable="pickable(player) || undefined"
         mode="room"
         @click="onTap(player)"
       >

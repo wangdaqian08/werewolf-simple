@@ -124,7 +124,7 @@ test.describe('投票倾向 in a real game', () => {
       await waitForUiSubPhase(buyerPage, 'VOTING')
       console.log(`[vote-insight] sheet after vote start: ${await buyerPage.getByTestId('notes-sheet').count()}`)
       // The buyer votes through the page (a wolf), others by script; mid-vote, the view shows no day-2 vote.
-      await buyerPage.locator(`[data-seat="${wolves[1]!.seat}"]`).first().click()
+      await buyerPage.getByTestId(`seat-${wolves[1]!.seat}`).first().click()
       await buyerPage.getByTestId('voting-vote').click({ timeout: 15_000 })
       const mid = await get(buyerPage, `/game/${ctx.gameId}/vote-insight`)
       const midVotes = Object.values(mid.votes ?? {}).flat() as any[]
