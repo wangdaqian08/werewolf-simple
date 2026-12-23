@@ -298,6 +298,60 @@ Links:
 | rule | The config | 75 and 180 are the lengths, 180 is VIP-only; a VIP length that is not a length stops startup | `BE/config/HostTimerPropertiesTest.kt › base application yml configures the 75s and 3 minute host timer presets, 3 minutes for a VIP only` |
 | rule | Every length is VIP-only in the config | Startup stops: a speaker who is not a VIP would have no length to start, and the day would stall | `BE/config/HostTimerPropertiesTest.kt › startup stops when every length is VIP-only - a speaker who is not a VIP would have none to start` |
 
+## Day speech order — `backend/.../game/speech/DayOrder.kt` (`dayOrderChoice`), `SpeechService.kt` (`DAY_SET_SPEECH_ORDER`, `orderChoice`), `service/ActionLogService.kt` (`nightAndShotDeaths`); `frontend/src/components/DayPhase.vue` (the chooser), `SpeechCard.vue`, `VoteStatusGrid.vue`
+
+Rule: the backend works out from last night's dead and the living sheriff which orders may be chosen today, sends them with the state, and sets only one of them; the page shows those options and nothing else, and builds no order itself.
+
+The owner's table (2026-12-23). Left = seat numbers going down, right = going up, as the seat grid shows them. The sheriff always speaks last.
+
+- One death: 死左 / 死右, with or without a sheriff.
+- Several deaths, side by side: with a sheriff 警左 / 警右; with no sheriff 死左 / 死右 from the two ends of the block.
+- Several deaths, apart: with a sheriff 警左 / 警右; with no sheriff the host taps one of last night's dead, then 死左 / 死右.
+- No death: with a sheriff 警左 / 警右; with no sheriff the host taps who speaks first, then the side.
+- With a sheriff, the sheriff picks and the host may pick instead; with no sheriff the host picks.
+
+Lifecycle that matters: `DAY_SET_SPEECH_ORDER` runs inside `GameActionDispatcher`'s transaction and game lock. The hunter's or 黑狼王's private shot stays open after the reveal, so it can land while the chooser looks at the options; so can a declare-out. `GameView` rebuilds `DayPhase` on every sub-phase change (a shot at the sheriff opens `BADGE_HANDOVER`), which throws away what was tapped.
+
+Links:
+
+- Last night's dead = the day's `NIGHT_DEATH`, `HUNTER_SHOT` and `CHARM_DEATH` rows of the action log (`game_events`), read only while the order is awaited (before the first speech; later the same day those types also hold the shots after a vote). So a chained shot and the 殉情 of a 狼美人 shot at dawn count too (my reading of "taken along at dawn"). A player declared out (`DECLARED_OUT`) or lost to a duel (`KNIGHT_DUEL`) is only skipped.
+- The state: `speech.orderChoice` = `{kind, lastNightDead, options[{side, anchorUserId, firstUserId, seats}]}`, to every player (it follows from public facts). The action: `targetUserId` = who speaks first, `payload.side` = `LEFT` / `RIGHT`.
+- Callers of the action: `GameView.handleSetDaySpeechOrder`, `frontend/src/mocks/speech.ts` (the same rule, for dev preview, mocked E2E and the /help screenshots), `e2e/real/helpers/speeches.ts` (`driveSpeeches` takes the first option; `setDayOrderViaDom` goes through the page), `scripts/act.sh`, `.claude/skills/prod-smoke-test/SKILL.md`.
+- Names: 死左 / 死右 / 警左 / 警右 / 昨晚 / 最後 and the card's hints are `speech.*` in `zh.ts` and `en.ts`; the prototype is `design/speech-countdown-prototype.html` (v7).
+- The seat: the top corners belong to 我 (`.self-tag`) and the sheriff badge (`.sheriff-badge`); a text mark is the bottom ribbon `.seat-mark` (`assets/game.css`). The same `.seat-pulse` breath marks the seats to tap and the speaker's seat while the countdown runs (`DayPhase`, and `VoteStatusGrid` for the PK speeches). The sheriff campaign's speech screen has no seat grid.
+- /help: `public/help-img/phase-speech-order.webp`, made by `scripts/help-screenshots.mjs`.
+- The action log entry (`SPEECH_ORDER`) still lists only the seats, not the name of the option.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| rule | One death | 死左 and 死右 beside the dead seat, with or without a sheriff | `BE/unit/game/DayOrderTest.kt › one death - 死左 and 死右 from the two seats beside the dead, with or without a sheriff` |
+| rule | A sheriff and two deaths side by side | 警左 and 警右, not 死左 and 死右 | `BE/unit/game/DayOrderTest.kt › sheriff - two deaths side by side give 警左 and 警右, not 死左 and 死右` |
+| rule | A sheriff, deaths apart or no death | 警左 and 警右 | `BE/unit/game/DayOrderTest.kt › sheriff - deaths apart and a night with no death give 警左 and 警右` |
+| rule | No sheriff, deaths side by side (also across the last seat and seat 1, and across an earlier-dead seat) | 死左 and 死右 from the two ends of the block | `BE/unit/game/DayOrderTest.kt › no sheriff - side by side also across the last seat and seat 1, and across a seat that went out earlier` |
+| rule | No sheriff, deaths apart | One of last night's dead is tapped first, then 死左 or 死右 beside that one | `BE/unit/game/DayOrderTest.kt › no sheriff - deaths apart - tap one of last night's dead, then 死左 or 死右 beside that one` |
+| rule | No sheriff, no death | Any living player is tapped and speaks first, then the side | `BE/unit/game/DayOrderTest.kt › no sheriff - no death - tap any living player, who speaks first, then the side` |
+| rule | A seat that went out on an earlier day | Skipped; never one of last night's dead | `BE/unit/game/DayOrderTest.kt › a seat that went out earlier is skipped and is never one of last night's dead` |
+| rule | Who is one of last night's dead | The dawn list, a shot and a 殉情 of that day; not a declare-out or a duel | `BE/unit/service/ActionLogServiceTest.kt › last night's dead - the dawn list, a shot and a 殉情 of that day, nothing from another day or another cause` |
+| rule | A real night death, then the hunter's shot at dawn, no sheriff | 死左 / 死右 beside the dead; after the shot the host taps one of the two dead | `BE/integration/HunterNightDeathShootIntegrationTest.kt › day order - the night's dead give 死左 and 死右 - a shot at dawn makes two dead apart, the host taps one of them` |
+| rule | The host declared a player out before the order was set | That player is not one of last night's dead | `BE/integration/HunterNightDeathShootIntegrationTest.kt › day order - a player the host declared out is not one of last night's dead` |
+| wrong-caller | A player who is neither the sheriff nor the host | Refused | `BE/unit/service/SpeechServiceTest.kt › day order - the host may set it instead of the sheriff, others may not` |
+| wrong-caller | An order that is not on offer: beside the sheriff when it must be beside the dead, the wrong side, a dead player or the sheriff first, the old ASC / DESC words | Refused; nothing is set | `BE/unit/service/SpeechServiceTest.kt › day order - an order that is not on offer is refused` |
+| wrong-caller | Set twice, before the reveal, during the badge handover, on a day with no vote | Refused | `BE/unit/service/SpeechServiceTest.kt › day order - final once set, and only after the reveal on a day with a vote` |
+| order | A shot at dawn lands between the state read and the tap | The choice made on the old screen is refused; the new offer is accepted | `BE/integration/HunterNightDeathShootIntegrationTest.kt › day order - with a sheriff a shot at dawn turns 死左 and 死右 into 警左 and 警右 - the choice made before it is refused` |
+| order | The offer changes while the chooser has an option picked | The pick is dropped; the same offer arriving again keeps it | `FE/dayPhase.test.ts › the offer changes before the confirm (a shot at dawn): the pick is dropped` |
+| two-at-once | The sheriff and the host confirm at the same moment | The first sets the order; the second is refused, because the order is final once set | `BE/integration/SpeechFlowIntegrationTest.kt › day - the sheriff sets the order, speeches run one by one, then the host may start the vote` |
+| teardown | The day view is rebuilt while the chooser has something picked | Nothing is picked; the host has to open the picker again | `FE/dayPhase.test.ts › rebuilt while choosing (a sub-phase change): nothing is picked, and the host opens the picker again` |
+| fails | Last night's dead cannot be read | The action fails and no order is set | `BE/unit/service/SpeechServiceTest.kt › day order - last night's dead cannot be read - nothing is set` |
+| fails | The backend refuses the confirm | The page only reports the tap; the refusal message and the button state are `GameView.action`'s | N/A — covered by the unit "Host pacing buttons" (`GameView.action`, `actionPending`); the day view keeps no state of the request |
+| slow | The answer to the confirm is slow | The confirm is shut until it comes; a second tap sends nothing | `FE/dayPhase.test.ts › the confirm is shut while the choice is being sent` |
+| rule | The state while the order is awaited | Every player gets the kind, last night's dead and the options as seats; nothing once the order is set | `BE/unit/service/SpeechServiceTest.kt › state - while the order is awaited everyone gets what may be chosen, as seats` |
+| rule | The seat that speaks first under an option | It carries the option's name and is a second button for it: seat and footer button stay in step | `FE/dayPhase.test.ts › one death: 死左 or 死右 — the seat that speaks first and the footer button are one choice; the choice goes up, the order is not built here` |
+| rule | A seat must be tapped first (no sheriff; deaths apart or no death) | The card says so; the side buttons open after the tap; another tap drops the side | `FE/dayPhase.test.ts › no sheriff, deaths apart: the host taps one of last night's dead, then 死左 or 死右 beside that one` |
+| rule | A player who is not the chooser | No seat to tap and no side buttons; 昨晚 and 最後 are marked | `FE/dayPhase.test.ts › everyone else waits: no seat to tap, no side buttons — but last night's dead and the sheriff are marked` |
+| rule | A pending private shot on the chooser's own screen | The taps aim the shot first | `FE/dayPhase.test.ts › a pending private shot comes first: the chooser's taps aim the shot, not the order` |
+| rule | The speaker's seat on the day screen | A gold frame; it breathes only while the countdown runs (not before the start, not while paused) | `FE/dayPhase.test.ts › the speaker's seat has a gold frame; it breathes only while the countdown runs` |
+| rule | The speaker's seat during the PK speeches | The same frame and breath | `FE/votingPhase.test.ts › PK speeches: the speaker's seat has a gold frame; it breathes only while the countdown runs` |
+
 ## VIP lock on the speech card — `frontend/src/components/SpeechCard.vue`, `frontend/src/composables/useVipUnlock.ts`
 
 Rule: the card draws only what the backend sent (`timerPresetsSeconds`, `timerVipLock`); one tap never pays; after a purchase the game state is read again, and a timer change that lands during that read wins.

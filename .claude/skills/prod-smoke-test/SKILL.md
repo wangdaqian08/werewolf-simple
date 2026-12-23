@@ -163,7 +163,7 @@ For every sub-phase Claude:
 
 1. Host (whoever created the room) clicks **"公布结果 / Reveal Night Result"** → backend `REVEAL_NIGHT_RESULT`.
 2. Speeches. "Start Vote" stays disabled until every speech is done:
-   - The sheriff (or the host when there is no sheriff) taps a seat, picks ↑ or ↓, taps **確定** → `DAY_SET_SPEECH_ORDER`.
+   - The sheriff (or the host when there is no sheriff) picks one of the two orders on offer (死左 / 死右 or 警左 / 警右; with no sheriff and deaths apart or no death, a seat is tapped first), taps **確定** → `DAY_SET_SPEECH_ORDER`.
    - For each speaker: the speaker or the host taps **開始 1:15 / 3:00** → `SPEECH_START`; the clock runs out, or the host taps **強制結束** twice → `SPEECH_END`.
 3. Host clicks **"开始投票 / Start Vote"** → `DAY_ADVANCE` → `phase=DAY_VOTING, subPhase=VOTING`.
 4. Each alive player votes:

@@ -39,11 +39,13 @@ function driveSpeeches(hostPage: Page, stage: 'DAY' | 'PK'): Promise<Outcome> {
       if (s.dayPhase?.subPhase !== 'RESULT_REVEALED') return 'NOT_YET'
     }
     if (s.speech?.status === 'CHOOSING') {
-      const first = (s.players as { userId: string; seatIndex: number; isAlive: boolean }[])
-        .filter((p) => p.isAlive && p.userId !== s.sheriffUserId)
-        .sort((a, b) => a.seatIndex - b.seatIndex)[0]
-      if (!first) return 'NOT_YET'
-      await act('DAY_SET_SPEECH_ORDER', first.userId, { direction: 'ASC' })
+      // The backend says which orders are on offer today (from last night's dead and the
+      // sheriff): take the first, by its side and who speaks first.
+      const option = s.speech.orderChoice?.options?.[0] as
+        | { side: string; firstUserId: string }
+        | undefined
+      if (!option) return 'NOT_YET'
+      await act('DAY_SET_SPEECH_ORDER', option.firstUserId, { side: option.side })
       s = await state()
     }
     for (let i = 0; i < 40 && s.speech && s.speech.status !== 'DONE'; i++) {
@@ -110,19 +112,22 @@ export async function endSpeechViaDom(hostPage: Page): Promise<void> {
 
 /**
  * The chooser (the sheriff, or the host when there is none) sets the day speech order
- * through the UI: tap a pickable seat, keep or change the direction, confirm.
- * Returns the seat picked to speak first.
+ * through the UI: tap a seat first when the page asks for one (deaths apart or a night with
+ * no death, and no sheriff), pick the side, confirm. Which orders are on offer is the
+ * backend's decision. Returns the seat that speaks first.
  */
 export async function setDayOrderViaDom(
   chooserPage: Page,
-  direction: 'ASC' | 'DESC' = 'ASC',
+  side: 'left' | 'right' = 'left',
 ): Promise<number> {
-  const first = chooserPage.locator('.seat-pickable').first()
-  await first.waitFor({ state: 'visible', timeout: scale(10_000) })
-  const seat = Number(await first.getAttribute('data-seat'))
-  await first.click()
-  await expect(chooserPage.getByTestId('speech-order-preview')).toBeVisible()
-  if (direction === 'DESC') await chooserPage.getByTestId('day-order-desc').click()
+  const sideButton = chooserPage.getByTestId(`day-order-${side}`)
+  await sideButton.waitFor({ state: 'visible', timeout: scale(10_000) })
+  // Shut until a seat is tapped: the footer is on screen, so this reads a settled state.
+  if (await sideButton.isDisabled()) await chooserPage.locator('.seat-pickable').first().click()
+  await sideButton.click()
+  const first = chooserPage.getByTestId('speech-order-preview').locator('.speech-n').first()
+  await expect(first).toBeVisible()
+  const seat = Number(await first.innerText())
   await chooserPage.getByTestId('day-order-confirm').click()
   await expect(chooserPage.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING', {
     timeout: scale(10_000),

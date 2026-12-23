@@ -31,6 +31,21 @@ type GameStateMinimal = {
     mentorSeatIndex?: number | null
   }[]
   timer?: { remainingMs?: number; durationMs?: number; running?: boolean }
+  /** The speech card: whose turn it is, and while the day order is awaited what may be chosen. */
+  speech?: {
+    status?: string
+    currentSpeakerId?: string | null
+    orderChoice?: {
+      kind: string
+      lastNightDead: string[]
+      options: {
+        side: string
+        anchorUserId?: string | null
+        firstUserId: string
+        seats: number[]
+      }[]
+    } | null
+  } | null
   /** To the current speaker who is not a VIP: the VIP lengths and the price of 本局VIP. */
   timerVipLock?: { seconds: number[]; price: number } | null
   myRole?: string | null

@@ -33,6 +33,26 @@ class ActionLogServiceTest {
     private fun player(userId: String, seat: Int) =
         GamePlayer(gameId = gameId, userId = userId, seatIndex = seat, role = PlayerRole.VILLAGER)
 
+    // ── nightAndShotDeaths ──────────────────────────────────────────────────
+
+    @Test
+    fun `last night's dead - the dawn list, a shot and a 殉情 of that day, nothing from another day or another cause`() {
+        fun event(type: String, day: Int, target: String) =
+            GameEvent(gameId = gameId, eventType = type, message = """{"dayNumber":$day}""", targetUserId = target)
+        whenever(gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId)).thenReturn(listOf(
+            event("NIGHT_DEATH", 1, "u9"),
+            event("HUNTER_SHOT", 1, "u8"),
+            event("NIGHT_DEATH", 2, "u5"),
+            event("HUNTER_SHOT", 2, "u2"),
+            event("CHARM_DEATH", 2, "u7"),
+            event("DECLARED_OUT", 2, "u4"),
+            event("KNIGHT_DUEL", 2, "u6"),
+        ))
+
+        assertThat(service.nightAndShotDeaths(gameId, dayNumber = 2)).containsExactlyInAnyOrder("u5", "u2", "u7")
+        assertThat(service.nightAndShotDeaths(gameId, dayNumber = 3)).isEmpty()
+    }
+
     // ── recordNightDeaths ───────────────────────────────────────────────────
 
     @Test

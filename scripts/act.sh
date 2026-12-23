@@ -21,7 +21,8 @@
 #   Day phase:
 #     REVEAL_NIGHT_RESULT   host reveals who died last night
 #     DAY_ADVANCE           host starts the vote (only after every day speech is done)
-#     DAY_SET_SPEECH_ORDER  sheriff/host: --target <first speaker> --payload '{"direction":"ASC"}' (or DESC)
+#     DAY_SET_SPEECH_ORDER  sheriff/host: --target <who speaks first> --payload '{"side":"LEFT"}' (or RIGHT); only an order the
+#                           state offers is accepted: see speech.orderChoice.options (side, firstUserId) in STATUS
 #     SPEECH_START          speaker/host: --payload '{"durationSeconds":75}' (180 only when the speaker is a VIP: bought 本局VIP)
 #     SPEECH_PAUSE / SPEECH_RESUME   speaker/host
 #     SPEECH_END            host force-ends the current speech; the turn passes on

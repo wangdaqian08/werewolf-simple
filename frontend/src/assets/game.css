@@ -298,14 +298,17 @@
 
 /* ── Choosing the speech order: seats that can be picked ───────────────────── */
 
-.player-slot.seat-pickable {
+/* `.player-grid` in front: these must win over PlayerSlot's own variant rules (same weight, loaded later). */
+.player-grid .player-slot.seat-pickable {
   border: 1px dashed var(--gold);
   cursor: pointer;
+  /* One of last night's dead can be the seat to tap: it must not look switched off. */
+  opacity: 1;
 }
-.player-slot.seat-picked {
+.player-grid .player-slot.seat-picked {
   border: 1px solid var(--gold);
-  background: rgba(160, 120, 48, 0.16);
-  box-shadow: 0 0 0 2px rgba(160, 120, 48, 0.35);
+  background: var(--gold);
+  color: #fff;
 }
 .seat-pulse {
   animation: seat-pulse 1.4s ease-in-out infinite;
@@ -319,8 +322,57 @@
     box-shadow: 0 0 0 9px rgba(160, 120, 48, 0);
   }
 }
+/* Reduced motion: the ring keeps one size and only fades, so nothing moves. */
 @media (prefers-reduced-motion: reduce) {
   .seat-pulse {
-    animation: none;
+    animation: seat-breathe 1.8s ease-in-out infinite;
   }
+}
+@keyframes seat-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(160, 120, 48, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(160, 120, 48, 0.55);
+  }
+}
+
+/* The player whose turn it is to speak. With .seat-pulse (the countdown runs) the seat breathes. */
+.player-grid .player-slot.seat-speaker {
+  border: 1px solid var(--gold);
+  box-shadow: 0 0 0 2px rgba(160, 120, 48, 0.25);
+}
+
+/* A text mark on a seat (死左, 警右, 昨晚, 最後): a ribbon along the bottom. The top corners
+   belong to 我 and the sheriff badge, so a mark never goes there. While marks are shown every
+   seat keeps room for one, so the rows stay the same height. */
+.player-grid.seat-marks .player-slot {
+  padding-bottom: 17px;
+}
+.seat-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 15px;
+  line-height: 15px;
+  z-index: 1;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--gold);
+  background: rgba(160, 120, 48, 0.13);
+  pointer-events: none;
+}
+.seat-mark-red {
+  color: var(--red);
+  background: rgba(181, 37, 26, 0.09);
+}
+.seat-picked .seat-mark {
+  color: #fff;
+  background: rgba(0, 0, 0, 0.2);
 }

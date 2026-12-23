@@ -694,6 +694,29 @@ export interface VipLock {
   price: number
 }
 
+/** Which way the speeches go round the seat grid: LEFT = seat numbers going down, RIGHT = going up. */
+export type OrderSide = 'LEFT' | 'RIGHT'
+/**
+ * How the day order is chosen today: DEAD = 死左 / 死右 beside last night's dead, SHERIFF = 警左 / 警右,
+ * PICK_DEAD = tap one of last night's dead first, PICK_PLAYER = tap who speaks first.
+ */
+export type OrderKind = 'DEAD' | 'SHERIFF' | 'PICK_DEAD' | 'PICK_PLAYER'
+export interface OrderOption {
+  side: OrderSide
+  /** PICK kinds: the seat to tap before this option is offered. */
+  anchorUserId?: string | null
+  /** Who speaks first: sent back with the side to choose this option. */
+  firstUserId: string
+  /** The whole order, as seat numbers. */
+  seats: number[]
+}
+/** The orders the backend offers today; the page shows these and nothing else. */
+export interface OrderChoice {
+  kind: OrderKind
+  lastNightDead: string[]
+  options: OrderOption[]
+}
+
 export interface SpeechState {
   stage: SpeechStage
   /** RUNNING / PAUSED follow the timer; read them through speechStatus(). */
@@ -703,6 +726,8 @@ export interface SpeechState {
   currentSpeakerId?: string | null
   /** CHOOSING: who sets the day order (the host may always do it instead). */
   chooserUserId?: string | null
+  /** CHOOSING: what may be chosen. */
+  orderChoice?: OrderChoice | null
 }
 
 // ── Game ──────────────────────────────────────────────────────────────────────

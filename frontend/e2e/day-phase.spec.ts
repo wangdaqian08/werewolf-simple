@@ -65,6 +65,82 @@ test('host sees kill banner after revealing result', async ({ page }) => {
 const finishSpeeches = (page: import('@playwright/test').Page) =>
   page.evaluate(() => (window as unknown as { __debug: { daySpeech: (p: string) => void } }).__debug.daySpeech('DONE'))
 
+/** The revealed day with [dead] seats gone last night; with [sheriff] I (seat 1, the host) hold the badge. */
+const orderCase = (page: import('@playwright/test').Page, dead: number[], sheriff = false) =>
+  page.evaluate(
+    ([d, s]) =>
+      (window as unknown as { __debug: { dayOrderCase: (d: number[], s: boolean) => void } }).__debug.dayOrderCase(d, s),
+    [dead, sheriff] as const,
+  )
+const seatMark = (page: import('@playwright/test').Page, seat: number) => page.getByTestId(`seat-mark-${seat}`)
+
+test('a sheriff and two deaths: 警左 or 警右 — the seat that speaks first and the footer button are one choice', async ({ page }) => {
+  await loadScenario(page, 'HOST_REVEALED')
+  await orderCase(page, [4, 5], true)
+  await expect(page.getByTestId('speech-order-hint')).toHaveText('選 警左 或 警右')
+  // Left of seat 1 goes round to seat 9; right of it is seat 2. The dead and the sheriff are marked.
+  await expect(seatMark(page, 9)).toHaveText('警左')
+  await expect(seatMark(page, 2)).toHaveText('警右')
+  await expect(seatMark(page, 4)).toHaveText('昨晚')
+  await expect(seatMark(page, 1)).toHaveText('最後')
+  await expect(page.locator('.seat-pickable')).toHaveCount(2)
+
+  await page.getByTestId('day-slot-2').click()
+  await expect(page.getByTestId('day-order-right')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('speech-order-hint')).toHaveText('按確定')
+  await page.getByTestId('day-order-left').click()
+  await expect(page.getByTestId('day-slot-9')).toHaveClass(/seat-picked/)
+  await expect(page.getByTestId('day-slot-2')).not.toHaveClass(/seat-picked/)
+
+  await page.getByTestId('day-order-confirm').click()
+  await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', '9')
+  await expect(page.locator('[data-testid^="seat-mark-"]')).toHaveCount(0) // the marks go with the choice
+})
+
+test("no sheriff, deaths apart: the host taps one of last night's dead, then 死左 or 死右", async ({ page }) => {
+  await loadScenario(page, 'HOST_REVEALED')
+  await orderCase(page, [4, 6])
+  await expect(page.getByTestId('speech-order-hint')).toHaveText('點一位死者')
+  await expect(page.getByTestId('day-order-left')).toBeDisabled()
+
+  await page.getByTestId('day-slot-6').click()
+  await expect(page.getByTestId('speech-order-hint')).toHaveText('選 死左 或 死右')
+  await expect(seatMark(page, 5)).toHaveText('死左')
+  await expect(seatMark(page, 7)).toHaveText('死右')
+  await page.getByTestId('day-order-left').click()
+  await page.getByTestId('day-order-confirm').click()
+  await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', '5')
+})
+
+test('no sheriff and no death: the host taps who speaks first, then the side', async ({ page }) => {
+  await loadScenario(page, 'HOST_REVEALED')
+  await orderCase(page, [])
+  await expect(page.getByTestId('speech-order-hint')).toHaveText('點誰先發言')
+  await page.getByTestId('day-slot-3').click()
+  await expect(page.getByTestId('speech-order-hint')).toHaveText('選方向')
+  await page.getByTestId('day-order-left').click()
+  await page.getByTestId('day-order-confirm').click()
+  await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', '3')
+})
+
+test("the speaker's seat breathes only while the countdown runs", async ({ page }) => {
+  await loadScenario(page, 'HOST_REVEALED')
+  await page.getByTestId('day-order-right').click()
+  await page.getByTestId('day-order-confirm').click()
+  // Seat 4 died last night: 死右 starts at seat 5.
+  const seat = page.getByTestId('day-slot-5')
+  await expect(seat).toHaveClass(/seat-speaker/)
+  await expect(seat).not.toHaveClass(/seat-pulse/) // waiting for the start
+
+  await page.getByTestId('speech-start-75').click()
+  await expect(seat).toHaveClass(/seat-pulse/)
+  await page.getByTestId('speech-pause').click()
+  await expect(seat).not.toHaveClass(/seat-pulse/)
+  await expect(seat).toHaveClass(/seat-speaker/)
+  await page.getByTestId('speech-resume').click()
+  await expect(seat).toHaveClass(/seat-pulse/)
+})
+
 test('host first sets the speech order; 開始投票 is usable once every speech is done', async ({ page }) => {
   await loadScenario(page, 'HOST_REVEALED')
   // No sheriff in this mock game: the host chooses. The footer holds the order picker.
@@ -72,7 +148,10 @@ test('host first sets the speech order; 開始投票 is usable once every speech
   await expect(page.getByTestId('day-order-confirm')).toBeDisabled()
   await expect(page.getByTestId('day-start-vote')).toHaveCount(0)
 
+  // One death last night and no sheriff: 死左 or 死右. The seat that speaks first is a button too.
+  await expect(page.locator('.seat-pickable')).toHaveCount(2)
   await page.locator('.seat-pickable').first().click()
+  await expect(page.getByTestId('day-order-confirm')).toBeEnabled()
   await page.getByTestId('day-order-confirm').click()
   await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
   await expect(page.getByTestId('day-start-vote')).toBeDisabled() // speeches still open

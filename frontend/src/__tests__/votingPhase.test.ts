@@ -963,6 +963,30 @@ describe('VotingPhase — PK re-vote and badge heir rules', () => {
     expect(wrapper.find('[data-testid="speech-current-speaker"]').attributes('data-seat')).toBe('2')
   })
 
+  it("PK speeches: the speaker's seat has a gold frame; it breathes only while the countdown runs", async () => {
+    const wrapper = mountPk('p1')
+    const seat = () => wrapper.find('[data-testid="vote-status-grid"] [data-seat="2"]').classes()
+    expect(seat()).toContain('seat-speaker')
+    expect(wrapper.findAll('.seat-pulse')).toHaveLength(0) // waiting for the start
+
+    await wrapper.setProps({
+      timer: { remainingMs: 60_000, durationMs: 75_000, running: true, paused: false },
+    })
+    expect(seat()).toContain('seat-pulse')
+    expect(wrapper.findAll('[data-testid="vote-status-grid"] .seat-pulse')).toHaveLength(1)
+
+    await wrapper.setProps({
+      timer: { remainingMs: 40_000, durationMs: 75_000, running: false, paused: true },
+    })
+    expect(seat()).toContain('seat-speaker')
+    expect(seat()).not.toContain('seat-pulse')
+  })
+
+  it('a vote in progress has no speaker seat', () => {
+    const wrapper = mountAs('p1', voting({ subPhase: 'VOTING' }))
+    expect(wrapper.findAll('.seat-speaker')).toHaveLength(0)
+  })
+
   it('PK speeches: nobody has a vote, abstain or reveal button — only the card can be pressed', () => {
     for (const [me, host] of [
       ['p1', false],

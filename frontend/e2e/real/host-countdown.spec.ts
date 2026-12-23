@@ -18,7 +18,7 @@ import { fetchGameState, waitForCondition, waitForPhase } from './helpers/state-
 import { verifyAllBrowsersPhase } from './helpers/assertions'
 import { attachCompositeOnFailure } from './helpers/composite-screenshot'
 import { driveMinimalNight1ViaDom } from './helpers/night-driver'
-import { finishDaySpeeches, setDayOrderViaDom } from './helpers/speeches'
+import { endSpeechViaDom, finishDaySpeeches, setDayOrderViaDom } from './helpers/speeches'
 import { grantCredits } from './helpers/test-support'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -85,27 +85,39 @@ async function driveToDay(ctx: GameContext) {
 }
 
 /**
- * The host sets the order so that a browser player who is not the host speaks first, and
- * returns that player's page and userId (they can then act on their own speech card).
+ * The host sets the order, then ends speeches until it is the turn of a browser player who is
+ * not the host. Returns that player's page and userId (they can then act on their own speech
+ * card). Who speaks first is not the host's free choice any more: it follows last night's dead.
  */
-async function browserPlayerSpeaksFirst(ctx: GameContext): Promise<{ page: Page; userId: string }> {
-  const state = await fetchGameState(ctx.hostPage, ctx.gameId)
+async function browserPlayerSpeaks(ctx: GameContext): Promise<{ page: Page; userId: string }> {
+  await setDayOrderViaDom(ctx.hostPage)
+  const pageOf = new Map<string, Page>()
   for (const page of new Set(ctx.pages.values())) {
     if (page === ctx.hostPage) continue
-    const userId = await page.evaluate(() => localStorage.getItem('userId') ?? '')
-    const me = state?.players?.find((p) => p.userId === userId)
-    const seat = ctx.hostPage.locator(`.seat-pickable[data-seat="${me?.seatIndex}"]`)
-    if (!me?.isAlive || !(await seat.count())) continue
-    await seat.click()
-    await ctx.hostPage.getByTestId('day-order-confirm').click()
-    await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute(
+    pageOf.set(await page.evaluate(() => localStorage.getItem('userId') ?? ''), page)
+  }
+  for (let turn = 0; turn < 6; turn++) {
+    const state = await fetchGameState(ctx.hostPage, ctx.gameId)
+    const userId = state?.speech?.currentSpeakerId
+    if (!userId) break
+    const seat = state?.players?.find((p) => p.userId === userId)?.seatIndex
+    const page = pageOf.get(userId)
+    if (page) {
+      await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute(
+        'data-seat',
+        String(seat),
+        { timeout: 10_000 },
+      )
+      return { page, userId }
+    }
+    await endSpeechViaDom(ctx.hostPage)
+    await expect(ctx.hostPage.getByTestId('speech-current-speaker')).not.toHaveAttribute(
       'data-seat',
-      String(me.seatIndex),
+      String(seat),
       { timeout: 10_000 },
     )
-    return { page, userId }
   }
-  throw new Error('no living browser player besides the host can speak first')
+  throw new Error('no living browser player besides the host got a turn to speak')
 }
 
 /** Drive to the day and set the order: the first speaker waits to start. */
@@ -165,9 +177,17 @@ describeGame('Flow A — day order and countdown sync to all clients', (get) => 
       await expect(page.locator('.seat-pickable')).toHaveCount(0)
       await expect(page.getByTestId('day-order-confirm')).toHaveCount(0)
     }
-    // The host's footer holds the picker; the confirm button waits for a seat.
+    // Seat 4 died last night and there is no sheriff: the backend offers 死左 and 死右 beside it.
+    const choice = (await fetchGameState(ctx.hostPage, ctx.gameId))?.speech?.orderChoice
+    expect(choice?.kind).toBe('DEAD')
+    await expect(ctx.hostPage.getByTestId('seat-mark-4')).toBeVisible()
+    for (const option of choice?.options ?? [])
+      await expect(ctx.hostPage.getByTestId(`seat-mark-${option.seats[0]}`)).toBeVisible()
+    await expect(ctx.hostPage.locator('.seat-pickable')).toHaveCount(2)
+    // The host's footer holds the picker; the confirm button waits for a side.
     await expect(ctx.hostPage.getByTestId('day-order-confirm')).toBeDisabled()
-    await expect(ctx.hostPage.getByTestId('day-order-asc')).toBeDisabled()
+    await expect(ctx.hostPage.getByTestId('day-order-left')).toBeEnabled()
+    await expect(ctx.hostPage.getByTestId('day-order-right')).toBeEnabled()
   })
 
   test('A.2 the host sets the order — every client shows the same order and first speaker', async () => {
@@ -327,7 +347,7 @@ describeGame('Flow D — DAY_DISCUSSION exit cancels timer', (get) => {
   test('D.1 the speaker buys 本局VIP on the card and starts 3 minutes — the host cannot start the vote', async () => {
     const ctx = get()
     await driveToDay(ctx)
-    const speaker = await browserPlayerSpeaksFirst(ctx)
+    const speaker = await browserPlayerSpeaks(ctx)
 
     // Not a VIP: 3:00 is locked on the speaker's card and absent from the host's.
     await expect(speaker.page.getByTestId('speech-vip-lock')).toBeVisible()

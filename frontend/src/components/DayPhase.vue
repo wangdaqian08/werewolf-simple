@@ -15,7 +15,10 @@
       :my-user-id="myUserId"
       :is-host="isHost"
       :can-choose="choosing"
-      :preview="pickedId ? previewSeats(pickedDir) : null"
+      :hint="hint"
+      :need-tap="needTap"
+      :tapped="!!anchorId"
+      :preview="picked?.seats ?? null"
       :slots="aliveBySeat.length"
       :last-seat="sheriffSeat"
       @start="(s) => emit('speech-start', s)"
@@ -314,7 +317,7 @@
     </div>
 
     <!-- Player grid: 4 columns, room-mode compact cards -->
-    <section class="player-grid">
+    <section ref="gridEl" class="player-grid" :class="{ 'seat-marks': !!choice }">
       <PlayerSlot
         v-for="player in players"
         :key="player.userId"
@@ -325,8 +328,9 @@
         :variant="slotVariant(player)"
         :class="{
           'seat-pickable': pickable(player),
-          'seat-pulse': pickable(player) && !pickedId,
-          'seat-picked': choosing && player.userId === pickedId,
+          'seat-pulse': pulsing(player) || (player.userId === speakerId && !!timer?.running),
+          'seat-picked': isPickedSeat(player),
+          'seat-speaker': player.userId === speakerId,
         }"
         :data-testid="`day-slot-${player.seatIndex}`"
         mode="room"
@@ -334,6 +338,14 @@
       >
         <template #badge>
           <div v-if="player.isSheriff" class="sheriff-badge">⭐</div>
+          <!-- Text marks sit in a ribbon at the bottom: the top corners belong to 我 and the badge. -->
+          <div
+            v-if="seatMark(player)"
+            :class="['seat-mark', { 'seat-mark-red': seatMark(player)?.red }]"
+            :data-testid="`seat-mark-${player.seatIndex}`"
+          >
+            {{ seatMark(player)?.text }}
+          </div>
           <div
             v-if="notedIds.includes(player.userId)"
             class="note-mark"
@@ -372,7 +384,7 @@
     />
 
     <!-- Footer -->
-    <footer class="day-footer" :class="{ 'day-footer-order': choosing }">
+    <footer ref="footerEl" class="day-footer" :class="{ 'day-footer-order': choosing }">
       <!-- Private shot: only the shooter sees shoot/pass. It comes before the
            badge handover and the host controls, since the shooter may be the
            dying sheriff or the host. -->
@@ -431,30 +443,35 @@
         </template>
       </template>
 
-      <!-- Choosing the day order: one row beside the sound button, so the seats stay in view.
-           Each direction button shows how its sequence starts; the card shows all of it. -->
+      <!-- Choosing the day order: the two orders on offer, each showing how its sequence starts
+           (the card shows all of it); the confirm sits beside the sound button. -->
       <template v-else-if="choosing">
-        <div class="vote-actions">
+        <div class="vote-actions order-row">
           <button
-            v-for="dir in ['ASC', 'DESC'] as const"
-            :key="dir"
+            v-for="side in SIDES"
+            :key="side"
             class="btn btn-secondary order-dir"
-            :class="{ 'order-dir-on': !!pickedId && pickedDir === dir }"
-            :data-testid="`day-order-${dir.toLowerCase()}`"
-            :aria-label="$t(dir === 'ASC' ? 'speech.asc' : 'speech.desc')"
-            :aria-pressed="!!pickedId && pickedDir === dir"
-            :disabled="!pickedId"
-            @click="pickedDir = dir"
+            :class="{ 'order-dir-on': pickedSide === side }"
+            :data-testid="`day-order-${side.toLowerCase()}`"
+            :aria-label="sideLabel(side) || $t(side === 'LEFT' ? 'speech.left' : 'speech.right')"
+            :aria-pressed="pickedSide === side"
+            :disabled="!optionOf(side)"
+            @click="pickedSide = side"
           >
-            <SpeechIcon :name="dir === 'ASC' ? 'up' : 'down'" />
-            {{ pickedId ? `${previewSeats(dir).slice(0, 2).join('→')}⋯` : '?→⋯' }}
+            <SpeechIcon :name="side === 'LEFT' ? 'left' : 'right'" />
+            <span class="order-opt">
+              <b v-if="sideLabel(side)">{{ sideLabel(side) }}</b>
+              <span>{{ startOf(side) }}</span>
+            </span>
           </button>
+        </div>
+        <div class="vote-actions order-confirm-row">
           <button
             class="btn btn-gold order-confirm"
-            :class="{ 'is-loading': actionPending, 'seat-pulse': !!pickedId && !actionPending }"
+            :class="{ 'is-loading': actionPending, 'seat-pulse': !!picked && !actionPending }"
             data-testid="day-order-confirm"
-            :disabled="!pickedId || actionPending"
-            @click="pickedId && emit('set-speech-order', pickedId, pickedDir)"
+            :disabled="!picked || actionPending"
+            @click="picked && emit('set-speech-order', picked.firstUserId, picked.side)"
           >
             <SpeechIcon name="check" /> {{ $t('speech.confirm') }}
           </button>
@@ -541,11 +558,13 @@ const notesSeen = new Map<number, { noted: string[]; available: boolean }>()
 
 <script lang="ts" setup>
 import LanguageToggle from '@/components/LanguageToggle.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type {
   DayPhaseState,
   GamePlayer,
   GameSettings,
+  OrderSide,
   PlayerRole,
   SpeechState,
   TimerState,
@@ -644,7 +663,7 @@ const emit = defineEmits<{
   destroyBadge: []
   hunterShoot: [targetId: string]
   hunterPass: []
-  'set-speech-order': [startUserId: string, direction: 'ASC' | 'DESC']
+  'set-speech-order': [firstUserId: string, side: OrderSide]
   'speech-start': [seconds: number]
   'speech-pause': []
   'speech-resume': []
@@ -652,12 +671,15 @@ const emit = defineEmits<{
 }>()
 
 // ── Choosing the day speech order ────────────────────────────────────────────
-// The backend builds and checks the order; this only lets the chooser pick a seat and a
-// direction, and previews the result. The sheriff chooses; the host may do it instead
-// (行動 → 代選發言順序) when the sheriff does not.
+// The backend works out which orders are on offer today (from last night's dead and the
+// sheriff) and checks the choice; this only shows those options and reports the one tapped.
+// The sheriff chooses; the host may do it instead (行動 → 代選發言順序) when the sheriff does not.
+const { t } = useI18n()
+const SIDES: OrderSide[] = ['LEFT', 'RIGHT']
 const hostPicks = ref(false)
-const pickedId = ref<string | null>(null)
-const pickedDir = ref<'ASC' | 'DESC'>('ASC')
+/** PICK kinds: the seat tapped first (one of last night's dead, or who speaks first). */
+const anchorId = ref<string | null>(null)
+const pickedSide = ref<OrderSide | null>(null)
 const orderAwaited = computed(() => props.speech?.status === 'CHOOSING')
 // A private shot or the badge handover owns the seats and the footer first.
 const choosing = computed(
@@ -682,34 +704,103 @@ const aliveBySeat = computed(() =>
 const aliveSheriff = computed(() => aliveBySeat.value.find((p) => p.userId === props.sheriffUserId))
 const sheriffSeat = computed(() => aliveSheriff.value?.seatIndex ?? null)
 
-function pickable(player: GamePlayer) {
-  return choosing.value && player.isAlive && player.userId !== aliveSheriff.value?.userId
+const choice = computed(() => (orderAwaited.value ? (props.speech?.orderChoice ?? null) : null))
+const needTap = computed(
+  () => choice.value?.kind === 'PICK_DEAD' || choice.value?.kind === 'PICK_PLAYER',
+)
+/** The two orders in play: all of them, or those of the seat that was tapped. */
+const shown = computed(() => {
+  const all = choice.value?.options ?? []
+  return needTap.value ? all.filter((o) => o.anchorUserId === anchorId.value) : all
+})
+const optionOf = (side: OrderSide) => shown.value.find((o) => o.side === side) ?? null
+const picked = computed(() => (pickedSide.value ? optionOf(pickedSide.value) : null))
+
+/** 死左 / 死右 or 警左 / 警右; none when the tapped player simply speaks first. */
+function sideLabel(side: OrderSide): string {
+  const kind = choice.value?.kind
+  if (!kind || kind === 'PICK_PLAYER') return ''
+  const left = side === 'LEFT'
+  if (kind === 'SHERIFF') return t(left ? 'speech.sheriffLeft' : 'speech.sheriffRight')
+  return t(left ? 'speech.deadLeft' : 'speech.deadRight')
+}
+const startOf = (side: OrderSide) => `${optionOf(side)?.seats.slice(0, 3).join('→') ?? '?→'} ⋯`
+// The card's title is the next thing to do: tap a seat → pick a side → confirm.
+const hint = computed(() => {
+  if (picked.value) return t('speech.hintConfirm')
+  if (needTap.value && !anchorId.value)
+    return t(choice.value?.kind === 'PICK_DEAD' ? 'speech.hintTapDead' : 'speech.hintTapFirst')
+  if (choice.value?.kind === 'PICK_PLAYER') return t('speech.hintSide')
+  return t('speech.hintSides', { a: sideLabel('LEFT'), b: sideLabel('RIGHT') })
+})
+
+const isAnchor = (player: GamePlayer) =>
+  choosing.value &&
+  needTap.value &&
+  !!choice.value?.options.some((o) => o.anchorUserId === player.userId)
+/** The option whose first speaker sits here: the seat is a second button for it. */
+function seatSide(player: GamePlayer): OrderSide | null {
+  if (!choosing.value || choice.value?.kind === 'PICK_PLAYER') return null
+  return shown.value.find((o) => o.firstUserId === player.userId)?.side ?? null
+}
+const pickable = (player: GamePlayer) => isAnchor(player) || seatSide(player) !== null
+// The seats to tap next breathe: the anchors until one is tapped, then the two first speakers.
+const pulsing = (player: GamePlayer) =>
+  (isAnchor(player) && !anchorId.value) || (seatSide(player) !== null && !picked.value)
+const isPickedSeat = (player: GamePlayer) =>
+  (isAnchor(player) && player.userId === anchorId.value) ||
+  (seatSide(player) !== null && seatSide(player) === pickedSide.value)
+
+/** The ribbon at the bottom of a seat while the order is awaited (everyone sees 昨晚 and 最後). */
+function seatMark(player: GamePlayer): { text: string; red?: boolean } | null {
+  if (!choice.value) return null
+  const side = seatSide(player)
+  if (side) return { text: sideLabel(side) }
+  if (choice.value.lastNightDead.includes(player.userId))
+    return { text: t('speech.lastNight'), red: true }
+  if (player.userId === aliveSheriff.value?.userId) return { text: t('speech.last') }
+  return null
 }
 
-/** Preview only: the seats in the order the pick would give (the sheriff last). */
-function previewSeats(dir: 'ASC' | 'DESC'): number[] {
-  const ring = dir === 'ASC' ? aliveBySeat.value : [...aliveBySeat.value].reverse()
-  const i = ring.findIndex((p) => p.userId === pickedId.value)
-  if (i < 0) return []
-  const run = [...ring.slice(i), ...ring.slice(0, i)]
-  const sheriff = aliveSheriff.value
-  const order = sheriff ? [...run.filter((p) => p !== sheriff), sheriff] : run
-  return order.map((p) => p.seatIndex)
-}
+// The player whose turn it is: a gold frame, and it breathes while the countdown runs.
+const speakerId = computed(() =>
+  props.speech && props.speech.status !== 'CHOOSING' && props.speech.status !== 'DONE'
+    ? (props.speech.currentSpeakerId ?? null)
+    : null,
+)
 
-// The picked seat went out (declared out, shot, duel) before the confirm: pick again.
+// The offer changed under the chooser (a shot at dawn, a player declared out): pick again.
 watch(
-  () => props.players.find((p) => p.userId === pickedId.value),
-  (picked) => {
-    if (pickedId.value && !(picked && pickable(picked))) pickedId.value = null
+  () => JSON.stringify(props.speech?.orderChoice ?? null),
+  () => {
+    anchorId.value = null
+    pickedSide.value = null
   },
 )
 watch(orderAwaited, (open) => {
   if (!open) {
-    pickedId.value = null
+    anchorId.value = null
+    pickedSide.value = null
     hostPicks.value = false
   }
 })
+
+// The seats to tap must not hide behind the pinned footer: bring the lowest one above it.
+const gridEl = ref<HTMLElement | null>(null)
+const footerEl = ref<HTMLElement | null>(null)
+watch(
+  [choosing, anchorId, pickedSide],
+  async () => {
+    if (!choosing.value) return
+    await nextTick()
+    const seat = [...(gridEl.value?.querySelectorAll('.seat-pulse') ?? [])].pop()
+    const footerTop = footerEl.value?.getBoundingClientRect().top ?? 0
+    if (!seat || footerTop <= 0) return
+    const hidden = seat.getBoundingClientRect().bottom + 8 - footerTop
+    if (hidden > 0) window.scrollBy({ top: hidden })
+  },
+  { immediate: true, flush: 'post' },
+)
 
 type ViewRole = 'HOST' | 'DEAD' | 'ALIVE' | 'GUEST'
 
@@ -776,8 +867,14 @@ function slotVariant(player: GamePlayer) {
 }
 
 function onTap(player: GamePlayer) {
-  if (pickable(player)) {
-    pickedId.value = player.userId
+  if (isAnchor(player)) {
+    if (anchorId.value !== player.userId) pickedSide.value = null
+    anchorId.value = player.userId
+    return
+  }
+  const side = seatSide(player)
+  if (side) {
+    pickedSide.value = side
     return
   }
   if (isHunterNightShoot.value) {
@@ -793,25 +890,49 @@ function onTap(player: GamePlayer) {
 </script>
 
 <style scoped>
-/* The row sits to the left of the floating sound button instead of above its clearance. */
+/* The confirm sits to the left of the floating sound button instead of above its clearance. */
 .day-footer-order {
-  padding: 0.625rem 5.25rem calc(0.875rem + env(safe-area-inset-bottom)) 1rem;
+  padding-bottom: calc(0.875rem + env(safe-area-inset-bottom));
+}
+.order-row {
+  container-type: inline-size;
+}
+.order-confirm-row {
+  margin-right: 4.25rem;
 }
 .order-dir,
 .order-confirm {
   flex: 1 1 0;
   min-width: 0;
   height: 3rem;
-  padding: 0 0.375rem;
+  padding: 0 0.5rem;
   white-space: nowrap;
 }
-.order-confirm {
-  flex-grow: 1.1;
-}
 .order-dir {
+  color: var(--text);
   font-size: 0.9375rem;
   font-family: 'Noto Serif SC', serif;
   font-variant-numeric: tabular-nums;
+}
+/* The label over how the sequence starts. The sequence must never leave its button. */
+.order-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  min-width: 0;
+}
+.order-opt b {
+  font-family: 'Noto Sans SC', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.order-opt span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(0.75rem, 4.7cqw, 0.9375rem);
 }
 .order-dir-on {
   background: var(--ink);
