@@ -2,7 +2,9 @@
   <div class="room-wrap">
     <!-- Back + language, one row inside the page column -->
     <div v-if="!showSetup" class="top-row">
-      <button class="back-btn" data-testid="room-leave-btn" @click="handleLeave">{{ $t('room.leave') }}</button>
+      <button class="back-btn" data-testid="room-leave-btn" @click="handleLeave">
+        {{ $t('room.leave') }}
+      </button>
       <LanguageToggle inline />
     </div>
 
@@ -288,7 +290,12 @@
           >
             {{ $t('room.ready') }}
           </button>
-          <button v-else class="btn btn-outline" data-testid="undo-ready-btn" @click="handleReady(false)">
+          <button
+            v-else
+            class="btn btn-outline"
+            data-testid="undo-ready-btn"
+            @click="handleReady(false)"
+          >
             {{ $t('room.undoReady') }}
           </button>
         </template>
