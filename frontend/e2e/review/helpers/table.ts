@@ -184,8 +184,9 @@ export async function sheriffVoteDom(t: Table, forSeat: number | null) {
       await page.getByTestId('sheriff-abstain').click()
       continue
     }
-    const row = page.getByTestId(`sheriff-vote-row-${forSeat}`)
-    await (await row.count() ? row : page.locator('[data-testid^="sheriff-vote-row-"]').first()).click()
+    const rows = page.getByTestId('sheriff-vote-row')
+    const row = rows.and(page.locator(`[data-seat="${forSeat}"]`))
+    await (await row.count() ? row : rows.first()).click()
     await vote.click()
   }
   void s
