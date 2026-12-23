@@ -30,6 +30,7 @@
           class="rp-card"
           :class="{ 'rp-sel': view.choice === c.value, 'rp-off': isDisabled(c.value) }"
           :data-testid="`role-pick-${c.value}`"
+          :aria-pressed="view.choice === c.value"
           :disabled="isDisabled(c.value)"
           @click="emit('choose', c.value)"
         >

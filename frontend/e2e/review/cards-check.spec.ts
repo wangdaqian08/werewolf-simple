@@ -26,7 +26,7 @@ async function done(g?: CardGame) {
 }
 
 async function seerChecksViaPage(seerPage: Page, seat: number): Promise<string | null> {
-  const slot = seerPage.locator(`.player-grid [data-seat="${seat}"]`)
+  const slot = seerPage.getByTestId(`seat-${seat}`)
   await expect(slot).toBeVisible({ timeout: 15_000 })
   await slot.click()
   await seerPage.getByTestId('seer-check').click()

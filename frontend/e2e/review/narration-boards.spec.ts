@@ -145,7 +145,7 @@ for (const b of BOARDS) {
           const panel = PANEL[sub]
           const panelPage = panel ? g.pages.get(panel[0]) : undefined
           if (panel && panelPage && panelPage !== g.hostPage) {
-            await panelPage.locator(`.game-wrap[data-phase-sub="${sub}"]`).first().waitFor({ timeout: 30_000 }).catch(() => {})
+            await panelPage.locator(`[data-testid="game-wrap"][data-phase-sub="${sub}"]`).first().waitFor({ timeout: 30_000 }).catch(() => {})
             const vis = await panelPage.locator(`[data-testid^="${panel[1]}"]:not([data-testid*="history"]):visible`).count()
             deadPanels.push(`N${night} ${sub} ${live(panel[0]) ? 'ALIVE' : 'dead'} ${panel[0]} page: ${vis} visible ${panel[1]}* elements`)
           }

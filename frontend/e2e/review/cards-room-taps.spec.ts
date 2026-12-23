@@ -45,7 +45,7 @@ async function agree(page: Page, roomId: string, step: string) {
   const cards = ['NIGHT1_IMMUNITY', 'NIGHT1_KNIFE_IMMUNITY', 'NIGHT1_POISON_IMMUNITY', 'NIGHT1_CHECK_IMMUNITY']
   const ui: Record<string, string> = {}
   for (const c of cards) ui[c] = ((await page.getByTestId(`perk-count-${c}`).textContent()) ?? '').trim()
-  const chip = ((await page.locator('.perk-balance').textContent()) ?? '').replace(/[^\d]/g, '')
+  const chip = ((await page.getByTestId('perk-balance').textContent()) ?? '').replace(/[^\d]/g, '')
   const using = (await page.getByTestId('perk-using').count()) ? ((await page.getByTestId('perk-using').textContent()) ?? '').trim() : '-'
   const want: Record<string, string> = {}
   for (const c of cards) want[c] = `×${(inv.owned[c] ?? 0) + (inv.chosen.includes(c) ? 1 : 0)}`
@@ -71,7 +71,7 @@ test('room taps: short of coins, buy, choose, un-choose, ready/unready, leave an
   try {
     // 0. Ready from the script: 購買 is off while ready.
     expect.soft(await p.getByTestId('perk-buy-NIGHT1_IMMUNITY').isDisabled(), 'buy off while ready').toBe(true)
-    await p.locator('.room-footer .btn-outline').click()
+    await p.getByTestId('undo-ready-btn').click()
     await p.getByTestId('ready-btn').waitFor()
     await agree(p, roomId, '0 unready, no coins')
 
@@ -116,7 +116,7 @@ test('room taps: short of coins, buy, choose, un-choose, ready/unready, leave an
     expect.soft(s3.inv.chosen.sort()).toEqual(['NIGHT1_CHECK_IMMUNITY', 'NIGHT1_KNIFE_IMMUNITY'])
 
     // 4. 取消準備 → choice kept on the server; 準備 again → sheet starts from it; change to none + 免查 only.
-    await p.locator('.room-footer .btn-outline').click()
+    await p.getByTestId('undo-ready-btn').click()
     await p.getByTestId('ready-btn').waitFor()
     const s4 = await agree(p, roomId, '4a unready')
     console.warn(`[cards-room-taps] after unready chosen=${JSON.stringify(s4.inv.chosen)}`)
@@ -131,7 +131,7 @@ test('room taps: short of coins, buy, choose, un-choose, ready/unready, leave an
     await agree(p, roomId, '5 reload while ready')
 
     // 6. Leave the room while ready with a card, then join again by code.
-    await p.locator('.back-btn').click()
+    await p.getByTestId('room-leave-btn').click()
     await p.waitForURL(/\/$|\/lobby/, { timeout: 10_000 }).catch(() => {})
     const afterLeave = await inventory(p, roomId)
     console.warn(`[cards-room-taps] after leave: ${JSON.stringify(afterLeave)} url=${p.url()}`)
@@ -144,7 +144,7 @@ test('room taps: short of coins, buy, choose, un-choose, ready/unready, leave an
 
     // 7. Host cannot start while this player is not ready.
     // Leaving gave up the seat and the 点将卡 choice: take a seat and pick again.
-    const seatFree = p.locator('.slot-selectable').first()
+    const seatFree = p.locator('[data-testid^="room-seat-"][data-variant="selectable"]').first()
     await seatFree.waitFor({ state: 'visible', timeout: 10_000 })
     await seatFree.click()
     await p.getByTestId('role-pick-NONE').click()

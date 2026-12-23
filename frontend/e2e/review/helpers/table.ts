@@ -94,7 +94,7 @@ export async function inSync(t: Table, label: string, timeout = 10_000): Promise
     await expect
       .poll(
         async () => {
-          const w = page.locator('.game-wrap').first()
+          const w = page.getByTestId('game-wrap').first()
           if (!(await w.count())) return `no game-wrap (${page.url()})`
           return `${await w.getAttribute('data-phase')}/${await w.getAttribute('data-phase-sub')}`
         },
@@ -184,8 +184,8 @@ export async function sheriffVoteDom(t: Table, forSeat: number | null) {
       await page.getByTestId('sheriff-abstain').click()
       continue
     }
-    const row = page.locator('.vote-list .vote-row').filter({ has: page.locator('.cand-seat', { hasText: String(forSeat) }) })
-    await (await row.count() ? row.first() : page.locator('.vote-list .vote-row').first()).click()
+    const row = page.getByTestId(`sheriff-vote-row-${forSeat}`)
+    await (await row.count() ? row : page.locator('[data-testid^="sheriff-vote-row-"]').first()).click()
     await vote.click()
   }
   void s
@@ -209,7 +209,7 @@ export async function daySpeechesDom(t: Table, opts: { expireIdx?: number; pause
   let s = await waitState(t, (x) => !!x.speech || x.phase !== 'DAY_DISCUSSION', 'speech card')
   if (s.speech?.status === 'CHOOSING') {
     const chooser = t.pages.get(s.speech.chooserUserId) ?? t.ctx.hostPage
-    const firstSeat = chooser.locator('.seat-pickable').first()
+    const firstSeat = chooser.locator('[data-testid^="day-slot-"][data-pickable]').first()
     await firstSeat.waitFor({ state: 'visible', timeout: 10_000 })
     await firstSeat.click()
     await chooser.getByTestId('day-order-confirm').click()
@@ -266,7 +266,7 @@ export async function voteRoundDom(t: Table, votes: Record<number, number | null
     if (target == null) {
       await page.getByTestId('voting-skip').click()
     } else {
-      await page.locator(`.player-grid [data-seat="${target}"]`).first().click()
+      await page.getByTestId(`seat-${target}`).first().click()
       await expect(voteBtn).toBeEnabled({ timeout: 5_000 })
       await voteBtn.click()
     }
@@ -280,7 +280,7 @@ export async function voteRoundDom(t: Table, votes: Record<number, number | null
 }
 
 export async function waitForUi(page: Page, sub: string) {
-  await page.locator(`.game-wrap[data-phase-sub="${sub}"]`).first().waitFor({ state: 'visible', timeout: 10_000 })
+  await page.locator(`[data-testid="game-wrap"][data-phase-sub="${sub}"]`).first().waitFor({ state: 'visible', timeout: 10_000 })
 }
 
 export async function continueToNightDom(t: Table, opts: { doubleTap?: boolean } = {}) {

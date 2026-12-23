@@ -165,7 +165,7 @@ export async function cardGame(
     ctx.isHostRole = (r) => r === opts.hostRole
   }
   await ctx.hostPage.reload()
-  await ctx.hostPage.locator('.game-wrap').waitFor({ state: 'visible', timeout: 15_000 })
+  await ctx.hostPage.getByTestId('game-wrap').waitFor({ state: 'visible', timeout: 15_000 })
 
   const role = (r: RoleName) => ctx.roleMap[r] ?? []
   const pages = new Map<string, Page>()
@@ -174,14 +174,14 @@ export async function cardGame(
     const bot = role(r).find((b) => b.nick !== 'Host')
     if (!bot) continue
     const p = await openAsBot(browser, bot, ctx.roomCode, `/game/${ctx.gameId}`, payloads)
-    await p.locator('.game-wrap').waitFor({ state: 'visible', timeout: 15_000 })
+    await p.getByTestId('game-wrap').waitFor({ state: 'visible', timeout: 15_000 })
     pages.set(r, p)
     ctx.pages.set(r, p)
   }
   const observer = role('VILLAGER').find((b) => b.nick !== 'Host')
   if (observer) {
     const p = await openAsBot(browser, observer, ctx.roomCode, `/game/${ctx.gameId}`, payloads)
-    await p.locator('.game-wrap').waitFor({ state: 'visible', timeout: 15_000 })
+    await p.getByTestId('game-wrap').waitFor({ state: 'visible', timeout: 15_000 })
     pages.set('OBSERVER', p)
     payloads.set('OBSERVER', payloads.get(observer.nick)!)
   }
@@ -304,7 +304,7 @@ export async function botBuysAndReadies(
   await page.getByTestId('perk-panel').waitFor({ state: 'visible', timeout: 15_000 })
   const uid = await page.evaluate(() => localStorage.getItem('userId'))
   await grantCredits(page, uid!, coins)
-  const undo = page.locator('.room-footer .btn-outline')
+  const undo = page.getByTestId('undo-ready-btn')
   if (await undo.count()) await undo.click()
   await page.getByTestId('ready-btn').waitFor({ state: 'visible', timeout: 10_000 })
   for (const c of cards) await buyInRoom(page, c)

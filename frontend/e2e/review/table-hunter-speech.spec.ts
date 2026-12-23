@@ -74,7 +74,7 @@ for (const MODE of ['speaker', 'sheriff'] as const) {
 
       // the sheriff sets the order; the first speaker starts
       const sp = t.pages.get(s.sheriffUserId)!
-      await sp.locator('.seat-pickable').first().click({ timeout: 10_000 })
+      await sp.locator('[data-testid^="day-slot-"][data-pickable]').first().click({ timeout: 10_000 })
       await sp.getByTestId('day-order-confirm').click()
       s = await waitState(t, (x) => x.speech?.status === 'WAITING', 'order set')
       const speaker = s.speech.currentSpeakerId as string

@@ -20,3 +20,21 @@ describe('PlayerSlot — room mode seat label', () => {
     expect(wrapper.get('.empty-num').text()).toBe('3號')
   })
 })
+
+// E2E hooks: every slot has a seat test id (a parent's own data-testid wins) and its variant.
+describe('PlayerSlot — test ids', () => {
+  it('defaults to seat-N and exposes the variant', () => {
+    const wrapper = mount(PlayerSlot, { props: { seat: 4, mode: 'room', variant: 'selectable' } })
+    expect(wrapper.attributes('data-testid')).toBe('seat-4')
+    expect(wrapper.attributes('data-variant')).toBe('selectable')
+  })
+
+  it("keeps the parent's data-testid", () => {
+    const wrapper = mount(PlayerSlot, {
+      props: { seat: 4, mode: 'room' },
+      attrs: { 'data-testid': 'room-seat-4' },
+    })
+    expect(wrapper.attributes('data-testid')).toBe('room-seat-4')
+    expect(wrapper.attributes('data-variant')).toBe('empty')
+  })
+})

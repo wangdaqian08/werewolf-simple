@@ -1,7 +1,6 @@
 /**
  * Whole games with a 点将卡 that took effect, played to the result page.
- * The post-game review (/review) of a non-holder is logged, not asserted: whether it may show
- * every player's 点将卡 is an open owner question.
+ * The post-game review (/review) shows every player's 点将卡 to every player (owner, 2026-12-22).
  */
 import { expect, test, type Page } from '@playwright/test'
 import { setupGame, type GameContext } from '../real/helpers/multi-browser'
@@ -57,7 +56,7 @@ function pickLeaks(logs: Map<string, PayloadLog>): string[] {
   for (const [label, log] of logs) {
     if (label === 'HOST') continue
     for (const b of log.bodies)
-      // The post-game review is the open owner question (header): logged, not a leak here.
+      // The post-game review may show every pick (header); only in-game bodies count.
       if (!/\/review$/.test(b.src) && /ROLE_PICK|"myRolePick":\{|"rolePicks?":\s*[\[{"]|點將|点将/.test(b.body)) out.push(`${label} ${b.src}: ${b.body.slice(0, 200)}`)
   }
   return out
@@ -139,13 +138,11 @@ async function checkEnd(run: Run, pick: string, nights: number, board: NightBoar
   // Post-game review as a NON-holder: API and page.
   const bot = ctx.allBots[0]!
   const rv = await apiAs(bot.token, `/game/${ctx.gameId}/review`)
-  console.log(`[rolepick-game] review as ${bot.nick}: rolePicks=${JSON.stringify(rv.rolePicks)}`)
+  expect(rv.rolePicks?.length ?? 0, 'the review lists the 点将卡 to a non-holder').toBeGreaterThan(0)
   const seerPage = ctx.pages.get('SEER')
   if (seerPage && seerPage !== ctx.hostPage) {
     await seerPage.goto(`/review/${ctx.gameId}`)
-    await seerPage.locator('.rv-line').first().waitFor({ timeout: 15_000 })
-    const txt = (await seerPage.locator('.rv-line').allInnerTexts()).filter((l) => /點將|点将|生效|未抽中/.test(l))
-    console.log(`[rolepick-game] review page of SEER (non-holder): ${JSON.stringify(txt)}`)
+    await expect(seerPage.getByTestId('review-role-picks')).toBeVisible({ timeout: 15_000 })
   }
   // Account page: newest perk row is this card, shown as used.
   await ctx.hostPage.goto('/account')

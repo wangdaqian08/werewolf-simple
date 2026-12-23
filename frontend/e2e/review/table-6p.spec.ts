@@ -197,7 +197,7 @@ for (const ORDER of ['HOST_DRAW', 'RANDOM'] as const) {
         for (const p of s.players as S[]) {
           const card = page.getByTestId(`role-reveal-${p.seatIndex}`)
           await expect(card).toBeVisible()
-          await expect(card.locator('.reveal-role')).not.toBeEmpty()
+          await expect(card.getByTestId('role-reveal-name')).not.toBeEmpty()
         }
       }
       console.warn(`[table] winner=${s.winner}`)

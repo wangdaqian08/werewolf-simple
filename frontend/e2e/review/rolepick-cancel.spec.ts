@@ -97,7 +97,7 @@ test.describe('点将卡 / 投票倾向 — cancelled games and a second game in
       console.log(`[rolepick-cancel] room after cancel: view=${JSON.stringify(view)} status-bar=${await host.getByTestId('role-pick-status').count()}`)
       expect(view.choice, 'pick cleared').toBeNull()
       expect(view.frozenCredits).toBe(0)
-      await expect(host.locator('.rp-card.rp-sel')).toHaveCount(0)
+      await expect(host.locator('[data-testid^="role-pick-"][aria-pressed="true"]')).toHaveCount(0)
       await expect(host.getByTestId('start-game-btn')).toBeDisabled()
 
       // Bots pick again and ready (bot0: GOD again; the rest NONE).
