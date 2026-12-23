@@ -1670,8 +1670,24 @@ class VotingPipelineTest {
         makeVotingPipelineWithLog().revealTally(req(hostId, ActionType.VOTING_REVEAL_TALLY), context)
 
         verify(actionLogService).recordVoteResult(
-            eq(gameId), eq(1), any(), any(), isNull(), eq("u1")
+            eq(gameId), eq(1), any(), any(), isNull(), eq("u1"), eq(false)
         )
+    }
+
+    @Test
+    fun `revealTally - a first-round tie is logged as followed by a re-vote, a re-vote tie is not`() {
+        val context = ctx(game(), player(hostId, 0), player("u1", 1), player("u2", 2), player("u3", 3))
+        val tied = listOf(vote(hostId, "u1"), vote("u3", "u2"))
+        whenever(voteRepository.findByGameIdAndVoteContextAndDayNumber(gameId, VoteContext.ELIMINATION, 1)).thenReturn(tied)
+        whenever(gameRepository.save(any<Game>())).thenAnswer { it.arguments[0] }
+        val pipeline = makeVotingPipelineWithLog()
+
+        pipeline.revealTally(req(hostId, ActionType.VOTING_REVEAL_TALLY), context)
+        verify(actionLogService).recordVoteResult(eq(gameId), eq(1), eq(tied), any(), isNull(), isNull(), eq(true))
+
+        context.game.subPhase = VotingSubPhase.RE_VOTING.name
+        pipeline.revealTally(req(hostId, ActionType.VOTING_REVEAL_TALLY), context)
+        verify(actionLogService).recordVoteResult(eq(gameId), eq(1), eq(tied), any(), isNull(), isNull(), eq(false))
     }
 
     @Test

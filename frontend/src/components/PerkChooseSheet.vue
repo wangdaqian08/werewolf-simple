@@ -18,7 +18,7 @@
       >
         <span class="pcs-dot" aria-hidden="true" />
         <span class="pcs-info">
-          <b>{{ opt ? opt.name : $t('perkSheet.none') }}</b>
+          <b>{{ opt ? perkName(opt.perkCode, opt.name) : $t('perkSheet.none') }}</b>
           <span v-if="opt && opt.perkCode === strongest" class="pcs-tag">{{
             $t('perkSheet.default')
           }}</span>
@@ -27,21 +27,30 @@
       </button>
     </template>
 
-    <template v-if="checkCard">
+    <template v-if="extraCards.length">
       <p v-if="nightCards.length" class="pcs-sub">{{ $t('perkSheet.extra') }}</p>
       <button
+        v-for="card in extraCards"
+        :key="card.perkCode"
         type="button"
         role="checkbox"
         class="pcs-opt"
-        :class="{ on: check }"
-        :data-testid="`perk-opt-${checkCard.perkCode}`"
-        :aria-checked="check"
-        @click="check = !check"
+        :class="{ on: ticked.includes(card.perkCode) }"
+        :data-testid="`perk-opt-${card.perkCode}`"
+        :aria-checked="ticked.includes(card.perkCode)"
+        @click="toggle(card.perkCode)"
       >
-        <span class="pcs-box" aria-hidden="true">{{ check ? '✓' : '' }}</span>
+        <span class="pcs-box" aria-hidden="true">{{
+          ticked.includes(card.perkCode) ? '✓' : ''
+        }}</span>
         <span class="pcs-info">
-          <b>{{ checkCard.name }}</b>
-          <span class="pcs-count">×{{ counts[checkCard.perkCode] }}</span>
+          <b>{{ perkName(card.perkCode, card.name) }}</b>
+          <span class="pcs-count"
+            >×{{ counts[card.perkCode]
+            }}<template v-if="card.perkCode === VIP">
+              · {{ $t('perkSheet.vipGives') }}</template
+            ></span
+          >
         </span>
       </button>
     </template>
@@ -62,8 +71,11 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
 import type { Perk } from '@/types'
+import { perkName } from '@/utils/perkText'
 
-const CHECK = 'NIGHT1_CHECK_IMMUNITY'
+// Cards ticked on their own, next to the one first-night card: 免查 and 本局VIP.
+const VIP = 'VOTE_INSIGHT'
+const EXTRA = ['NIGHT1_CHECK_IMMUNITY', VIP]
 
 const props = defineProps<{
   /** Catalog, strongest first-night card first (the server's order). */
@@ -79,24 +91,33 @@ const props = defineProps<{
 const emit = defineEmits<{ confirm: [codes: string[]]; close: [] }>()
 
 const mine = computed(() => props.perks.filter((p) => (props.counts[p.perkCode] ?? 0) > 0))
-const nightCards = computed(() => mine.value.filter((p) => p.perkCode !== CHECK))
-const checkCard = computed(() => mine.value.find((p) => p.perkCode === CHECK))
+const nightCards = computed(() => mine.value.filter((p) => !EXTRA.includes(p.perkCode)))
+const extraCards = computed(() => mine.value.filter((p) => EXTRA.includes(p.perkCode)))
 const strongest = computed(() => nightCards.value[0]?.perkCode ?? null)
 
-// Default: the earlier choice; with none, the strongest first-night card and 免查.
+// Default: the earlier choice; with none, the strongest first-night card and every extra card I own.
 const night = ref<string | null>(
   props.chosen.length
-    ? (props.chosen.find((c) => c !== CHECK && props.counts[c]) ?? null)
+    ? (props.chosen.find((c) => !EXTRA.includes(c) && props.counts[c]) ?? null)
     : strongest.value,
 )
-const check = ref(props.chosen.length ? props.chosen.includes(CHECK) : !!checkCard.value)
+const ticked = ref<string[]>(
+  extraCards.value
+    .map((p) => p.perkCode)
+    .filter((c) => !props.chosen.length || props.chosen.includes(c)),
+)
+
+function toggle(code: string) {
+  ticked.value = ticked.value.includes(code)
+    ? ticked.value.filter((c) => c !== code)
+    : [...ticked.value, code]
+}
 
 function confirm() {
+  const extras = extraCards.value.map((p) => p.perkCode).filter((c) => ticked.value.includes(c))
   emit(
     'confirm',
-    [night.value, check.value && checkCard.value ? CHECK : null].filter(
-      (c): c is string => c !== null,
-    ),
+    [night.value, ...extras].filter((c): c is string => c !== null),
   )
 }
 </script>

@@ -232,13 +232,13 @@ function game() {
     if (!isNew()) err = `<p style="color:var(--red);font-size:14px;height:10px;overflow:hidden;text-align:center">金幣不足</p>`
     else err = N(`<div class="short"><span>金幣不足，還差 ◈145</span><button class="btn-topup" onclick="openBuy(150)">去充值</button></div>`)
   }
-  const label = S.confirm ? '確認花 150◈ 解鎖' : '150◈ 解鎖本局'
+  const label = S.confirm ? '確認花費 150◈？' : '150◈ 成為本局VIP'
   return `
     <div class="dim"></div>
     <div class="gsheet">
       <div style="display:flex;justify-content:space-between"><b class="serif" style="font-size:20px">3號 Bob</b><span class="muted" style="font-size:22px">✕</span></div>
       <div class="ins">
-        <div class="ins-h">🗳 他的投票傾向 <span class="tag">付費專享</span><span style="color:var(--gold);font-size:13px">🔒 150◈</span></div>
+        <div class="ins-h">🗳 他的對局傾向 <span class="tag">VIP專享</span><span style="color:var(--gold);font-size:13px">🔒 150◈</span></div>
         <div class="blur">被你放逐 8 次<br>警長投票 · 投了你<br>第 8 天放逐 · 棄票</div>
         <div class="lure">
           <p>他是否言行一致，對我有威脅？</p>
@@ -271,7 +271,7 @@ const EXPLAIN = {
   lobby: ['「充值」從小文字鏈接改成金色按鈕，放在餘額旁，高 40px。', '點了以後從底部彈出「充值金幣」面板（和其他畫面同一個）。面板每次打開都向服務器重新讀取餘額。', '訪客也看到按鈕。打開面板後不列金幣包，只顯示「訪客賬號無法充值，請使用 Google 登錄。」（和現在大廳的攔法一樣），到不了 Stripe。'],
   account: ['金幣卡片的餘額右邊加「＋ 充值」，點了彈出同一個面板。', '訪客也看到按鈕，在面板裡被攔下（同大廳）。'],
   room: ['點將卡的「去充值」不再跳到「我的賬戶」，改為在房間裡彈出面板，並顯示「還差多少」。', '道具面板錢不夠：中文提示「金幣不足，還差 ◈25」+「去充值」按鈕（原來是英文 Insufficient credits）。', '訪客：「去充值」照樣顯示，在面板裡被攔下（同大廳）。', '付款後回來的路見畫面 5。'],
-  game: ['點兩次解鎖觸發「金幣不足」。這行字完整顯示（原來被切掉一半），旁邊是「去充值」。', '面板說明：會暫時離開這局，座位保留；付款後返回遊戲，再點「解鎖」（和現在一樣點兩次）。不自動解鎖，金幣由你決定怎麼用。', '解鎖時由服務器查數據庫裡的餘額扣款。夠就扣，並馬上顯示投票傾向。', '發言倒數不受影響：不自動暫停。', '訪客：照樣顯示，在面板裡被攔下。'],
+  game: ['點兩次解鎖觸發「金幣不足」。這行字完整顯示（原來被切掉一半），旁邊是「去充值」。', '面板說明：會暫時離開這局，座位保留；付款後返回遊戲，再點「解鎖」（和現在一樣點兩次）。不自動解鎖，金幣由你決定怎麼用。', '解鎖時由服務器查數據庫裡的餘額扣款。夠就扣，並馬上顯示對局傾向（同時成為本局VIP）。', '發言倒數不受影響：不自動暫停。', '訪客：照樣顯示，在面板裡被攔下。'],
   pay: ['付款成功／取消後，如果你在一個房間或遊戲裡，主按鈕改為「返回房間 / 返回遊戲」，「返回大廳」變次要。', '「返回房間 / 返回遊戲」由服務器查你現在所在的房間或遊戲（數據庫），不靠瀏覽器記錄。', '餘額也從服務器讀取。不自動解鎖任何東西。', '沒有房間時和現在一樣。取消頁用同樣的按鈕，不解鎖、不扣錢。'],
 }
 function opts() {

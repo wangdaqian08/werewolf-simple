@@ -281,6 +281,32 @@ class ActionLogServiceTest {
         assertThat(captor.firstValue.targetUserId).isNull()
     }
 
+    @Test
+    fun `a round followed by a re-vote keeps its ballots in the log entry`() {
+        // u4 voted for a player declared out since: not in the tally, still one of the ballots.
+        fun v(ctx: VoteContext, voter: String, target: String?) =
+            Vote(gameId = gameId, voteContext = ctx, dayNumber = 1, voterUserId = voter, targetUserId = target)
+        whenever(userRepository.findAllById(any())).thenReturn(emptyList())
+        whenever(gamePlayerRepository.findByGameId(gameId)).thenReturn(emptyList())
+        val exile = listOf(v(VoteContext.ELIMINATION, "u2", "u1"), v(VoteContext.ELIMINATION, "u3", null), v(VoteContext.ELIMINATION, "u4", "out"))
+        val sheriff = listOf(v(VoteContext.SHERIFF_ELECTION, "u2", "u1"), v(VoteContext.SHERIFF_ELECTION, "u3", null))
+
+        service.recordVoteResult(gameId, 1, exile, mapOf("u1" to 1.0), null, null, revote = true)
+        service.recordSheriffResult(gameId, 1, null, sheriff, mapOf("u1" to 1), revote = true)
+        service.recordVoteResult(gameId, 2, exile, mapOf("u1" to 1.0), null, "u1")
+
+        val captor = argumentCaptor<GameEvent>()
+        verify(gameEventRepository, times(3)).save(captor.capture())
+        val (exileRound, sheriffRound, plain) = captor.allValues.map { mapper.readValue(it.message, Map::class.java) }
+        val ballots = { p: Map<*, *> -> (p["ballots"] as List<*>).map { (it as Map<*, *>).let { b -> b["voterUserId"] to b["targetUserId"] } } }
+        assertThat(exileRound["revote"]).isEqualTo(true)
+        assertThat(ballots(exileRound)).containsExactly("u2" to "u1", "u3" to null, "u4" to "out")
+        assertThat(sheriffRound["revote"]).isEqualTo(true)
+        assertThat(ballots(sheriffRound)).containsExactly("u2" to "u1", "u3" to null)
+        // A round with a result keeps its votes in the votes table: no ballots copied.
+        assertThat(plain.keys).doesNotContain("revote", "ballots")
+    }
+
     // ── recordHunterShot ────────────────────────────────────────────────────
 
     @Test

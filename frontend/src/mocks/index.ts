@@ -36,6 +36,8 @@ import {
   MOCK_ROOM_AS_HOST,
   MOCK_SHERIFF_RESULT,
   MOCK_SHERIFF_TIED,
+  MOCK_SHERIFF_REVOTE_SPEECH,
+  MOCK_SHERIFF_REVOTE,
   MOCK_SHERIFF_SIGNUP,
   MOCK_SHERIFF_SPEECH_AUDIENCE,
   MOCK_SHERIFF_SPEECH_CANDIDATE,
@@ -151,6 +153,8 @@ const SHERIFF_PRESETS: Record<string, SheriffElectionState> = {
   VOTING_WITH_HOST_CANDIDATE: MOCK_SHERIFF_VOTING_WITH_HOST_CANDIDATE,
   RESULT: MOCK_SHERIFF_RESULT,
   TIED: MOCK_SHERIFF_TIED,
+  REVOTE_SPEECH: MOCK_SHERIFF_REVOTE_SPEECH,
+  REVOTE: MOCK_SHERIFF_REVOTE,
 }
 
 // The speech card and its countdown are added to every state that leaves the mock.
@@ -160,6 +164,7 @@ const mockSpeech = createMockSpeech(
     mockGameState = s
   },
   () => pushGameStateUpdate(),
+  () => mockInsightUnlocked,
 )
 
 function pushGameStateUpdate() {
@@ -671,6 +676,7 @@ export function setupMocks() {
     available: true,
     unlocked: mockInsightUnlocked,
     price: 150,
+    // shortcut: kept at 1 (the votes below have 3 rounds) so the /help shot of the locked view stays; fix it with the next help-screenshots run.
     rounds: 1,
     votes: mockInsightUnlocked
       ? Object.fromEntries(
@@ -682,6 +688,21 @@ export function setupMocks() {
                 dayNumber: 1,
                 targetUserId: mockGameState.players[i % 3 === 0 ? 0 : 1]?.userId ?? null,
                 votedMe: i % 3 === 0,
+              },
+              // Day 2 was a tie, then a PK re-vote: both rounds are kept.
+              {
+                context: 'ELIMINATION',
+                dayNumber: 2,
+                targetUserId: mockGameState.players[3]?.userId ?? null,
+                votedMe: false,
+                round: 1,
+              },
+              {
+                context: 'ELIMINATION',
+                dayNumber: 2,
+                targetUserId: mockGameState.players[5]?.userId ?? null,
+                votedMe: false,
+                round: 2,
               },
             ],
           ]),
@@ -864,6 +885,8 @@ export function setupMocks() {
             canVote: false,
             allVoted: true,
             voteProgress: { voted: t, total: t },
+            voterIds: e.voterIds?.filter((id) => id !== 'u1'),
+            votedPlayerIds: e.voterIds?.filter((id) => id !== 'u1'),
           },
         }
         pushGameStateUpdate()
@@ -903,6 +926,7 @@ export function setupMocks() {
             abstained: false,
             allVoted: true,
             voteProgress: { voted: t, total: t },
+            votedPlayerIds: e.voterIds, // the mock lets everyone else vote at once
           },
         }
         pushGameStateUpdate()
@@ -916,6 +940,7 @@ export function setupMocks() {
             abstained: true,
             allVoted: true,
             voteProgress: { voted: t, total: t },
+            votedPlayerIds: e.voterIds, // an abstention looks like a vote
           },
         }
         pushGameStateUpdate()
@@ -1151,7 +1176,6 @@ export function setupMocks() {
           votingPhase: {
             ...vp,
             myVote: targetId,
-            canVote: false,
             votedPlayerIds: alreadyIn ? vp.votedPlayerIds : [...(vp.votedPlayerIds ?? []), myId],
             votesSubmitted: alreadyIn ? vp.votesSubmitted : (vp.votesSubmitted ?? 0) + 1,
           },
@@ -1165,7 +1189,6 @@ export function setupMocks() {
           votingPhase: {
             ...vp,
             myVoteSkipped: true,
-            canVote: false,
             votedPlayerIds: alreadyIn ? vp.votedPlayerIds : [...(vp.votedPlayerIds ?? []), myId],
             votesSubmitted: alreadyIn ? vp.votesSubmitted : (vp.votesSubmitted ?? 0) + 1,
           },

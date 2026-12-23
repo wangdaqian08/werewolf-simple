@@ -27,6 +27,13 @@ svg.ic.solid{fill:currentColor;stroke:none}
 table.m{width:100%;border-collapse:collapse;font-size:12px;background:var(--paper)}
 table.m th,table.m td{border:1px solid var(--border);padding:5px 6px;text-align:left;vertical-align:top}
 table.m th{background:var(--bg);font-weight:700}
+.rec-mock{display:flex;gap:12px;flex-wrap:wrap}
+.rec-card{width:340px;background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:13px}
+.rec-title{font-weight:700;margin-bottom:6px}.rec-sec{font-weight:700;color:var(--muted);margin:6px 0 2px}
+.rec-round{font-size:12px;color:var(--gold);font-weight:700;margin:6px 0 2px}
+.rec-row{padding:2px 0}.rec-row.muted{color:var(--muted)}.rec-tag{color:var(--gold);font-size:12px;margin-left:4px}
+.rec-tally{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;font-size:12px;padding:1px 0}
+.rec-vote{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-l)}
 .off{color:var(--muted)}
 
 /* demo controls (not part of the game UI) */
@@ -108,6 +115,13 @@ button.tb{cursor:pointer}
 .btn-danger{background:#fff;color:var(--red);border-color:rgba(181,37,26,.4)}
 .btn small{font-family:'Noto Serif SC',serif;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;opacity:.92}
 .btn .sub{font-size:12px;font-weight:500;opacity:.9}
+/* VIP-only length on the speaker's own card: same gold family, outlined, with a lock */
+.btn-vip{background:#fff;color:var(--gold);border-color:var(--gold);border-style:dashed}
+.vip-note{grid-column:1/-1;margin-top:8px;font-size:13px;color:var(--muted);text-align:center}
+.vip-note b{color:var(--gold)}
+.vip-err{grid-column:1/-1;margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fbeeeb;border:1px solid #efcfc9;border-radius:10px;padding:8px 10px;font-size:14px;color:var(--red)}
+.vip-err button{border:0;background:var(--gold);color:#fff;border-radius:999px;padding:8px 16px;font:inherit;font-size:15px;font-weight:700;min-height:40px;white-space:nowrap}
+.tag.ok{color:var(--green);border-color:rgba(45,106,63,.35);background:rgba(45,106,63,.06)}
 
 /* order strip. current = gold pill, finished = grey strike, quit/out = red ✕, me = dot */
 .order{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;row-gap:4px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-l);font-family:'Noto Serif SC',serif;font-size:15px;font-weight:700;line-height:1.5;font-variant-numeric:tabular-nums}
@@ -161,6 +175,19 @@ button.seat{cursor:pointer}
   .dg .out{display:none}
 }
 .gallery .speech{margin:6px 0 4px}
+/* screen 6: re-vote list, tally columns */
+.seclabel{margin:8px 16px 4px;font-size:12px;letter-spacing:2px;color:var(--muted)}
+.vlist{display:flex;flex-direction:column;gap:6px;padding:0 14px}
+.vrow{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 12px;background:var(--card);border:1px solid var(--border-l);border-radius:10px;font:inherit;text-align:left;cursor:pointer;color:var(--text)}
+.vrow.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(160,120,48,.25)}
+.vrow .av,.winner .av{width:34px;height:34px;border-radius:50%;background:var(--paper);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:14px}
+.vrow .vtxt{flex:1;display:flex;flex-direction:column}.vrow small{color:var(--muted);font-size:12px}
+.vrow .ck{width:24px;height:24px;border-radius:50%;background:var(--gold);color:#fff;display:flex;align-items:center;justify-content:center}
+.voted{text-align:center;color:var(--green);font-weight:700;margin-right:62px}
+.progress{text-align:center;color:var(--muted);font-size:13px;margin-right:62px}
+.vcols{display:flex;gap:6px;padding:0 14px}.vcol{flex:1;background:var(--card);border:1px solid var(--border-l);border-radius:8px;padding:6px;font-size:12px;text-align:center}
+.vcol.win{border-color:var(--gold)}.vcol .vh{font-weight:700;margin-bottom:4px}.vcol .vh b{display:block;font-family:'Noto Serif SC',serif;font-size:22px;color:var(--gold)}.vcol .vh b.ab{color:var(--muted)}
+.sole{text-align:center;padding:16px}.sole h3{margin:4px 0 10px}.winner{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;background:var(--card);border:1px solid var(--gold);border-radius:12px}.winner small{color:var(--gold)}
 .gallery h3{font-size:15px;margin:16px 0 2px}
 </style>
 </head>
@@ -215,12 +242,118 @@ button.seat{cursor:pointer}
   <h2>四、卡片全部狀態</h2>
   <div class="gallery" id="gallery"></div>
 
+  <h2>四之二、本局VIP：3 分鐘發言</h2>
+  <p>3:00 只給<b>本局VIP</b>。本局VIP ＝ 這一局買了「本局VIP」（原來的「投票傾向」，同一個價錢、同一次購買）：對局傾向 ＋ 超長發言時長。後端說誰能按哪個長度，前端只照著畫。</p>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="vipRoles">
+    <button data-role="spk">正在發言的玩家（不是VIP）</button>
+    <button data-role="spkVip">正在發言的玩家（VIP）</button>
+    <button data-role="host">房主：發言的人不是VIP</button>
+    <button data-role="hostVip">房主：發言的人是VIP</button>
+    <button data-role="off">沒開道具的房間（發言的玩家）</button>
+  </div>
+  <div class="ctl-label">演示事件</div>
+  <div class="ctl"><button id="vipShort" aria-pressed="false">金幣不夠</button><button id="vipFail" aria-pressed="false">購買失敗（別的原因）</button><button id="vipReset">重來</button></div>
+  <div class="phone"><div class="screen short" id="vipScreen"></div></div>
+  <p class="cap">點 🔒 VIP 3:00：第一下只顯示價錢和兩個好處，第二下才扣金幣。買好後 3:00 變成普通的「開始 3:00」，不會自己開始計時；正在跑的計時不受影響。</p>
+  <div class="gallery" id="vipGallery"></div>
+  <h3 style="margin-top:14px">情況 → 每個人看到什麼</h3>
+  <table class="m">
+    <tr><th>情況</th><th>誰</th><th>中文</th><th>English</th></tr>
+    <tr><td rowspan="3">等待開始，發言的人是VIP</td><td>發言的人</td><td>[▶ 開始 1:15] [▶ 開始 3:00]</td><td>[▶ Start 1:15] [▶ Start 3:00]</td></tr>
+    <tr><td>房主</td><td>[▶ 開始 1:15] [▶ 開始 3:00]</td><td>[▶ Start 1:15] [▶ Start 3:00]</td></tr>
+    <tr><td>其他人</td><td colspan="2" class="off">和現在一樣：等待 N號 或房主開始（看不出誰是VIP）</td></tr>
+    <tr><td rowspan="3">等待開始，發言的人不是VIP</td><td>發言的人</td><td>[▶ 開始 1:15] [🔒 VIP 3:00]</td><td>[▶ Start 1:15] [🔒 VIP 3:00]</td></tr>
+    <tr><td>房主</td><td>[▶ 開始 1:15]（沒有 3:00；房主自己是VIP也一樣）</td><td>[▶ Start 1:15] (no 3:00)</td></tr>
+    <tr><td>其他人</td><td colspan="2" class="off">和現在一樣</td></tr>
+    <tr><td>發言的人點 🔒 VIP 3:00（第一下）</td><td>發言的人</td><td>[確認花費 150◈？]<br>本局VIP：對局傾向 ＋ 超長發言時長</td><td>[Spend 150◈?]<br>VIP this game: voting tendencies + long speeches</td></tr>
+    <tr><td>第二下，扣款中</td><td>發言的人</td><td>按鈕變灰，不能再點</td><td>(button disabled)</td></tr>
+    <tr><td rowspan="2">買好了</td><td>發言的人</td><td>✓ 你是本局VIP<br>[▶ 開始 1:15] [▶ 開始 3:00]（不自動開始）<br>房主要刷新頁面，才能替你開始超長發言。</td><td>✓ You are VIP this game<br>[▶ Start 1:15] [▶ Start 3:00]<br>The host must reload the page to start the long speech for you.</td></tr>
+    <tr><td>房主</td><td>[▶ 開始 1:15]，刷新頁面後 [▶ 開始 1:15] [▶ 開始 3:00]</td><td>[▶ Start 1:15]; after a reload [▶ Start 1:15] [▶ Start 3:00]</td></tr>
+    <tr><td>金幣不夠</td><td>發言的人</td><td>金幣不足，還差 ◈N [去充值]</td><td>Not enough coins: ◈N short [Top up]</td></tr>
+    <tr><td>金幣不夠，讀不到餘額</td><td>發言的人</td><td>金幣不足（暫時無法讀取餘額）</td><td>(existing buy.shortUnknown)</td></tr>
+    <tr><td>別的原因失敗</td><td>發言的人</td><td>解鎖失敗，請再試一次</td><td>Could not unlock. Try again.</td></tr>
+    <tr><td>確認中，房主先開始了 1:15 ／ 換下一位發言</td><td>發言的人</td><td colspan="2">確認按鈕消失（只在「等待開始」時有）；已經送出的購買照樣完成，VIP 用到本局之後的發言</td></tr>
+    <tr><td>沒開道具的房間</td><td>所有人</td><td>[▶ 開始 1:15]（沒有人是VIP，沒有 3:00）</td><td>[▶ Start 1:15]</td></tr>
+    <tr><td>在筆記裡買</td><td>發言的人</td><td colspan="2">卡片上的 🔒 VIP 3:00 馬上變成 [▶ 開始 3:00]，不用重新整理</td></tr>
+  </table>
+  <p class="cap">新文字只有：🔒 VIP（按鈕）、「本局VIP：對局傾向 ＋ 超長發言時長」、「✓ 你是本局VIP」、「房主要刷新頁面，才能替你開始超長發言。」。確認、金幣不足、去充值、解鎖失敗都是筆記裡現有的文字。</p>
+
   <h2>五、投票階段：沒有計時</h2>
   <div class="phone"><div class="screen short">
     <header class="hdr"><div class="pill">第 2 天<span class="sep">·</span>投票</div><span class="lang">EN</span><span style="width:56px"></span></header>
     <div class="grid" style="padding-top:4px"><div class="seat"><b>1</b>阿明</div><div class="seat"><b>2</b>大雄</div><div class="seat"><b>3</b>靜香</div><div class="seat"><b>5</b>小明</div></div>
   </div></div>
   <p class="cap">現在右上角顯示 <span class="strike">0:00</span>，改後留空。太陽和弧線也拿掉。</p>
+
+  <h2>六、警長競選平票（第二輪）</h2>
+  <p>和放逐投票平票一樣：第一次平票，平票的候選人按座位號再發言一次，然後自動重新投票，只能投平票的人；第二次平票才由房主指定。</p>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="stRoles">
+    <button data-role="host">房主（1號，不競選）</button>
+    <button data-role="tied">平票的候選人（5號）</button>
+    <button data-role="other">沒進平票的候選人（11號）</button>
+    <button data-role="voter">投票的玩家（4號）</button>
+  </div>
+  <div class="ctl-label">哪一步</div>
+  <div class="ctl" id="stSteps">
+    <button data-step="speech">① 平票發言</button>
+    <button data-step="revote">② 重新投票</button>
+    <button data-step="tied">③ 再次平票 → 房主指定</button>
+    <button data-step="abstain">首輪無人投票 → 直接重投</button>
+  </div>
+  <div class="phone" id="stPhone"><div class="screen" id="stScreen"></div><div class="fab" aria-hidden="true">🔈</div></div>
+  <p class="cap">首輪 5號、8號 各 2 票。重投只有 5號、8號 可以選；11號 也是候選人，所以仍不能投票，也不能被選。</p>
+
+  <h3 style="margin-top:14px">情況 → 每個人看到什麼</h3>
+  <table class="m" id="stTable">
+    <tr><th>情況</th><th>誰</th><th>中文</th><th>English</th></tr>
+    <tr><td rowspan="4">首輪平票 → 平票發言</td><td>所有人，頂部</td><td>👮‍♂️ 競選演講<br>🔁 第二輪投票 · PK：5號 · 8號</td><td>👮‍♂️ Campaign Speeches<br>🔁 Round 2 · PK: Seat 5 · Seat 8</td></tr>
+    <tr><td>所有人，發言卡片</td><td colspan="2">和競選發言同一張卡片，順序條只有平票的人（座位號從小到大）</td></tr>
+    <tr><td>平票的候選人，頁腳</td><td>⚠ 退出競選將失去警長投票權。<br>[退出競選]</td><td>⚠ Quitting forfeits your right to vote for sheriff.<br>[Quit Campaign]</td></tr>
+    <tr><td>其他人（房主、投票的玩家、沒進平票的候選人），頁腳</td><td>[平票發言中]（不能點）</td><td>[Tie-break speeches] (disabled)</td></tr>
+    <tr><td rowspan="6">重新投票</td><td>所有人，頂部</td><td>👮‍ 投票選警長<br>🔁 第二輪投票 · PK：5號 · 8號<br>演講結束，選出你心中的警長。<br>候選人 (2)</td><td>👮‍ Vote for Sheriff<br>🔁 Round 2 · PK: Seat 5 · Seat 8<br>Speeches are over — pick the sheriff you want.<br>Candidates (2)</td></tr>
+    <tr><td>投票的玩家</td><td>[確認投票] [放棄投票]</td><td>[Confirm Vote] [Give Up Vote]</td></tr>
+    <tr><td>平票的候選人、沒進平票的候選人</td><td>[候選人不參與投票]（不能點）</td><td>[Candidates can't vote] (disabled)</td></tr>
+    <tr><td>平票發言時退水的人</td><td>[已放棄投票]（不能點）<br>5號 已退出競選。</td><td>[Vote forfeited] (disabled)<br>Seat 5 quit the campaign.</td></tr>
+    <tr><td>房主</td><td>3/6 已投票 [揭曉結果]</td><td>3/6 voted [Reveal Result]</td></tr>
+    <tr><td>投完以後</td><td>✓ 已投票 — 小明 ／ ✓ 已棄票</td><td>✓ Voted — 小明 ／ ✓ Abstained</td></tr>
+    <tr><td>重投有一人最多票</td><td>所有人</td><td colspan="2">和現在的「警長當選」畫面一樣，票數是重投的票</td></tr>
+    <tr><td rowspan="2">重投再次平票，或重投無人投票</td><td>所有人</td><td>👮‍ 平票 — 主持人指定<br>平票 — 主持人指定警長<br>（重投的票）</td><td>👮‍ Tie — Host Appoints<br>Tie — the host appoints the sheriff<br>(the re-vote's votes)</td></tr>
+    <tr><td>房主 ／ 其他人</td><td>指定警長：只列重投平票的人（重投無人投票時：重投的全部候選人）[確認任命] ／ [等待主持人指定]</td><td>Appoint Sheriff: only the re-vote's tied (no re-vote votes: every re-vote candidate) [Appoint Sheriff] ／ [Waiting for host…]</td></tr>
+    <tr><td>首輪無人投票（全部棄票）</td><td>所有人</td><td colspan="2">不發言，直接進入「重新投票」，PK 是全部候選人：🔁 第二輪投票 · PK：5號 · 8號 · 11號</td></tr>
+    <tr><td>平票發言時退水，只剩一個平票的人</td><td>所有人</td><td>警長當選 … 唯一候選人，自動當選</td><td>Sheriff elected … Only candidate: elected without a vote</td></tr>
+    <tr><td rowspan="2">復盤（遊戲結束後）</td><td>第一輪</td><td>〔警長〕平票，進入第二輪 ＋ 第一輪的票</td><td>[Sheriff] Tie — round 2 + round 1's votes</td></tr>
+    <tr><td>第二輪</td><td>〔警長〕小明 當選 ／ 平票，房主指定 小明 當警長（和現在一樣）</td><td>[Sheriff] 小明 elected ／ Tie — host appoints 小明 as sheriff (as now)</td></tr>
+    <tr><td rowspan="2">遊戲記錄（遊戲中）—— 警長競選和放逐投票都一樣</td><td>一天有兩輪時，每一輪</td><td>第1輪 ／ 第2輪（小標題，在票數上面）</td><td>Round 1 ／ Round 2</td></tr>
+    <tr><td>第一輪沒有結果</td><td>平票，進入第二輪 ＋ 第一輪的票</td><td>Tie — round 2 + round 1's votes</td></tr>
+    <tr><td rowspan="2">對局傾向（本局VIP）—— 警長競選和放逐投票都一樣</td><td>一天有兩輪時，每一票</td><td>警長競選 · 第1輪 ／ 第2天 放逐 · 第2輪</td><td>Sheriff election · Round 1 ／ Day 2 exile · Round 2</td></tr>
+    <tr><td>某一天的筆記下面</td><td>當天投票：投 5號 → 投 8號（兩輪都列出）</td><td>That day's vote: Voted 5 → Voted 8</td></tr>
+  </table>
+  <p class="cap">新文字：「平票，進入第二輪」／「Tie — round 2」（復盤、遊戲記錄），「第{n}輪」／「Round {n}」（遊戲記錄、對局傾向）。其他都是現有的文字。</p>
+
+  <h3 style="margin-top:14px">每一輪的票都記下來（遊戲記錄、對局傾向）</h3>
+  <div class="rec-mock">
+    <div class="rec-card">
+      <div class="rec-title">遊戲記錄 · 第1天</div>
+      <div class="rec-sec">⭐ 警長選舉</div>
+      <div class="rec-round">第1輪</div>
+      <div class="rec-row muted">平票，進入第二輪</div>
+      <div class="rec-tally"><span>5號 · 小明</span><span>2票</span><span>2號、4號</span></div>
+      <div class="rec-tally"><span>8號 · 阿花</span><span>2票</span><span>3號、6號</span></div>
+      <div class="rec-round">第2輪</div>
+      <div class="rec-row"><b>5號</b> 小明 <span class="rec-tag">警長</span></div>
+      <div class="rec-tally"><span>5號 · 小明</span><span>3票</span><span>2號、4號、6號</span></div>
+      <div class="rec-tally"><span>8號 · 阿花</span><span>1票</span><span>3號</span></div>
+    </div>
+    <div class="rec-card">
+      <div class="rec-title">他的對局傾向（6號）</div>
+      <div class="rec-vote"><span>警長競選 · 第1輪</span><span>投 8號 阿花</span></div>
+      <div class="rec-vote"><span>警長競選 · 第2輪</span><span>投 5號 小明</span></div>
+      <div class="rec-vote"><span>第1天 放逐</span><span>投 3號 小紅</span></div>
+    </div>
+  </div>
+  <p class="cap">一天只有一輪時，不顯示「第N輪」，和現在一樣。</p>
 
   <h2>這一版新加的</h2>
   <ul>
@@ -237,13 +370,129 @@ button.seat{cursor:pointer}
   <table class="m">
     <tr><th>狀態</th><th>正在發言的玩家</th><th>房主</th><th>其他人</th></tr>
     <tr><td>選順序</td><td class="off">無</td><td>開始投票 <span class="off">禁用</span>；行動 → 代選</td><td class="off">無（選的人有方向和確定）</td></tr>
-    <tr><td>等待開始</td><td>開始 1:15、3:00</td><td>開始 1:15、3:00；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
+    <tr><td>等待開始</td><td>開始 1:15、3:00（不是本局VIP：開始 1:15、🔒 VIP 3:00）</td><td>開始 1:15、3:00（發言的人不是VIP：只有 1:15）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
     <tr><td>計時中</td><td>暫停</td><td>暫停、強制結束（點兩次）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
     <tr><td>已暫停</td><td>繼續</td><td>繼續、強制結束（點兩次）；開始投票 <span class="off">禁用</span></td><td class="off">無</td></tr>
     <tr><td>白天發言結束</td><td class="off">無</td><td>開始投票</td><td class="off">無</td></tr>
     <tr><td>自爆後</td><td class="off">無</td><td>進入黑夜</td><td class="off">無</td></tr>
     <tr><td>平票發言</td><td>同上</td><td>同上；沒有投票和公布結果</td><td class="off">無，沒有投票按鈕</td></tr>
   </table>
+
+  <h2>七、投票狀態：誰投了、誰還沒投，所有人都看到</h2>
+  <style>
+  /* section 七 only. The seat colours copy PlayerSlot: slot-ready / slot-alive / slot-waiting / slot-dead. */
+  .vs .chip{display:inline-flex;align-items:center;gap:6px;margin:0 16px 8px;background:var(--paper);border:1px solid var(--border-l);border-radius:16px;padding:4px 10px;font-size:12px;color:var(--muted)}
+  .vs .chip b{color:var(--text)}
+  .vs .chip i{font-style:normal;color:var(--border)}
+  .vs .vgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 14px 10px}
+  .vs .vseat{position:relative;min-height:62px;border-radius:6px;padding:6px 2px;text-align:center;font-size:11px;overflow:hidden}
+  .vs .vseat b{display:block;font-size:13px}
+  .vs .s-ready{background:rgba(45,106,63,.12);border:1px solid rgba(45,106,63,.4);color:var(--green)}
+  .vs .s-alive{background:var(--card);border:1px solid var(--border-l);color:var(--text)}
+  .vs .s-waiting{background:var(--bg);border:1px solid var(--border-l);color:var(--muted)}
+  .vs .s-dead{background:var(--paper);border:1px solid var(--border-l);opacity:.45;color:var(--text)}
+  .vs .s-dead::after{content:'✕';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(26,20,12,.55);color:#fff;font-size:20px;font-weight:700}
+  .vs .s-me{position:absolute;top:2px;right:3px;font-size:9px;color:#fff;background:var(--red);border-radius:999px;padding:0 4px}
+  .vs .cands{margin:0 16px 8px;display:flex;flex-direction:column;gap:6px}
+  .vs .cand{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--card);border:1px solid var(--border-l);border-radius:8px;font-size:14px}
+  .vs .cand.sel{border-color:var(--gold);background:var(--gold-soft)}
+  .vs .lbl{margin:0 16px 4px;font-size:12px;color:var(--muted)}
+  .vs .voted-badge{text-align:center;padding:10px;color:var(--green);font-weight:700}
+  .vs .legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted);margin:4px 0}
+  .vs .legend span{display:inline-flex;align-items:center;gap:4px}
+  .vs .legend .vseat{min-height:0;width:16px;height:16px;padding:0}
+  .vs .legend .s-dead::after{font-size:11px}
+  </style>
+  <div class="vs">
+  <p>兩個畫面用同一個座位區：<b>同樣的顏色、同樣的「x / y 已投票」</b>。投給誰、有沒有棄票，揭曉之前誰都看不到：棄票和投票一樣是綠色。</p>
+  <div class="legend">
+    <span><i class="vseat s-ready"></i>綠：已投票（含棄票）</span>
+    <span><i class="vseat s-alive"></i>白：還沒投</span>
+    <span><i class="vseat s-waiting"></i>灰：本輪不投票 <span class="off">（新，建議）</span></span>
+    <span><i class="vseat s-dead"></i>✕：出局</span>
+  </div>
+  <div class="ctl-label">我是誰</div>
+  <div class="ctl" id="vsRoles">
+    <button data-role="voter">投票的玩家（4號 / 2號）</button>
+    <button data-role="cand">候選人 / PK 台上（7號 / 5號）</button>
+    <button data-role="host">房主（1號，也投票）</button>
+    <button data-role="dead">出局的玩家（9號）</button>
+  </div>
+  <div class="ctl-label">演示</div>
+  <div class="ctl">
+    <button id="vsVote">我投票</button>
+    <button id="vsAbstain">我棄票</button>
+    <button id="vsOther">別人投一票</button>
+    <button id="vsRound" aria-pressed="false">白天：第二輪重投</button>
+    <button id="vsReset">重來</button>
+  </div>
+  <p class="cap">警長投票（候選人 2、7、11 號；5 號發言時退水；9 號被房主宣布出局）</p>
+  <div class="phone"><div class="screen short" id="vsSheriff"></div></div>
+  <p class="cap">白天放逐投票（4、9 號昨晚出局；第二輪時 5、8 號在 PK 台上）</p>
+  <div class="phone"><div class="screen short" id="vsDay"></div></div>
+  <table class="m" style="margin-top:10px">
+    <tr><th>情況</th><th>誰看到</th><th>中文</th><th>English</th></tr>
+    <tr><td>警長投票、白天投票、白天重投，揭曉之前</td><td>所有人（投票的人、候選人、房主、出局的人、旁觀者）</td><td>座位區；「3 / 7 已投票」</td><td>seat grid; "3 / 7 voted"</td></tr>
+    <tr><td>某人投了票或棄了票</td><td>所有人</td><td>他的座位變綠（棄票也是綠）</td><td>their seat turns green (an abstention too)</td></tr>
+    <tr><td>本輪不投票：警長候選人、發言時退水的人、PK 台上的人、已翻牌白癡</td><td>所有人</td><td>座位灰色，沒有字 <span class="off">（新，建議）</span>；白癡另有 🃏</td><td>grey seat, no words (new, proposed); idiot keeps 🃏</td></tr>
+    <tr><td>出局的人</td><td>所有人</td><td>座位 ✕（和現在白天一樣）</td><td>seat ✕ (as the day vote today)</td></tr>
+    <tr><td>警長投票，房主</td><td>房主</td><td>上面的「x / y 已投票」；揭曉按鈕旁原來的「5/8 已投票」<span class="strike">去掉</span>（它把候選人算成已投，和白天的數不一樣）</td><td>"x / y voted" above; the old "5/8 voted" next to Reveal is removed</td></tr>
+    <tr><td>白天 PK 發言中（還不能投票）</td><td>所有人</td><td>沒有計數，座位不變色（和現在一樣）</td><td>no count, no seat colours (as today)</td></tr>
+    <tr><td>揭曉之後</td><td>所有人</td><td>和現在一樣：白天顯示誰投了誰；警長進入結果畫面</td><td>as today</td></tr>
+  </table>
+  </div>
+  <script>
+  (() => {
+    const N = ['阿明','大雄','靜香','胖虎','小明','阿強','小美','老王','阿花','志明','春嬌','小傑'];
+    const SH = { cands:[2, 7, 11], quit:[5], dead:[9] };      // sheriff vote
+    const DAY = { dead:[4, 9], pk:[5, 8] };                   // day vote
+    let role = 'voter', round2 = false, sh, day;
+    const reset = () => { sh = { voted:[3, 10] }; day = { voted:[3, 6, 10] }; round2 = false; };
+    const meOf = (stage) => role === 'host' ? 1 : role === 'dead' ? 9 : role === 'cand' ? (stage === 'sh' ? 7 : 5) : (stage === 'sh' ? 4 : 2);
+    const sheriffVoters = () => N.map((_, i) => i + 1).filter(s => !SH.dead.includes(s) && !SH.cands.includes(s) && !SH.quit.includes(s));
+    const dayVoters = () => N.map((_, i) => i + 1).filter(s => !DAY.dead.includes(s) && !(round2 && DAY.pk.includes(s)));
+    const deadIn = (stage) => stage === 'sh' ? SH.dead : DAY.dead;
+    // the one shared rule: dead → ✕; voted → green; may vote → white; else grey
+    const cls = (s, voters, voted, dead) => dead.includes(s) ? 's-dead' : voted.includes(s) ? 's-ready' : voters.includes(s) ? 's-alive' : 's-waiting';
+    const grid = (voters, voted, dead, me) => `<div class="chip"><b>${voted.length}</b><i>/</i><b>${voters.length}</b>已投票</div>
+      <div class="vgrid">${N.map((n, i) => { const s = i + 1; return `<div class="vseat ${cls(s, voters, voted, dead)}"><b>${s}號</b>${n}${s === me ? '<span class="s-me">我</span>' : ''}</div>`; }).join('')}</div>`;
+    function footer(stage, voters, voted, me){
+      const dead = deadIn(stage).includes(me);
+      let f;
+      if (dead) f = `<button class="btn btn-secondary" disabled>投票已禁用</button>`;
+      else if (!voters.includes(me)) f = `<button class="btn btn-secondary" disabled>${stage === 'sh' ? '候選人不參與投票' : '你在PK臺上，本輪不能投票'}</button>`;
+      else if (voted.includes(me)) f = stage === 'sh' ? `<div class="voted-badge">✓ 已投票 — 小美</div>` : `<button class="btn btn-secondary">取消投票</button>`;
+      else f = `<div class="row"><button class="btn btn-gold">${stage === 'sh' ? '確認投票' : '投票'}</button><button class="btn btn-secondary" style="flex:0 0 76px">${stage === 'sh' ? '棄票' : '棄權'}</button></div>`;
+      if (role === 'host') f += `<button class="btn btn-primary" ${voted.length >= voters.length ? '' : 'disabled'}>${stage === 'sh' ? '揭曉結果' : '公佈結果'}</button>`;
+      return `<footer class="footer">${f}</footer>`;
+    }
+    function draw(){
+      document.querySelectorAll('#vsRoles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.role === role));
+      document.getElementById('vsRound').setAttribute('aria-pressed', round2);
+      let me = meOf('sh'), v = sheriffVoters();
+      document.getElementById('vsSheriff').innerHTML = `<header class="hdr"><div class="pill">警長投票</div><span class="lang">EN</span></header>
+        <div class="lbl">演講結束，選出你心中的警長。</div><div class="lbl">候選人 (3)</div>
+        <div class="cands">${SH.cands.map(c => `<div class="cand ${c === 7 && sh.voted.includes(me) && role !== 'cand' ? 'sel' : ''}"><span>${c}號 · ${N[c-1]}</span><span class="off">候選人</span></div>`).join('')}</div>
+        <div class="lbl">5號 發言時退出競選，失去投票權</div>
+        ${grid(v, sh.voted, SH.dead, me)}${footer('sh', v, sh.voted, me)}`;
+      me = meOf('day'); v = dayVoters();
+      document.getElementById('vsDay').innerHTML = `<header class="hdr"><div class="pill">第 2 天<span class="sep">·</span>投票階段</div><span class="lang">EN</span></header>
+        ${round2 ? `<div class="banner gold"><span>🔁 第二輪投票 <b>· PK：5號 · 8號</b></span></div>` : ''}
+        ${grid(v, day.voted, DAY.dead, me)}${footer('day', v, day.voted, me)}`;
+    }
+    const act = (fn) => () => { fn(); draw(); };
+    const castMine = () => { for (const [st, stage, voters] of [[sh, 'sh', sheriffVoters()], [day, 'day', dayVoters()]]) { const me = meOf(stage); if (voters.includes(me) && !st.voted.includes(me)) st.voted.push(me); } };
+    document.getElementById('vsVote').onclick = act(castMine);
+    document.getElementById('vsAbstain').onclick = act(castMine);   // an abstention looks exactly like a vote
+    document.getElementById('vsOther').onclick = act(() => {
+      for (const [st, stage, voters] of [[sh, 'sh', sheriffVoters()], [day, 'day', dayVoters()]]) { const next = voters.find(s => !st.voted.includes(s) && s !== meOf(stage) && s !== 1); if (next) st.voted.push(next); }
+    });
+    document.getElementById('vsRound').onclick = act(() => { round2 = !round2; day.voted = round2 ? [3] : [3, 6, 10]; });
+    document.getElementById('vsReset').onclick = act(reset);
+    document.getElementById('vsRoles').addEventListener('click', e => { if (e.target.dataset.role) { role = e.target.dataset.role; draw(); } });
+    reset(); draw();
+  })();
+  </script>
 </div>
 
 <script>
@@ -326,8 +575,13 @@ function cardHtml(st, v){
   let status = '', btns = '';
   if (st.phase === 'waiting') {
     if (st.endedNote) status = `<span class="tag red">${st.endedNote}</span>`;
-    if (v.canAct) btns = PRESETS.map(p => `<button class="btn btn-gold" ${a('start'+p)}>${ic('play')}開始 <small>${fmt(p*1000)}</small></button>`).join('');
+    if (v.canAct) btns = (v.presets || PRESETS).map(p => `<button class="btn btn-gold" ${a('start'+p)}>${ic('play')}開始 <small>${fmt(p*1000)}</small></button>`).join('');
     else status += ` <span class="tag">${ic('clock')}等待 ${cur}號 或房主開始</span>`;
+    // The speaker who is not a VIP: the VIP length, locked; first tap shows the price, second pays.
+    if (v.canAct && v.lock) btns += v.lock.step === 'idle' || v.lock.step === 'err'
+      ? `<button class="btn btn-vip" ${a('vip')}>🔒 VIP <small>${fmt(v.lock.seconds*1000)}</small></button>`
+      : `<button class="btn btn-gold" ${a('vip2')} ${v.lock.step === 'buying' ? 'disabled' : ''}>確認花費 ${v.lock.price}◈？</button>`;
+    if (v.vipNow) status += ` <span class="tag ok">✓ 你是本局VIP</span>`;
   } else if (st.phase === 'running') {
     if (v.canAct) btns = `<button class="btn btn-secondary" ${a('pause')}>${ic('pause')}暫停</button>`;
   } else if (st.phase === 'paused') {
@@ -341,9 +595,56 @@ function cardHtml(st, v){
     <div class="speech-time${fx}" ${v.live ? 'data-time' : ''} data-v="${st.phase === 'waiting' ? '' : fmt(st.remainingMs)}">${st.phase === 'waiting' ? '–:––' : digits(fmt(st.remainingMs))}</div>
     <div class="speech-status" aria-live="polite">${status.trim()}</div>
     ${btns ? `<div class="speech-btns">${btns}</div>` : ''}
+    ${v.lock && st.phase === 'waiting' && v.lock.step !== 'idle' && v.lock.step !== 'err' ? '<div class="vip-note"><b>本局VIP</b>：對局傾向 ＋ 超長發言時長</div>' : ''}
+    ${v.vipNow && !v.isHost && st.phase === 'waiting' ? '<div class="vip-note">房主要刷新頁面，才能替你開始超長發言。</div>' : ''}
+    ${v.lock && st.phase === 'waiting' && v.lock.step === 'err' ? `<div class="vip-err"><span>${v.lock.err}</span>${v.lock.topUp ? '<button tabindex="-1">去充值</button>' : ''}</div>` : ''}
     ${strip(st.order, st.idx, out, v.me)}
   </section>`;
 }
+// ── 四之二: VIP-only 3:00. The backend sends what may be started (presets) and, to a speaker who
+// is not a VIP, the locked length and its price (lock). ──
+const VIP_ORDER = [6, 7, 8, 10, 11, 12, 1, 2, 5, 3];
+let vipRole = 'spk', vipStep = 'idle', vipBought = false, vipShort = false, vipFail = false;
+function vipView(){
+  const role = vipRole, speakerVip = role === 'spkVip' || role === 'hostVip' || (role === 'spk' && vipBought);
+  const base = { canAct:true, isHost: role.startsWith('host'), me: role.startsWith('host') ? 1 : 8, live:true };
+  if (role === 'off') return { ...base, presets:[75] };
+  if (speakerVip) return { ...base, presets:[75, 180], vipNow: role === 'spk' && vipBought };
+  if (role === 'host') return { ...base, presets:[75] };
+  return { ...base, presets:[75], lock:{ seconds:180, price:150, step:vipStep, err: vipShort ? '金幣不足，還差 ◈40' : '解鎖失敗，請再試一次', topUp: vipShort } };
+}
+const vipSt = { phase:'waiting', order:VIP_ORDER, idx:2, remainingMs:0 };
+function drawVip(){
+  document.getElementById('vipScreen').innerHTML = cardHtml(vipSt, vipView());
+  document.querySelectorAll('#vipRoles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.role === vipRole));
+}
+document.getElementById('vipScreen').addEventListener('click', e => {
+  const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
+  if (act === 'vip') { vipStep = 'confirm'; }
+  else if (act === 'vip2') {
+    vipStep = 'buying'; drawVip();
+    setTimeout(() => { if (vipShort || vipFail) vipStep = 'err'; else { vipBought = true; vipStep = 'idle'; } drawVip(); }, 700);
+    return;
+  } else if (act.startsWith('start')) { cardAct(vipSt, act); vipStep = 'idle'; }
+  else cardAct(vipSt, act);
+  drawVip();
+});
+document.getElementById('vipRoles').addEventListener('click', e => { if (e.target.dataset.role) { vipRole = e.target.dataset.role; drawVip(); } });
+document.getElementById('vipShort').onclick = e => { vipShort = !vipShort; vipFail = false; e.target.setAttribute('aria-pressed', vipShort); document.getElementById('vipFail').setAttribute('aria-pressed', false); };
+document.getElementById('vipFail').onclick = e => { vipFail = !vipFail; vipShort = false; e.target.setAttribute('aria-pressed', vipFail); document.getElementById('vipShort').setAttribute('aria-pressed', false); };
+document.getElementById('vipReset').onclick = () => { Object.assign(vipSt, { phase:'waiting', idx:2, remainingMs:0, endedNote:'' }); vipStep = 'idle'; vipBought = false; drawVip(); };
+const VIP_G = [
+  ['發言的人不是VIP', [{ canAct:true, isHost:false, me:8, presets:[75], lock:{ seconds:180, price:150, step:'idle' } }, '發言的人']],
+  ['第一下：顯示價錢和好處', [{ canAct:true, isHost:false, me:8, presets:[75], lock:{ seconds:180, price:150, step:'confirm' } }, '發言的人']],
+  ['剛買好', [{ canAct:true, isHost:false, me:8, presets:[75, 180], vipNow:true }, '發言的人：3:00 解鎖，不自動開始']],
+  ['金幣不夠', [{ canAct:true, isHost:false, me:8, presets:[75], lock:{ seconds:180, price:150, step:'err', err:'金幣不足，還差 ◈40', topUp:true } }, '發言的人']],
+  ['房主看不是VIP的發言人', [{ canAct:true, isHost:true, me:1, presets:[75] }, '房主：只有 1:15']],
+  ['房主看VIP發言人', [{ canAct:true, isHost:true, me:1, presets:[75, 180] }, '房主']],
+  ['沒開道具的房間', [{ canAct:true, isHost:false, me:8, presets:[75] }, '發言的人和房主：只有 1:15']],
+];
+document.getElementById('vipGallery').innerHTML = VIP_G.map(([t, [v, l]]) => `<h3>${t}</h3><p class="cap">${l}</p>${cardHtml(vipSt, v)}`).join('');
+drawVip();
+
 // shared state machine
 function advance(st, note){
   do { st.idx++; } while (st.idx < st.order.length && (st.quit || []).includes(st.order[st.idx]));
@@ -483,10 +784,65 @@ document.getElementById('pkScreen').addEventListener('click', e => { const t = e
 document.getElementById('pkRoles').addEventListener('click', e => { if (e.target.dataset.role) { pkRole = e.target.dataset.role; drawPk(); } });
 document.getElementById('pkReset').onclick = pkReset;
 
-function drawAll(){ drawDay(); drawSh(); drawPk(); }
+// ── Screen 6: tied sheriff election, round 2 (seat 5 and 8 tied; 11 ran but is out of the tie) ──
+const ST_TIED = [5, 8], ST_ALL = [5, 8, 11];
+var st; let stRole = 'voter', stStep = 'speech';
+function stReset(){ st = { phase:'waiting', order:ST_TIED, quit:[], idx:0, remainingMs:0, endedNote:'', pick:null, voted:null, appoint:null }; drawSt(); }
+function stRow(seat, sub, selected, on){
+  return `<button class="vrow ${selected ? 'sel' : ''}" ${on ? `data-vpick="${seat}"` : 'tabindex="-1"'}><span class="av">${nameOf(seat)[0]}</span><span class="vtxt"><b>${seat}號 · ${nameOf(seat)}</b><small>${sub}</small></span>${selected ? '<span class="ck">✓</span>' : ''}</button>`;
+}
+function drawSt(){
+  setRoles('stRoles', stRole);
+  document.querySelectorAll('#stSteps button').forEach(b => b.setAttribute('aria-pressed', b.dataset.step === stStep));
+  const me = { host: HOST, tied: 5, other: 11, voter: 4 }[stRole], isHost = stRole === 'host';
+  const pool = stStep === 'abstain' ? ST_ALL : ST_TIED;
+  const banner = `<div class="banner gold"><span>🔁 第二輪投票 · PK <b>${pool.map(x => x + '號').join(' · ')}</b></span></div>`;
+  const hdr = chip => `<header class="hdr"><div class="pill">${chip}</div><span class="lang">EN</span><span style="display:flex;gap:6px"><span class="tb">🔒 身份</span><span class="tb">⚡ 行動</span></span></header>`;
+  let body = '', footer = '';
+  if (stStep === 'speech') {
+    const inTie = ST_TIED.includes(me) && !st.quit.includes(me) && st.phase !== 'done';
+    body = hdr('👮‍♂️ 競選演講') + banner + cardHtml(st, { live:true, me, isHost, canAct: isHost || me === st.order[st.idx] }) + '<div class="spacer"></div>';
+    footer = st.phase === 'done' ? '<p class="footer-hint">進入重新投票…</p>' : inTie
+      ? `<div class="quit-warning">⚠ 退出競選將失去警長投票權。</div><div class="row clear"><button class="btn btn-danger" data-stquit>退出競選</button></div>`
+      : `<div class="row clear"><button class="btn btn-secondary" disabled>平票發言中</button></div>`;
+  } else if (stStep === 'revote' || stStep === 'abstain') {
+    const canVote = stRole === 'voter' || stRole === 'host';
+    const rows = pool.map(s => stRow(s, st.voted === s ? '已投票 ✓' : st.pick === s ? '已選擇 ✓' : '候選人', (st.voted ?? st.pick) === s, canVote && !st.voted)).join('');
+    body = hdr('👮‍ 投票選警長') + banner + `<p class="cap" style="margin:0 16px">演講結束，選出你心中的警長。</p><div class="seclabel">候選人 (${pool.length})</div><div class="vlist">${rows}</div><div class="spacer"></div>`;
+    if (st.voted) footer = `<div class="voted">✓ 已投票 — ${nameOf(st.voted)}</div>`;
+    else if (canVote) footer = `<div class="row clear"><button class="btn btn-gold" data-stvote ${st.pick ? '' : 'disabled'}>確認投票</button><button class="btn btn-secondary">放棄投票</button></div>`;
+    else footer = `<div class="row clear"><button class="btn btn-secondary" disabled>候選人不參與投票</button></div>`;
+    if (isHost) footer += `<div class="progress">3/6 已投票</div><div class="row clear"><button class="btn btn-primary">揭曉結果</button></div>`;
+  } else if (stStep === 'sole') {
+    body = hdr('👮‍ 警長產生') + `<div class="sole"><div style="font-size:40px">🏅</div><h3>警長當選</h3><div class="winner"><span class="av">${nameOf(8)[0]}</span><b>${nameOf(8)}</b><small>⭐ 警長</small></div><p class="cap">唯一候選人，自動當選</p><p class="cap">5號 在平票發言時退出競選，只剩 8號。</p></div><div class="spacer"></div>`;
+    footer = isHost ? `<div class="row clear"><button class="btn btn-gold">顯示結果</button></div>` : `<div class="row clear"><button class="btn btn-secondary" disabled>等待主持人繼續</button></div>`;
+  } else {
+    const cols = ST_TIED.map(s => `<div class="vcol win"><div class="vh">${s}號<br>${nameOf(s)}<b>2</b></div><div>${s === 5 ? '2號<br>4號' : '6號<br>7號'}</div></div>`).join('')
+      + `<div class="vcol"><div class="vh">棄票<br>&nbsp;<b class="ab">0</b></div><div class="off">無</div></div>`;
+    body = hdr('👮‍ 平票 — 主持人指定') + `<div class="banner gold"><span><b>平票 — 主持人指定警長</b></span></div><div class="vcols">${cols}</div><div class="spacer"></div>`;
+    if (isHost) {
+      body += `<div class="seclabel">指定警長</div><div class="vlist">${ST_TIED.map(s => stRow(s, '', st.appoint === s, true)).join('')}</div>`;
+      footer = `<div class="row clear"><button class="btn btn-primary" ${st.appoint ? '' : 'disabled'}>確認任命</button></div>`;
+    } else footer = `<div class="row clear"><button class="btn btn-secondary" disabled>等待主持人指定</button></div>`;
+  }
+  document.getElementById('stScreen').innerHTML = body + `<footer class="footer">${footer}</footer>`;
+  st.fx = null;
+}
+document.getElementById('stScreen').addEventListener('click', e => {
+  const t = e.target.closest('[data-act],[data-stquit],[data-vpick],[data-stvote]'); if (!t) return;
+  if ('stquit' in t.dataset) stStep = 'sole';
+  else if (t.dataset.vpick) { if (stStep === 'tied') st.appoint = +t.dataset.vpick; else st.pick = +t.dataset.vpick; }
+  else if ('stvote' in t.dataset) st.voted = st.pick;
+  else cardAct(st, t.dataset.act);
+  drawSt();
+});
+document.getElementById('stRoles').addEventListener('click', e => { if (e.target.dataset.role) { stRole = e.target.dataset.role; stReset(); } });
+document.getElementById('stSteps').addEventListener('click', e => { if (e.target.dataset.step) { stStep = e.target.dataset.step; stReset(); } });
+
+function drawAll(){ drawDay(); drawSh(); drawPk(); drawSt(); }
 // one timer for all screens; only the digits are rewritten, not the whole screen
 setInterval(() => {
-  for (const [st, draw, id] of [[day, drawDay, 'dayScreen'], [sh, drawSh, 'shScreen'], [pk, drawPk, 'pkScreen']]) {
+  for (const [st, draw, id] of [[day, drawDay, 'dayScreen'], [sh, drawSh, 'shScreen'], [pk, drawPk, 'pkScreen'], [window.st, drawSt, 'stScreen']]) {
     if (st.phase !== 'running') continue;
     st.remainingMs -= 200 * (fast ? 10 : 1);
     if (st.remainingMs <= 0) { advance(st, `${st.order[st.idx]}號 時間到`); draw(); continue; }
@@ -515,7 +871,7 @@ const G = [
 ];
 document.getElementById('gallery').innerHTML = G.map(([t, st, views]) =>
   `<h3>${t}</h3>` + views.map(([v, l]) => `<p class="cap">${l}</p>${cardHtml(st, v)}`).join('')).join('');
-dayReset(); shReset(); pkReset();
+dayReset(); shReset(); pkReset(); stReset();
 </script>
 </body>
 </html>

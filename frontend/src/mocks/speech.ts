@@ -2,13 +2,21 @@
 // and the day order. Dev preview, mocked E2E and the /help screenshots use it. It follows
 // the real rules closely enough to show every screen; the backend stays the authority.
 import type { GameState, SpeechSeat, SpeechState, TimerState } from '@/types'
+import { MOCK_LOGIN } from './data'
 
 type Preset = 'CHOOSING' | 'WAITING' | 'RUNNING' | 'DONE'
 
+// The mock's own config: werewolf.host-timer.presets-seconds / vip-presets-seconds, and the price of 本局VIP.
+const PRESETS = [75, 180]
+const VIP_PRESETS = [180]
+const VIP_PRICE = 150
+
+/** [isVip]: the mock player (u1, "me") bought 本局VIP; nobody else in the mock is a VIP. */
 export function createMockSpeech(
   get: () => GameState,
   set: (s: GameState) => void,
   push: () => void,
+  isVip: () => boolean = () => false,
 ) {
   let dayOrder: string[] | null = null
   let idx = 0
@@ -36,8 +44,10 @@ export function createMockSpeech(
     const e = s.sheriffElection
     if (s.phase === 'SHERIFF_ELECTION' && e?.subPhase === 'SPEECH' && e.currentSpeakerId) {
       const quit = new Set(e.candidates.filter((c) => c.status === 'QUIT').map((c) => c.userId))
-      const order = e.speakingOrder.map((id) => ({ ...seat(id), out: quit.has(id) }))
-      return { stage: 'SHERIFF', order, idx: e.speakingOrder.indexOf(e.currentSpeakerId) }
+      // Round 2 after a tie: only the tied speak (as SheriffElection.currentSpeechOrder).
+      const ids = e.pkCandidates ?? e.speakingOrder
+      const order = ids.map((id) => ({ ...seat(id), out: quit.has(id) }))
+      return { stage: 'SHERIFF', order, idx: ids.indexOf(e.currentSpeakerId) }
     }
     if (
       s.phase === 'DAY_DISCUSSION' &&
@@ -93,14 +103,31 @@ export function createMockSpeech(
         ...s,
         sheriffElection:
           next >= c.order.length
-            ? { ...e, subPhase: 'VOTING', currentSpeakerId: undefined }
+            ? {
+                ...e,
+                subPhase: 'VOTING',
+                currentSpeakerId: undefined,
+                // who spoke (ran or quit in the speech) does not vote
+                votedPlayerIds: [],
+                voterIds: s.players
+                  .filter((p) => p.isAlive && !e.speakingOrder.includes(p.userId))
+                  .map((p) => p.userId),
+              }
             : { ...e, currentSpeakerId: c.order[next]?.userId },
       })
       return
     }
     idx = next
     if (c.stage === 'PK' && next >= c.order.length && s.votingPhase) {
-      set({ ...s, votingPhase: { ...s.votingPhase, subPhase: 'RE_VOTING', canVote: pkCanVote } })
+      const voterIds = s.players
+        .filter(
+          (p) => p.isAlive && p.canVote !== false && !c.order.some((o) => o.userId === p.userId),
+        )
+        .map((p) => p.userId)
+      set({
+        ...s,
+        votingPhase: { ...s.votingPhase, subPhase: 'RE_VOTING', canVote: pkCanVote, voterIds },
+      })
     }
   }
 
@@ -127,11 +154,20 @@ export function createMockSpeech(
           currentSpeakerId: done ? null : (c.order[c.idx]?.userId ?? null),
         }
       }
+      // Like SpeechService: the VIP lengths only for a VIP speaker, told only to that speaker and
+      // the host; the lock only to a speaker who is not a VIP.
+      const me = 'u1'
+      const speaker = speech?.currentSpeakerId ?? null
+      const mayStart = speaker !== null && (speaker === me || s.hostId === me)
+      const speakerVip = speaker === me && isVip()
+      const everyone = PRESETS.filter((p) => !VIP_PRESETS.includes(p))
       return {
         ...s,
         speech,
         timer: liveTimer(),
-        timerPresetsSeconds: s.timerPresetsSeconds ?? [75, 180],
+        timerPresetsSeconds: mayStart && speakerVip ? PRESETS : everyone,
+        timerVipLock:
+          speaker === me && !isVip() ? { seconds: VIP_PRESETS, price: VIP_PRICE } : null,
       }
     },
 
@@ -184,7 +220,8 @@ export function createMockSpeech(
       const s = get()
       dayOrder = [...pkCandidates].sort((a, b) => seat(a).seatIndex - seat(b).seatIndex)
       idx = 0
-      pkCanVote = s.votingPhase?.canVote ?? true
+      // Like the server: a PK candidate does not vote in the re-vote.
+      pkCanVote = (s.votingPhase?.canVote ?? true) && !pkCandidates.includes(MOCK_LOGIN.user.userId)
       if (s.votingPhase)
         // Like the server: the first round's votes are gone, nothing is tallied yet.
         set({

@@ -148,6 +148,7 @@ class VotingPipeline(
         actionLogService.recordVoteResult(
             context.gameId, context.game.dayNumber, votes, tally,
             context.game.sheriffUserId, eliminated,
+            revote = eliminated == null && !wasRevote, // a first-round tie: the re-vote follows (below)
         )
 
         // Collect events from elimination process

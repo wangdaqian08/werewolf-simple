@@ -22,9 +22,6 @@
           </span>
         </template>
       </div>
-      <div v-if="pkStage.includes(myUserId)" class="revote-banner" data-testid="pk-stage-note">
-        {{ $t('vote.youAreOnThe') }}
-      </div>
 
       <!-- PK speeches: the tied players speak in seat order; the re-vote opens after the last one -->
       <SpeechCard
@@ -32,6 +29,7 @@
         :speech="speech"
         :timer="timer ?? null"
         :presets="timerPresets"
+        :vip-lock="timerVipLock"
         :my-user-id="myUserId"
         :is-host="isHost"
         @start="(s) => emit('speech-start', s)"
@@ -120,14 +118,11 @@
       <!-- Before reveal: simple vote count -->
       <!-- PK speeches: no vote is open, so no count and no tally. -->
       <template v-if="isPkSpeech" />
-      <div v-else-if="!isRevealed" class="vote-count-bar">
-        <div class="tally-chip tally-chip-count">
-          <span class="tally-votes">{{ votingPhase.votesSubmitted ?? 0 }}</span>
-          <span class="tally-sep">/</span>
-          <span class="tally-total">{{ votingPhase.totalVoters ?? '?' }}</span>
-          <span class="tally-label">{{ $t('vote.voted') }}</span>
-        </div>
-      </div>
+      <VoteCountChip
+        v-else-if="!isRevealed"
+        :voted="votingPhase.votesSubmitted ?? 0"
+        :total="votingPhase.totalVoters"
+      />
 
       <!-- After reveal: vote columns showing who voted for whom -->
       <div v-else class="vote-columns-wrap">
@@ -212,30 +207,15 @@
         </div>
       </div>
 
-      <!-- Player grid -->
-      <section class="player-grid">
-        <PlayerSlot
-          v-for="player in players"
-          :key="player.userId"
-          :self="player.userId === myUserId"
-          :seat="player.seatIndex"
-          :nickname="player.nickname"
-          :avatar="player.avatar"
-          :variant="votingSlotVariant(player)"
-          mode="room"
-          @click="onVotingTap(player)"
-        >
-          <template v-if="player.isSheriff" #badge>
-            <div class="sheriff-badge" data-testid="sheriff-badge">⭐</div>
-          </template>
-          <template v-if="player.idiotRevealed" #overlay>
-            <div class="slot-overlay idiot-overlay">🃏</div>
-          </template>
-          <template v-else-if="!player.isAlive" #overlay>
-            <div class="slot-overlay dead-overlay">✕</div>
-          </template>
-        </PlayerSlot>
-      </section>
+      <!-- Player grid: who has voted, who has not, who does not vote (shared with the sheriff vote) -->
+      <VoteStatusGrid
+        :players="players"
+        :my-user-id="myUserId"
+        :voted-player-ids="votingPhase.votedPlayerIds"
+        :voter-ids="votingPhase.voterIds"
+        :selected-id="effectiveSelected"
+        @tap="onVotingTap"
+      />
 
       <!-- Footer -->
       <footer class="voting-footer">
@@ -252,9 +232,11 @@
               <button
                 class="btn btn-primary vote-btn"
                 data-testid="voting-continue"
+                :class="{ 'is-loading': actionPending }"
+                :disabled="actionPending"
                 @click="emit('continueVoting')"
               >
-                {{ $t('vote.continue') }}
+                {{ $t('vote.night') }}
               </button>
             </div>
           </template>
@@ -268,9 +250,11 @@
           <!-- HOST: own vote (if alive) + reveal button -->
           <template v-if="viewRole === 'HOST'">
             <template v-if="hostIsAlive">
-              <!-- Idiot revealed: host lost voting right -->
+              <!-- No vote this round (revealed idiot, PK candidate) -->
               <template v-if="!myCanVote">
-                <p class="footer-hint idiot-no-vote">{{ $t('vote.idiotNoVote') }}</p>
+                <p class="footer-hint idiot-no-vote" data-testid="voting-no-vote">
+                  {{ $t(noVoteKey) }}
+                </p>
               </template>
               <template v-else-if="votingPhase.myVote || votingPhase.myVoteSkipped">
                 <button
@@ -324,10 +308,12 @@
             <button class="btn btn-secondary" disabled>{{ $t('vote.votingDisabled') }}</button>
           </template>
 
-          <!-- ALIVE: vote/skip or unvote (or no vote right if idiot revealed) -->
+          <!-- ALIVE: vote/skip or unvote (or no vote this round: revealed idiot, PK candidate) -->
           <template v-else-if="viewRole === 'ALIVE'">
             <template v-if="!myCanVote">
-              <button class="btn btn-secondary" disabled>{{ $t('vote.idiotNoVote') }}</button>
+              <button class="btn btn-secondary" data-testid="voting-no-vote" disabled>
+                {{ $t(noVoteKey) }}
+              </button>
             </template>
             <template v-else-if="votingPhase.myVote || votingPhase.myVoteSkipped">
               <button
@@ -697,8 +683,11 @@ import type {
   VotingState,
   RoleHistory as RoleHistoryData,
   MyTask,
+  VipLock,
 } from '@/types'
 import PlayerSlot from '@/components/PlayerSlot.vue'
+import VoteStatusGrid from '@/components/VoteStatusGrid.vue'
+import VoteCountChip from '@/components/VoteCountChip.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
 import SpeechCard from '@/components/SpeechCard.vue'
 import ActionLogDrawer from '@/components/ActionLogDrawer.vue'
@@ -729,6 +718,7 @@ const props = defineProps<{
   speech?: SpeechState | null
   timer?: TimerState | null
   timerPresets?: number[]
+  timerVipLock?: VipLock | null
   voteHistory?: VoteRoundHistory[]
   actionPending?: boolean
   gameSettings?: GameSettings | null
@@ -848,11 +838,11 @@ const pkSeats = computed(() =>
     .sort((a, b) => a - b),
 )
 
-// false when idiot has been revealed (permanently lost voting right)
-const myCanVote = computed(() => {
-  const me = props.players.find((p) => p.userId === props.myUserId)
-  return me?.canVote !== false
-})
+// The backend decides who votes this round (revealed idiot, PK candidate); the stage only picks the words.
+const myCanVote = computed(() => props.votingPhase.canVote !== false)
+const noVoteKey = computed(() =>
+  pkStage.value.includes(props.myUserId) ? 'vote.youAreOnThe' : 'vote.idiotNoVote',
+)
 
 const allVotesIn = computed(
   () =>
@@ -907,24 +897,6 @@ const showLog = ref(false)
 const showSettings = ref(false)
 
 // ── Slot variants ─────────────────────────────────────────────────────────────
-function votingSlotVariant(player: GamePlayer) {
-  if (!player.isAlive) return 'dead' as const
-  const hasVoted = props.votingPhase.votedPlayerIds?.includes(player.userId)
-
-  // Selected player being voted for (gold border) - show before or after voting
-  if (player.userId === effectiveSelected.value) {
-    return 'selected' as const
-  }
-
-  // After voting, all voted players show 'ready' (green)
-  if (hasVoted) {
-    return 'ready' as const
-  }
-
-  // Alive players show 'alive' (no special border)
-  return 'alive' as const
-}
-
 function shootSlotVariant(player: GamePlayer) {
   if (!player.isAlive || player.userId === props.votingPhase.eliminatedPlayerId)
     return 'dead' as const
@@ -981,50 +953,12 @@ function onBadgeTap(player: GamePlayer) {
   background: var(--bg);
 }
 
-/* Before-reveal: simple vote count bar */
-.vote-count-bar {
-  display: flex;
-  align-items: center;
-  padding: 0.25rem 1rem 0.5rem;
-  min-height: 2.5rem;
-}
-
 .tally-abstain {
   color: var(--muted);
 }
 
 .vote-col-abstain {
   opacity: 0.7;
-}
-
-.tally-chip {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: var(--paper);
-  border: 1px solid var(--border-l);
-  border-radius: 1rem;
-  padding: 0.25rem 0.625rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.tally-chip-count {
-  gap: 0.375rem;
-}
-
-.tally-sep {
-  color: var(--border);
-}
-
-.tally-total {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.tally-label {
-  color: var(--muted);
 }
 
 /* After-reveal: vote columns (who voted for whom) */
@@ -1192,17 +1126,12 @@ function onBadgeTap(player: GamePlayer) {
   margin-bottom: 0.375rem;
 }
 
-/* Dead / Idiot overlays on player slots */
+/* Dead overlay on the shot and badge grids (the vote grid is VoteStatusGrid) */
 .dead-overlay {
   background: rgba(26, 20, 12, 0.55);
   color: #fff;
   font-size: 1.25rem;
   font-weight: 700;
-}
-
-.idiot-overlay {
-  background: rgba(160, 120, 48, 0.75);
-  font-size: 1.375rem;
 }
 
 /* RE_VOTING banner */

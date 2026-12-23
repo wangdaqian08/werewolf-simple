@@ -59,11 +59,12 @@ Rule: only the answer to the newest request counts, and a failed request keeps t
 
 Links:
 
-- One thing, one name: the perk is 投票傾向 (`V50` and `E2ePerkSeeder` name 投票倾向, mock data, the `/help` sub-title and perks-switch line, the account perk history). The block on a player page is 他的投票傾向 (`notes.insightTitle`; en "Their voting tendency"). 投票記錄 as a name is a different, older thing: the vote history on the role card (`voteHistory`). The line 已有 N 輪投票記錄 is the owner's wording and means "vote records", not that feature.
+- One thing, one name: the perk is 本局VIP (en "VIP this game"; stored name 本局VIP in `V55` and `E2ePerkSeeder`, mock data, the `/help` sub-title and perks-switch line, the account perk history; `V50`'s old name 投票倾向 is replaced by `V55`). One purchase gives two things: 對局傾向 (this vote view) and 超長發言時長 (the VIP length on the speech card, see "Speech countdown lengths"). The block on a player page is 他的對局傾向 (`notes.insightTitle`; en "Their voting tendencies"); the tag is VIP專享 (`notes.paidOnly`); the unlock button says 成為本局VIP (`notes.unlock`) above the line 本局VIP：對局傾向 ＋ 超長發言時長 (`notes.vipGives`). 投票記錄 as a name is a different, older thing: the vote history on the role card (`voteHistory`). The line 已有 N 輪投票記錄 is the owner's wording and means "vote records", not that feature.
 - The locked block is one component, `InsightLock.vue`, used on the player page and in the overview. Unlocking in either place unlocks both, and refreshes the coin balance.
-- The 付費專享 tag is on every paid part, locked or not: the vote block header, the vote next to a note, the ranking heading.
+- The VIP專享 tag is on every paid part, locked or not: the vote block header, the vote next to a note, the ranking heading.
 - The price is never written in text: it comes from the view (`price`) and, on `/help`, from `/api/help/facts`.
 - The shortfall error sits below the lock overlay (inside it, a long line was cut off), with 去充值 → `BuyCreditsSheet` (in game mode). Same text and button as the room perk refusal (`buy.short`, `buy.topUp`).
+- The two-tap buy, the shortfall text and 去充值 live in `composables/useVipUnlock.ts`, shared with the lock on the speech card. A purchase in either place reads the game state again, so the speech card's 3:00 unlocks without a reload.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -85,7 +86,8 @@ Links:
 | wrong-caller | Not paid | Fixed fake rows only; no real vote, ally or ranking on screen | `FE/playerNotesSheet.test.ts › unpaid: shows the lure and no real vote rows` |
 | wrong-caller | Room with perks off | No vote block, and the overview is only notes | `FE/playerNotesSheet.test.ts › a room with perks off: the overview is only my notes, under its old name` |
 | rule | Unlock succeeds | The coin balance is read again | `FE/playerNotesSheet.test.ts › unlock refreshes the coin balance` |
-| rule | The block is locked | Its header shows the 付費專享 tag and the price | `FE/playerNotesSheet.test.ts › the locked block header carries the 付費專享 tag and the price` |
+| rule | Unlock succeeds in the notes | The game state is read again, so my own speech card offers 3:00 at once | `FE/playerNotesSheet.test.ts › unlock reads the game state again, so my speech card offers the VIP length at once` |
+| rule | The block is locked | Its header shows the VIP專享 tag and the price; the lock says what 本局VIP gives | `FE/playerNotesSheet.test.ts › the locked block header carries the VIP專享 tag and the price` |
 | rule | An exile vote on me | Shown as a threat; a sheriff vote for me as support | `FE/playerNotesSheet.test.ts › an exile vote on me shows as a threat, in the threat colour` |
 
 ## Day view state — `frontend/src/components/DayPhase.vue`
@@ -109,9 +111,41 @@ Links:
 | rule | I have notes | Those players are marked and counted on the button | `FE/dayPhase.test.ts › marks the players I have notes on and counts them on the overview button` |
 | rule | The day and voting headers | The language flag is next to the timer, not in the middle | `frontend/e2e/day-header-flag.spec.ts › day header: the flag is next to the timer, not in the middle` |
 
-## Buying 投票倾向 — `backend/.../service/VoteInsightService.kt` (`unlock`)
+## Vote status for all — `frontend/src/components/VoteStatusGrid.vue`, `VoteCountChip.vue` (in `VotingPhase.vue` and `SheriffElection.vue`); `backend/.../service/GameService.kt` (`votingPhase`), `SheriffService.kt` (`buildState`)
 
-Rule: the payment is the purchase. `WalletService.debit` takes the credits and writes the ledger row in one database transaction, so the two are never apart. The purchase row (`perk_activations`) is written after the payment and can always be written again from the ledger. Nothing is paid back in this path, because nothing can be half done.
+Rule: while a vote is open (sheriff `VOTING`, day `VOTING` and `RE_VOTING`), every page shows, from the last state the backend sent, who has voted, who has not and who does not vote this round; nobody sees a target or an abstention before the reveal.
+
+Links:
+
+- The backend sends `votedPlayerIds` (ids of who voted or abstained) and `voterIds` (who may vote this round; the players the sheriff `allVoted` and the day `totalVoters` count). `voterIds` is null when no vote is open (PK speeches, after the reveal, other sheriff sub-phases).
+- `GameView` rebuilds both screens on every sub-phase change and refetches on `VoteSubmitted` (day) and `PhaseChanged` (sheriff vote): the grid keeps nothing of its own.
+- Every refetch goes through `gameService.getState`, whose order guard never hands back a state older than one already returned (`FE/gameServiceOrder.test.ts`).
+- The same count chip ("x / y 已投票", `vote.voted`) replaces the host-only sheriff count (`sheriff.voteProgress`, removed). `voteProgress` stays in the state for `e2e/real/helpers/flow-drivers.ts`.
+- Mocks (`mocks/data.ts`, `mocks/index.ts`, `mocks/speech.ts`), the demo page, `/help` (one line under 投票), the prototype `design/speech-countdown-prototype.html` section 七.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The refetch after a vote fails | N/A for the grid: it makes no call | N/A — the grid only draws the state GameView last stored; a failed refetch keeps the last status until the next vote event refetches |
+| slow | The refetch is slow | N/A for the grid: it makes no call | N/A — the last status stays on screen until the answer arrives; nothing is guessed on the page |
+| order | Two vote events, and their refetches answer in the wrong order (the last vote is in the newer answer) | The newer status wins: the last vote stays green and the host can reveal | `FE/gameViewStaleRead.test.ts › the older answer landing last does not undo the last vote: the host can still reveal` |
+| teardown | Rebuilt on a sub-phase change (GameView key) | The status is there at once from the state | `FE/voteStatus.test.ts › a voter, a candidate, the host and a dead player all see the same seats and count` |
+| two-at-once | Two players vote at the same moment | Every page shows both after the refetch: the list is read from the votes table | `BE/integration/SheriffElectionIntegrationTest.kt › sheriff vote status - every player sees who has voted and who may vote, never a target` |
+| wrong-caller | A page that does not vote (candidate, dead, host) asks for the state | It gets the same ids and no target | `BE/integration/SheriffElectionIntegrationTest.kt › sheriff vote status - every player sees who has voted and who may vote, never a target` |
+| wrong-caller | No vote is open (sheriff sign-up or speech, day PK speeches, after the reveal) | No status | `FE/voteStatus.test.ts › outside the vote there is no status` |
+| wrong-caller | No vote is open (backend) | `voterIds` is null | `BE/unit/service/GameServiceVotingPhaseTest.kt › vote status - no voterIds while no vote is open (PK speeches, after the reveal)` |
+| rule | A voter picked A, picked B or abstained (day) | Another player's state is the same | `BE/unit/service/GameServiceVotingPhaseTest.kt › vote status - before the reveal, another player's state is the same whether a voter picked A, picked B or abstained` |
+| rule | A voter picked A, picked B or abstained (sheriff) | Another player's state is the same | `BE/unit/service/SheriffServiceTest.kt › buildState VOTING - another player's state is the same whether a voter picked A, picked B or abstained` |
+| rule | Who may vote in the sheriff vote | Not the candidates, not the speech-quitters, not the dead | `BE/unit/service/SheriffServiceTest.kt › buildState VOTING - votedPlayerIds lists who voted or abstained, voterIds who may vote` |
+| rule | Who may vote in the day vote | Not the dead, not a revealed idiot | `BE/unit/service/GameServiceVotingPhaseTest.kt › vote status - voterIds lists who may vote this round - not the dead, not a revealed idiot` |
+| rule | Day re-vote | The PK candidates do not vote and show grey | `FE/voteStatus.test.ts › re-vote: the PK candidates are grey` |
+| rule | A player is declared out mid-vote | Their vote is dropped and they leave the voters, on every page | `BE/integration/HostDeclareOutIntegrationTest.kt › vote status - a player declared out mid-vote leaves both who voted and who may vote, on every page` |
+| rule | The marks | Voted green, not yet plain, no vote grey, dead ✕ — the same piece in both votes | `FE/voteStatus.test.ts › voted is green, may vote is plain, no vote this round is grey, dead is crossed out` |
+| rule | My own pick before I confirm (day) | Gold, even on a seat that has voted; a tap is passed up | `FE/voteStatus.test.ts › my own pick shows gold, and a tap is passed up` |
+| rule | The sheriff host | One count only, the same as everyone's | `FE/voteStatus.test.ts › the host has no second, different count next to the reveal button` |
+
+## Buying 本局VIP — `backend/.../service/VoteInsightService.kt` (`unlock`, `isVip`)
+
+Rule: the payment is the purchase, and the purchase is the VIP status for this game (`isVip` is the same fact as `view().unlocked`, read only). `WalletService.debit` takes the credits and writes the ledger row in one database transaction, so the two are never apart. The purchase row (`perk_activations`) is written after the payment and can always be written again from the ledger. Nothing is paid back in this path, because nothing can be half done.
 
 Links:
 
@@ -136,9 +170,11 @@ Links:
 | two-at-once | The guards in the real schema; two buyers in one room | One payment and one row per player and game; two players of a room both hold it; other perks stay one per room | `BE/integration/FlywayMigrationsIntegrationTest.kt › V50 sells vote insight to many players of a room, once each, and keeps other perks one per room` |
 | teardown | The process dies between the payment and the purchase row | The next view writes the row from the ledger and unlocks; no second charge | `BE/integration/VoteInsightServiceIntegrationTest.kt › the process died after the payment - the next view writes the purchase row and unlocks, with no second charge` |
 | teardown | The same, and the game is cancelled before any view | The payment is paid back by settlement | `BE/integration/VoteInsightServiceIntegrationTest.kt › a cancelled game pays back a payment whose purchase row was never written` |
-| wrong-caller | Bought through the room perk buy | Refused; it is not a room card | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room perk buy does not sell vote insight` |
-| wrong-caller | Seen or chosen through the room | Not in the room view; choose is refused | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room view never lists a vote insight purchase, and the room cannot choose it` |
-| wrong-caller | The room perk catalog | The perk is not in it | `BE/integration/VoteInsightServiceIntegrationTest.kt › vote insight is not in the room catalog` |
+| rule | Bought through the room perk buy | A kept card (`OWNED`), not this game's VIP; one charge | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room perk buy sells 本局VIP as a card, not as this game's VIP` |
+| wrong-caller | Seen or chosen through the room | No holder in the room view; choose with no card is refused | `BE/integration/VoteInsightServiceIntegrationTest.kt › the room view never lists a 本局VIP holder, and choose with no card is refused` |
+| rule | The room perk catalog | 本局VIP is in it | `BE/integration/VoteInsightServiceIntegrationTest.kt › 本局VIP is in the room catalog` |
+| rule | A 本局VIP card was chosen for this game | VIP from the start: the view is unlocked and an unlock charges nothing | `BE/integration/VoteInsightServiceIntegrationTest.kt › a 本局VIP card makes its holder this game's VIP with no payment in the game` |
+| rule | The game is cancelled: one player used a card, another bought during the game | The card comes back as a card; the purchase is paid back in coins | `BE/integration/VoteInsightServiceIntegrationTest.kt › a cancelled game gives a 本局VIP card back as a card, and an in-game purchase its coins` |
 | wrong-caller | The caller is not in the game | 403 on every endpoint | `BE/integration/controller/GameNotesControllerTest.kt › a user outside the game gets 403 on every endpoint` |
 | wrong-caller | The game is over | Refused; nothing is charged | `BE/integration/VoteInsightServiceIntegrationTest.kt › unlock on a finished game is refused and charges nothing` |
 | wrong-caller | The room has perks off | Refused; nothing is charged | `BE/integration/VoteInsightServiceIntegrationTest.kt › a room with perks off has no vote insight` |
@@ -149,6 +185,8 @@ Links:
 | rule | The ledger | The payment's row points at the purchase row | `BE/integration/VoteInsightServiceIntegrationTest.kt › the payment's ledger row points at the purchase row` |
 | rule | The log of money events | It is written to a file on a volume that outlives the container | `BE/unit/config/ProdLogFileTest.kt › docker compose keeps the folder of that log file on a named volume` |
 | rule | HTTP answer for too few credits | 400 with the code the client translates | `BE/integration/controller/GameNotesControllerTest.kt › unlock with too few credits is 400 INSUFFICIENT_CREDITS and stays locked` |
+| rule | VIP for this game | The same fact as unlocked: paid → VIP; not paid, refunded → not; a payment whose row was lost → VIP, and nothing is written | `BE/integration/VoteInsightServiceIntegrationTest.kt › VIP is the same fact as unlocked - paid, unpaid, refunded, row lost` |
+| rule | The game is cancelled after a VIP had a 3-minute speech | Refunded in full, as today; the long speech changes nothing in the refund | `BE/integration/SpeechFlowIntegrationTest.kt › vip - a cancelled game refunds the VIP who had a 3-minute speech` |
 
 ## What the vote view may show — `backend/.../service/VoteInsightService.kt` (`view`)
 
@@ -172,7 +210,126 @@ Rule: only votes every player has already seen, and nothing but the round count 
 | rule | Many threats and allies | Three threats and two allies at most, ties in seat order | `BE/integration/VoteInsightServiceIntegrationTest.kt › threats stop at three and allies at two, ties in seat order` |
 | rule | An abstention | It matches no ally | `BE/integration/VoteInsightServiceIntegrationTest.kt › allies - who voted the same way most often, and an abstention matches no one` |
 | rule | Order of a player's votes | Oldest first | `BE/integration/VoteInsightServiceIntegrationTest.kt › a player's votes come oldest first - sheriff election, then each day` |
-| rule | A tied (PK) day | Only the re-vote shows | ACCEPTED (owner 2026-12-18) — keep as it is: existing code deletes the first round when the re-vote starts |
+| rule | A tied (PK) exile day | Both rounds show, each marked round 1 / round 2 (owner 2026-12-20: every vote is kept); the first round comes from its log entry, because its rows are deleted when the re-vote starts | `BE/integration/VoteInsightServiceIntegrationTest.kt › a tied exile day shows both rounds, each marked with its round` |
+| order | Today's first round of a tied exile day | Hidden until the next day, like the re-vote | `BE/integration/VoteInsightServiceIntegrationTest.kt › a tied exile day shows both rounds, each marked with its round` |
+| rule | A tied sheriff election | Both rounds show once the result was shown; neither shows while round 2 runs | `BE/integration/VoteInsightServiceIntegrationTest.kt › a tied sheriff election shows both rounds once its result was shown` |
+| rule | The first round's log entry | It carries every ballot of that round (also a vote for a player declared out since), marked as followed by a re-vote | `BE/unit/service/ActionLogServiceTest.kt › a round followed by a re-vote keeps its ballots in the log entry` |
+| rule | A day with two rounds on the screen | Each vote is labelled 第N輪; the note line of that day lists both votes | `FE/playerNotesSheet.test.ts › a day with two rounds labels each vote with its round and the note line lists both` |
+
+## Sheriff election, second round — `backend/.../service/SheriffService.kt` (`revealResult`, `appoint`, `quitCampaign`, `onPlayerDeclaredOut`), `game/speech/SpeechService.kt` (stage `SHERIFF`)
+
+Rule: a first tie (or a first round with no votes) never elects and never goes to the host: the round-1 votes are deleted, the tied candidates speak again in seat order and then the same voters vote again, only for them; only the re-vote can end in `TIED` (host appoints, from the re-vote's candidates). Every other event in round 2 does what it does in round 1.
+
+Links:
+
+- State: `sheriff_elections.pk_candidate_user_ids` (V54), null in round 1; in round 2 it is also the speech order, so `speaking_order` keeps the round-1 order that marks a speech-quitter. Sent to the client as `sheriffElection.pkCandidates`, the same name as the exile PK (`votingPhase.pkCandidates`).
+- Screen: `SheriffElection.vue` (round-2 banner `vote.round2` + `vote.pk`, the tied-only vote list, footer `speech.pkInProgress`); `GameView.vue` remounts it per round. Prototype: `design/speech-countdown-prototype.html` section 六.
+- Review: `GameReview.vue` / `PlayerReview.vue` show round 1 as `sheriff.tieRound2`; `ActionLogDrawer.vue` shows every round of the day (see its unit). `VoteInsightService` reads round 1 from its log entry. `GameStateLogger` waits on the round-2 speaker. `/help` flow text. Mocks + debug panel (`Round 2` buttons). `e2e/real/helpers/flow-drivers.ts`, `invariants.ts`.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | A write in the reveal fails | Nothing changes: round 1 stays open with its votes | N/A — the reveal is one transaction inside the dispatcher; a failure rolls back every write |
+| slow | A round-1 vote arrives after the tie speeches started | Refused; it does not count in the re-vote | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a vote sent during the tie speeches is refused` |
+| order | The last tie speech runs out after the host force-ended it | The re-vote opens once; the late expiry changes nothing | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the last tie speech ending opens the re-vote by itself` |
+| teardown | A page reloads in round 2 | The state carries the tied candidates, the speaker and who can vote | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a reload in round 2 gets the tied candidates, the speaker and who can vote from the state` |
+| two-at-once | The tie speaker quits while the countdown runs | The turn passes once, to the next tied candidate | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the current tie speaker quitting passes the turn on, as in round 1` |
+| wrong-caller | A candidate votes in the re-vote, or a voter picks a candidate outside the tie | Refused | `BE/integration/SheriffTieRevoteIntegrationTest.kt › in the re-vote the same voters vote, only for a tied candidate` |
+| wrong-caller | A candidate outside the tie withdraws in round 2 | Refused: there is nothing left to withdraw from | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a candidate outside the tie cannot withdraw in round 2` |
+| wrong-caller | The host appoints a candidate who was out of the re-vote | Refused | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a re-vote with no votes goes to the host, who may appoint only a candidate of that re-vote` |
+| rule | First tie | Votes deleted; the tied candidates speak in seat order | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a first tie clears the votes and the tied candidates speak again in seat order` |
+| rule | One leader in the re-vote | Elected | `BE/integration/SheriffTieRevoteIntegrationTest.kt › one leader in the re-vote is elected` |
+| rule | A second tie | `TIED`; the host may appoint only a candidate tied in the re-vote | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a second tie goes to the host, who may appoint only a candidate tied in the re-vote` |
+| rule | A first round with no votes | No speeches; the re-vote opens at once for every running candidate | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a first round with no votes opens the re-vote at once for every running candidate` |
+| rule | A tied candidate withdraws and one is left | That one is elected at once | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a tied candidate who withdraws during the tie speeches leaves the other elected at once` |
+| rule | A tied candidate withdraws and two are left | The speeches go on | `BE/integration/SheriffTieRevoteIntegrationTest.kt › with three tied, one withdrawing leaves the speeches going` |
+| rule | A wolf self-destructs in round 2 | The election ends, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › a wolf self-destructing in round 2 ends the election as in round 1` |
+| rule | The host declares the speaking tied candidate out | The turn passes on, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out the speaking tied candidate passes the turn, as in round 1` |
+| rule | The host declares a voter out in the re-vote | Their vote is dropped, as in round 1 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out a voter in the re-vote drops their vote, as in round 1` |
+| rule | The host declares a tied candidate out in the re-vote, one is left | The vote goes on, as in round 1 (owner 2026-12-20): votes elect the one left; no votes → `TIED`, the host appoints the one left | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the host declaring out a tied candidate in the re-vote leaves the vote going, as in round 1` |
+| rule | The action log and 復盤 | Round 1 with no winner, then round 2 | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the action log has round 1 with no winner, then round 2` |
+| rule | 對局傾向 (本局VIP) and 遊戲記錄 after a tied election | Both rounds are kept (owner 2026-12-20): round 1's log entry is marked as followed by a re-vote and carries its ballots | `BE/integration/SheriffTieRevoteIntegrationTest.kt › the action log has round 1 with no winner, then round 2` |
+| rule | The screen in round 2 | Banner with the tied seats; only they can be picked; candidates cannot vote | `FE/sheriffElection.test.ts › round 2: the banner lists the tied seats and only they can be voted for` |
+| rule | The tie speeches | Only a tied candidate has 退出競選; everyone else sees 平票發言中 | `FE/sheriffElection.test.ts › round 2 tie speeches: only a tied candidate may quit, everyone else sees the tie-break hint` |
+
+## Game log drawer — `frontend/src/components/ActionLogDrawer.vue`
+
+Rule: it shows every logged vote round of a day, in order; a day with two rounds of one vote labels them 第N輪, and a first round with no result reads 平票，進入第二輪.
+
+Links:
+
+- Data: `ActionLogService` (`SHERIFF_RESULT`, `VOTE_RESULT`, one entry per round), read through `GET /api/game/{id}/action-log`. The same rounds in 復盤: `GameReview.vue` / `PlayerReview.vue` (`GameReviewBuilder` counts rounds per kind). Opened from the 遊戲記錄 button in `DayPhase.vue` and `VotingPhase.vue`. Text: `log.round`, `sheriff.tieRound2`. Prototype: `design/speech-countdown-prototype.html` section 六.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The log cannot be loaded | — | ACCEPTED (owner 2026-12-20) — the drawer then shows 暫無記錄, as for an empty game, and not an error; not changed by this PR |
+| slow | A slow load | The loading text shows until the answer | `FE/actionLogDrawer.test.ts › shows the loading text until the log arrives` |
+| order | The drawer is closed and opened again while the first load is slow | — | ACCEPTED (owner 2026-12-20) — fix later, in its own task: the older answer can land last and show a log without the newest entry; not changed by this PR |
+| teardown | The game view goes away during a load | Nothing to keep | N/A — the drawer only reads; a late answer fills a list nobody sees |
+| two-at-once | Two loads | Not possible at once | N/A — one button opens it, and a second open needs a close first: that is the order row |
+| wrong-caller | A player reads the log | Only public entries | N/A — the backend decides what is in the log; the drawer shows it as it is |
+| rule | A day with a tied sheriff election | Both rounds, labelled 第1輪 / 第2輪; round 1 reads 平票，進入第二輪 with its votes | `FE/actionLogDrawer.test.ts › a tied sheriff election shows both rounds, each labelled, round 1 as a tie` |
+| rule | A tied exile day | Both rounds, labelled; round 1 reads 平票，進入第二輪 | `FE/actionLogDrawer.test.ts › a tied exile day shows both vote rounds, each labelled` |
+| rule | A day with one round | No round label, as before | `FE/actionLogDrawer.test.ts › a day with one vote round has no round label` |
+
+## Speech countdown lengths — `backend/.../game/speech/SpeechService.kt` (`SPEECH_START`, `startSeconds`, `vipLock`)
+
+Rule: a VIP-only length (`werewolf.host-timer.vip-presets-seconds`) is started only for a current speaker who is a VIP of this game, whoever presses; the backend tells each caller which lengths it may start now.
+
+Lifecycle that matters: `SPEECH_START` runs inside `GameActionDispatcher`'s transaction and game lock, so two starts never overlap. The purchase (`VoteInsightService.unlock`) does not take the game lock.
+
+Links:
+
+- Config: `application.yml` `werewolf.host-timer.presets-seconds` (every length) and `vip-presets-seconds` (the VIP ones, a part of the first; `HostTimerProperties` stops startup otherwise). No length is written in Kotlin or in the frontend.
+- The state (`GameService.getGameState`): `timerPresetsSeconds` = what this caller may start now (the VIP lengths only for a VIP speaker, and only to that speaker and the host: nobody else learns who paid); `timerVipLock` = `{seconds, price}` for the current speaker who is not a VIP, in a game where 本局VIP is on sale.
+- The three speech stages use the same card and the same check: sheriff campaign, day, PK (and the round-2 sheriff speeches of PR #269).
+- Tests and scripts that start a speech: `e2e/real/helpers/speeches.ts` starts `timerPresetsSeconds[0]` (never a VIP length), `e2e/real/host-countdown.spec.ts` D.1 buys 本局VIP before it starts 3:00, `scripts/act.sh` documents 75.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| wrong-caller | A speaker who is not a VIP starts the VIP length, or the host (VIP or not) starts it for them | Refused; nothing starts | `BE/unit/service/SpeechServiceTest.kt › start - a VIP length only for a VIP speaker, whoever presses` |
+| wrong-caller | A player who is neither the speaker nor the host reads the state | The lengths every speaker has, and no lock: nothing tells who paid | `BE/unit/service/SpeechServiceTest.kt › lengths - the speaker and the host learn what the speaker may start, nobody else learns who paid` |
+| wrong-caller | Through the real endpoint | 3:00 refused before the purchase, accepted after it; the state says so to the speaker and the host | `BE/integration/SpeechFlowIntegrationTest.kt › vip - a 3-minute speech only for a speaker who bought 本局VIP, and the state says so` |
+| teardown | The turn passes to a speaker who is not a VIP between a state read and a tap on 3:00 | Refused: the check is on the speaker at the moment of the tap | `BE/unit/service/SpeechServiceTest.kt › start - the VIP length is checked against the speaker at the moment of the tap` |
+| two-at-once | The host and the VIP speaker start different lengths at the same moment | One start wins and its length runs; the other is refused | `BE/integration/SpeechFlowIntegrationTest.kt › vip - the host and the speaker start different lengths at once - one wins` |
+| order | The speaker buys between two state reads | The next read offers the VIP length, with no lock | `BE/integration/SpeechFlowIntegrationTest.kt › vip - a 3-minute speech only for a speaker who bought 本局VIP, and the state says so` |
+| fails | The VIP check cannot read the database | The start fails and nothing starts | `BE/unit/service/SpeechServiceTest.kt › start - a VIP check that fails starts nothing` |
+| slow | A slow VIP check | Only the answer is late: it runs inside the game lock with the start | N/A — one read inside the action's own transaction; nothing is kept between calls |
+| rule | A room with perks off | Only the lengths every speaker has, and no lock (nobody can be a VIP) | `BE/unit/service/SpeechServiceTest.kt › lengths - a speaker who is not a VIP gets the VIP lengths locked with the price, none when perks are off` |
+| rule | The config | 75 and 180 are the lengths, 180 is VIP-only; a VIP length that is not a length stops startup | `BE/config/HostTimerPropertiesTest.kt › base application yml configures the 75s and 3 minute host timer presets, 3 minutes for a VIP only` |
+| rule | Every length is VIP-only in the config | Startup stops: a speaker who is not a VIP would have no length to start, and the day would stall | `BE/config/HostTimerPropertiesTest.kt › startup stops when every length is VIP-only - a speaker who is not a VIP would have none to start` |
+
+## VIP lock on the speech card — `frontend/src/components/SpeechCard.vue`, `frontend/src/composables/useVipUnlock.ts`
+
+Rule: the card draws only what the backend sent (`timerPresetsSeconds`, `timerVipLock`); one tap never pays; after a purchase the game state is read again, and a timer change that lands during that read wins.
+
+Lifecycle that matters: `GameView` keys `DayPhase` / `VotingPhase` / `SheriffElection` on the sub-phase, so the card stays mounted while the turn passes from speaker to speaker inside one sub-phase, and is destroyed when the sub-phase changes.
+
+Links:
+
+- The same buy as the notes sheet (`useVipUnlock`, the same endpoint, price and texts: `notes.unlockConfirm`, `notes.vipGives`, `buy.short`, `buy.topUp`, `notes.unlockFailed`), the same `BuyCreditsSheet` in game mode.
+- The three parents pass `timerVipLock` like `timerPresetsSeconds`: `SheriffElection.vue`, `DayPhase.vue`, `VotingPhase.vue`, from `GameView.vue`.
+- Mocks: `mocks/speech.ts` (lengths and lock per caller), `mocks/index.ts` (unlock makes the mock speaker a VIP).
+- Prototype: `design/speech-countdown-prototype.html`, section 四之二. Help: `helpContent.ts` (the 本局VIP card and the speech lines, including the host's reload). Locales: `speech.vipNow`, `speech.vipHostReload`.
+- The read after a purchase goes through `gameStore.setStartLengths` (lengths and lock only, same turn only), not `setState`.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | Too few coins | 「金幣不足，還差 ◈N」 and 去充值, which opens the buy sheet in game mode; 3:00 stays locked | `FE/speechCard.test.ts › VIP lock - too few coins: says how many are missing, 去充值 opens the buy sheet, still locked` |
+| fails | Refused for another reason | 「解鎖失敗，請再試一次」, no 去充值 | `FE/speechCard.test.ts › VIP lock - another refusal: a message and no 去充值` |
+| fails | Paid, but the state read after it fails | The lock stays and no 「✓ 你是本局VIP」 shows beside it; two taps again cost nothing more (one payment per game) and read the state again | `FE/speechCard.test.ts › VIP lock - paid but the state read fails: the lock stays, no VIP tag beside it, a tap again reads again` |
+| slow | The purchase is slow | The lock is off while it is on its way; 1:15 can still be started | `FE/speechCard.test.ts › VIP lock - a slow purchase: the lock is off, 1:15 still starts` |
+| order | Bought while the card waits | The game state is read again and the card shows 開始 3:00 and 「✓ 你是本局VIP」, with no reload and no countdown started | `FE/speechCard.test.ts › VIP lock - bought while waiting: the state is read again, 3:00 is offered, nothing starts` |
+| order | A countdown starts while that read is on its way | The read does not overwrite the newer timer | `FE/useVipUnlock.test.ts › the state read after a purchase does not overwrite a timer that changed meanwhile` |
+| order | The turn passes while that read is on its way, and the older answer lands last | The read is dropped: the newer speaker, lengths and lock stay (the read only ever sets the lengths and the lock, and only for the turn it was read for) | `FE/useVipUnlock.test.ts › a purchase read that lands after the turn passed changes nothing: the newer speaker, lengths and lock stay` |
+| order | A newer state landed during that read, in the same turn | Only the lengths and the lock change; every other field keeps the newer value | `FE/useVipUnlock.test.ts › a purchase read for the same turn changes only the lengths and the lock, nothing else` |
+| two-at-once | A second tap while the payment is on its way | One payment | `FE/speechCard.test.ts › VIP lock - a tap while paying sends nothing more` |
+| teardown | The turn passes to the next speaker while I confirm or the top-up sheet is open | The confirm and the error go; the lock is gone (I am not the speaker); the top-up sheet stays usable | `FE/speechCard.test.ts › VIP lock - the turn passes while I confirm: the question and the error go` |
+| teardown | The card goes away while the payment is on its way | Nothing throws; the purchase stands and the next state shows it | `FE/speechCard.test.ts › VIP lock - the card going away while paying throws nothing` |
+| wrong-caller | One tap on the lock | Nothing is charged; it shows the price and the two benefits first | `FE/speechCard.test.ts › VIP lock - one tap asks with the price and the two benefits, the second pays` |
+| wrong-caller | The host, or a speaker the backend sent no lock for | Only the lengths sent, no lock | `FE/speechCard.test.ts › VIP lock - drawn only from what the backend sent` |
+| rule | The host's card after I buy during my turn | The backend sends the host nothing, so the host sees 3:00 only after reloading the page; my card says so in one line, which goes when the turn passes (owner 2026-12-20: a reload is enough) | `FE/speechCard.test.ts › VIP lock - bought while waiting: a line tells me the host must reload the page to start the long speech for me` |
+| rule | Buying in the notes sheet | The card's 3:00 unlocks at once | `FE/playerNotesSheet.test.ts › unlock reads the game state again, so my speech card offers the VIP length at once` |
+| rule | The buy sheet lives in the card | The card keeps one root, so the sheriff screen's class (`sheriff-speech`) still reaches it (found by the help screenshots) | `FE/speechCard.test.ts › a class from the parent reaches the card: it keeps one root with the buy sheet inside` |
 
 ## Notes store — `backend/.../service/GameNotesService.kt`
 
@@ -193,11 +350,38 @@ Rule: one note per author, target and day, kept in memory. Only the author reads
 | rule | Many games | Notes are never evicted | ACCEPTED (owner 2026-12-18) — keep as it is: a few KB per game; marked `shortcut:` in the code |
 | rule | HTTP contract | A note is saved and read back; a rejected one is 400 with a code | `BE/integration/controller/GameNotesControllerTest.kt › a note is saved and read back, and a note on myself is 400 NOTE_REJECTED` |
 
+## Who may vote this round — `frontend/src/components/VotingPhase.vue`, `SheriffElection.vue` (the vote footers)
+
+Rule: a footer offers vote and abstain only when the backend's `canVote` for this round is true (`votingPhase.canVote`, `sheriffElection.canVote`); a player who may not vote sees one disabled "cannot vote" state that names the reason, so no tap the UI offers is rejected by the backend.
+
+Links:
+
+- Backend source of `canVote`: `GameService.kt` (day vote: alive, not a revealed idiot, not on the PK stage, not during PK speeches) and `SheriffService.buildState` (alive, not running, not a speech-quitter). The rejections it mirrors: `VotingPipeline.vote` and `SheriffService.vote` / `abstain`.
+- The same footer in other places: the host footer and the living-player footer in `VotingPhase`, the dead footer (投票已禁用), the PK-speech footer (no buttons), and the sheriff footer (候選人不參與投票 / 已放棄投票 / 投票已禁用). A seat tap is gated by the same `canVote` (`onVotingTap`, `SheriffElection` row tap).
+- Names: `vote.idiotNoVote`, `vote.youAreOnThe` (now the PK candidate's footer; the second copy under the PK banner is removed, as in `design/speech-countdown-prototype.html`), `vote.votingDisabled`, `sheriff.candidatesCanTVote`, `sheriff.voteForfeited`. Mock data mirrors the backend: `canVote` stays true after a vote (`mocks/index.ts`, `mocks/data.ts` `VOTING_VOTED`), and a mock PK candidate gets `canVote: false` in the re-vote (`mocks/speech.ts`).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| wrong-caller | A PK candidate in the re-vote taps the footer | No vote or abstain button; a disabled 「你在PK臺上，本輪不能投票」, shown once | `FE/votingPhase.test.ts › a PK candidate in the re-vote gets no vote or abstain button, only the cannot-vote state` |
+| wrong-caller | The host is a PK candidate | No vote or abstain button; the cannot-vote line and the reveal button | `FE/votingPhase.test.ts › a host on the PK stage gets no vote or abstain button and keeps the reveal button` |
+| wrong-caller | A revealed idiot | The idiot cannot-vote state, not the PK one | `FE/votingPhase.test.ts › a revealed idiot gets the idiot cannot-vote state` |
+| wrong-caller | A dead player in the day vote | Only the disabled 投票已禁用 | `FE/votingPhase.test.ts › a dead player gets only the disabled voting button` |
+| wrong-caller | A voter declared out during the sheriff vote: the state | The backend says `canVote: false` | `BE/unit/service/SheriffServiceTest.kt › buildState - canVote false when the player is dead` |
+| wrong-caller | A voter declared out during the sheriff vote: the footer | 投票已禁用, no vote or abstain | `FE/sheriffElection.test.ts › VOTING: a dead voter sees "投票已禁用", no vote or abstain` |
+| wrong-caller | A running sheriff candidate, a speech-quitter | 候選人不參與投票 / 已放棄投票 | `FE/sheriffElection.test.ts › VOTING: RUNNING candidate sees "候選人不參與投票" banner (not speech-quitter copy)` |
+| rule | A voter who is not on the PK stage, in the re-vote | Vote and abstain are there | `FE/votingPhase.test.ts › a voter who is not on the PK stage keeps vote and abstain` |
+| rule | I voted, then the state comes back | 撤銷 is there (the backend keeps `canVote` true after a vote) | `FE/votingPhase.test.ts › after my vote the footer offers unvote` |
+| fails | The state for the re-vote fails to load | The PK-speech screen stays: no vote button for anyone | `FE/votingPhase.test.ts › PK speeches: nobody has a vote, abstain or reveal button — only the card can be pressed` |
+| slow | A vote or abstain is on its way | Both buttons are off until it answers | `FE/votingPhase.test.ts › vote and abstain are off while an action is on its way` |
+| two-at-once | Double tap on 棄權 | One request: the buttons are off after the first tap | `FE/votingPhase.test.ts › vote and abstain are off while an action is on its way` |
+| order | State answers out of order | Not this unit's | N/A — the footer reads one state object that `GameView` replaces whole (`setState`); `canVote` and the sub-phase always come from the same answer |
+| teardown | Rebuilt on every sub-phase change (`GameView` keys it by sub-phase) | Not this unit's | N/A — the footer keeps no async work; the only local state is the picked seat, which a new sub-phase clears |
+
 ## Buy sheet — `frontend/src/components/BuyCreditsSheet.vue`
 
 Rule: one tap on a pack sends at most one checkout request, and the page leaves for Stripe only with a URL the backend returned while the sheet is still open. A guest sees the sheet but never sends a checkout request.
 
-Lifecycle that matters: the sheet is opened from the lobby, the account page, the room (点将卡 and 道具) and the game (投票傾向 inside `PlayerNotesSheet`). `GameView` rebuilds `DayPhase` (and so the notes sheet) on every day sub-phase change, so the buy sheet can be destroyed while a checkout request is in flight.
+Lifecycle that matters: the sheet is opened from the lobby, the account page, the room (点将卡 and 道具) and the game (本局VIP inside `PlayerNotesSheet` and on the speech card). `GameView` rebuilds `DayPhase` (and so the notes sheet) on every day sub-phase change, so the buy sheet can be destroyed while a checkout request is in flight.
 
 Links:
 
@@ -223,6 +407,29 @@ Links:
 | rule | Account page | ＋ 充值 next to the balance opens the sheet, for a guest too | `FE/AccountView.test.ts › the ＋ 充值 button next to the balance opens the buy sheet, for a guest too` |
 | rule | Room 点将卡 | 去充值 under a card opens the sheet for that card's price, not `/account` | `FE/RolePickPanel.test.ts › renders the top-up link outside the card button; a tap asks to top up with that card price` |
 | rule | Balance shown in the sheet | Read from the server (`refreshWallet`) each time the sheet opens, not kept from an earlier screen | `FE/BuyCreditsSheet.test.ts › each open reads the balance from the server` |
+
+## Leaving the game page: the last cue — `frontend/src/composables/useAudioService.ts` (`onUnmounted`)
+
+Rule: when the game page goes away to the result page (only the end of the game goes there), the narration that is playing, and any cue queued behind it, plays to its end; any other way out stops all narration; a cue still waiting for a tap is dropped, never played later; background music that waits for a tap is dropped and does not count as a waiting cue.
+
+Lifecycle that matters: `GameView` calls `useAudioService` once and unmounts when it pushes `/result` (the `GameOver` STOMP event, the `GAME_OVER` phase watch, or a mount on a finished game) or when the player leaves. The `GameOver` event pushes before any state fetch, so at unmount the phase can still be `NIGHT`. A night that ends the game sends its last close-eyes cue (files 2.04–2.35 s) `audioCooldownMs` (2000 ms in production) before `GameOver`, and that cue can start up to ~0.8 s late, queued behind the open-eyes cue.
+
+Links:
+
+- `GameView.vue` GAME_OVER watch → `/result`; `ResultView.vue` plays no audio; BGM still stops on unmount (`stopBgm`), before the check: `audioService.isAudioBlocked()` is also true while only the BGM start waits for a tap (iOS refuses a start that comes from a server push; the element is new each night), and `stopBgm` clears that.
+- `audioService.stopAll()` (its comment's "game ends mid-narration" case): a cue that plays to its end fires `onended`, so the queue does not stick; a cue that never ends is cleared by the 15 s stuck-queue self-heal at the next game's first cue.
+- Backend `NightOrchestrator` (close-eyes → `audioCooldownMs` → `resolveNightKills` → `GameOver`): unchanged, so the pace of the night does not change.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The cue fails to play | The queue moves on; nothing sticks | `FE/audioService.test.ts › continues queue when play() rejects` |
+| slow | The last cue started late and `GameOver` comes while it plays | It plays to its end on the result page | `frontend/e2e/real/werewolf-win.spec.ts › 2. Play rounds until werewolf wins, verify result screen` |
+| order | The `GameOver` event moves the page to `/result` before the game state says `GAME_OVER` | The cue still plays to its end: the rule reads the route, not the phase | `FE/useAudioServiceGameEnd.test.ts › the GameOver event moves to the result page before the state says GAME_OVER: the cue still finishes` |
+| teardown | The game ends; the page goes to `/result` while a cue plays | The cue plays to its end; BGM stops | `FE/useAudioServiceGameEnd.test.ts › a game that ended lets the playing cue finish after the page goes away` |
+| two-at-once | The next game's first cue arrives while the last cue of the ended game still plays | The new cue is added behind it; the two never overlap | `FE/useAudioService.test.ts › high-priority sequence (>=10) APPENDS when queue still has role-owned audio in flight` |
+| wrong-caller | The player leaves a running game | All narration stops | `FE/useAudioServiceGameEnd.test.ts › leaving a game that is still running stops all narration` |
+| wrong-caller | The game ends while a cue plays and only the night background music waits for a tap (the phone refused its start) | The cue plays to its end; the waiting music is dropped | `FE/useAudioServiceGameEndBgm.test.ts › a game that ended while only the background music waits for a tap lets the playing cue finish` |
+| wrong-caller | The game ends while the cue waits for a tap (autoplay blocked) | The cue is dropped; a tap on the result page plays nothing | `FE/useAudioServiceGameEnd.test.ts › a game that ended with its cue still waiting for a tap drops the cue` |
 
 ## Leaving a room or game for Stripe — `frontend/src/composables/useNavigationGuard.ts` (one-shot bypass)
 
@@ -253,7 +460,7 @@ Rule: the main button goes to the room or game the backend says I am in now (`ge
 Links:
 
 - `roomService.getActiveRoom()` (same source as the lobby 「重新加入」 button); `RoomView` forwards to the game when the room has an active game.
-- After the return, 投票傾向 is unlocked the existing way (two taps); the backend charges from the wallet in the database (`VoteInsightService.unlock`), so a fresh top-up is enough.
+- After the return, 本局VIP is unlocked the existing way (two taps); the backend charges from the wallet in the database (`VoteInsightService.unlock`), so a fresh top-up is enough.
 - Names: 「返回房間」「返回遊戲」 in both locales.
 
 | Kind | Case | Required behaviour | Proof |
@@ -276,7 +483,7 @@ Links:
 
 - Backend: `PerkController` buy sends `code: INSUFFICIENT_CREDITS`; every refusal of buy and choose has a code.
 - The choose sheet's error (`perk-sheet-error`) uses the same translation; 点将卡 refusals use `rolePick.errors.*` the same way.
-- Same text and button as the 投票傾向 shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
+- Same text and button as the 本局VIP shortfall (`buy.short`, `buy.topUp`); same buy sheet (`BuyCreditsSheet`, not in game mode).
 - The 点将卡 去充值 in the same room opens the same sheet (`RolePickPanel` `topUp` → `buyFor`).
 - Buy ids: pending ones live in `sessionStorage` `perkBuyIds:<userId>` (per tab and per player; logout does not clear them); the backend index is per user too: `(user_id, request_id)`, `V53`.
 
@@ -313,7 +520,7 @@ Links:
 
 ## Perk cards (道具) — `backend/.../service/PerkService.kt` (`buy`, `choose`, `releaseForUser`, `onGameStart`), `PerkSettlementService.kt`
 
-Rule: a card is paid once, when it is bought, and stays the player's until it saves them. Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and 投票倾向 keep their coin refunds.
+Rule: a card is paid once, when it is bought, and stays the player's until it saves them (a 本局VIP card: until a game it was chosen for ends normally). Every other end (not chosen, not drawn, no effect, cancelled game, leave, kick, stale room) gives the card back exactly once, as an `OWNED` row, and pays no coins. 点将卡 and a 本局VIP bought during the game keep their coin refunds.
 
 Lifecycle: one row per card in `perk_activations`. `OWNED` (no room) → `choose` makes it `ACTIVE` in a room → the game start binds it; a card that can never help its holder's role (`cardUseless`: 狼美人's 免刀, the witch's 免毒, the seer's 免查) becomes `VOID` even when it is the only one; when several other players chose the same card, one is drawn and the others become `VOID` (shown as in use until the game ends) → game end: `CONSUMED` if it saved the holder, else `RETURNED` plus a new `OWNED` row (price 0). A `VOID` card stays `VOID` (only `settled_at` is set), so the game review never counts it as a save; the account shows it as in use until settled, then as returned. A choice made again, a leave, a kick or the stale-room sweep puts an unbound card back to `OWNED`.
 
@@ -325,6 +532,7 @@ Links:
 - Text: perk descriptions in `V52` and `E2ePerkSeeder` (no more 「分配为狼人…退还」); `/help` section on perks; account status names `OWNED`/`RETURNED`.
 - Endpoints: `POST /api/room/perk/buy`, `POST /api/room/perk/choose`, `GET /api/perks/inventory`; `activate` and `withdraw` are removed.
 - Draw by role (owner 2026-12-19): the rule lives in `cardUseless` next to `KEPT_PERK_CODES`; `/help` line 「對你的身份沒用的卡…不參加抽籤，卡會保留。」; prototype `design/perk-backpack-prototype.html` result notes. No board-level rule (no witch or no seer in the game) and no exclusion for 免死.
+- 本局VIP card (owner 2026-12-20, prototype `design/perk-backpack-prototype.html`): the fifth code in `KEPT_PERK_CODES`, sold in the room at the in-game price; never drawn (every holder keeps it); marked at the deal, so a finished game uses it up; its holder is this game's VIP (`VoteInsightService.isVip` reads the bound row). Settlement tells it from an in-game purchase by the in-game payment (`VoteInsightService.paidInGame`): coins back for that one, a card back for the card.
 - 免查 "saved" its holder only when the night-1 seer check on them was blocked: `SeerHandler` marks the card at that moment (owner 2026-12-19); the deal never marks it. `/help` seal case 「第一夜預言家沒有查驗你」.
 
 | Kind | Case | Required behaviour | Proof |
@@ -354,7 +562,11 @@ Links:
 | wrong-caller | Buy or choose after the game started | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose after the game start are refused` |
 | wrong-caller | Another player looks at the room | No player's card is shown | `BE/integration/PerkServiceIntegrationTest.kt › the room view names no card holder` |
 | wrong-caller | A player who lost the draw reads their history during the game | The card shows as in use | `BE/integration/PerkServiceIntegrationTest.kt › a player who lost the draw sees the card in use until the game ends` |
-| wrong-caller | A 点将卡 or 投票倾向 code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick and vote-insight codes` |
+| wrong-caller | A 点将卡 code through buy or choose | Refused | `BE/integration/PerkServiceIntegrationTest.kt › buy and choose refuse role-pick codes` |
+| rule | A 本局VIP card | Bought in the room like the other cards; chosen together with one first-night card and 免查 | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP card - bought in the room, chosen with a first-night card and 免查` |
+| two-at-once | Several players of a room chose a 本局VIP card | No draw: each keeps it at the deal | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP cards - every holder keeps it at the deal, no draw` |
+| rule | A finished game, the 本局VIP card never used (no 3:00, no vote view) | Used up; one card less; no coins | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP card - used up when the game ends, even if never used` |
+| teardown | A cancelled game with a 本局VIP card | The card comes back; no coins | `BE/integration/PerkServiceIntegrationTest.kt › 本局VIP card - a cancelled game gives the card back and pays no coins` |
 | rule | The card saved its holder | Used up; one card less | `BE/integration/PerkServiceIntegrationTest.kt › a card that saved its holder is used up` |
 | rule | The card had no effect | It comes back after the game; no coins | `BE/integration/PerkServiceIntegrationTest.kt › a card that had no effect comes back after the game, with no coins` |
 | rule | 免查: the seer checks someone else on night 1 | The card comes back after the game; no coins | `BE/integration/PerkSettlementServiceIntegrationTest.kt › check immunity comes back when the seer checks someone else on night 1` |
@@ -365,6 +577,7 @@ Links:
 | rule | Only the seer chose 免查 | `VOID`, shown as in use, comes back; no check is blocked | `BE/integration/PerkServiceIntegrationTest.kt › only the seer chose 免查 - VOID, it comes back, and the seer's check is unaffected` |
 | rule | 狼美人 alone with 免刀 | `VOID` | `BE/integration/PerkServiceIntegrationTest.kt › 狼美人 alone with 免刀 - VOID` |
 | rule | 免死 on the witch | Stays in the draw (half of it still helps) | `BE/integration/PerkServiceIntegrationTest.kt › 免死 on the witch stays in the draw` |
+| rule | The room catalog | Fixed order 免死, 免刀, 免毒, 免查, 本局VIP | `BE/integration/PerkServiceIntegrationTest.kt › catalog lists the cards in a fixed order, 本局VIP last` |
 | rule | Every role × every card is classified | A new role fails the guard until it is classified | `BE/unit/service/CardUselessTest.kt › every role is classified for every kept card` |
 | rule | The holder is a wolf | The card stays live at the deal | `BE/integration/PerkServiceIntegrationTest.kt › a wolf's card stays live at the deal` |
 | rule | A wolf with 免刀 is knifed by the pack on night 1 | Survives; the card is used up | `BE/integration/NightImmunityIntegrationTest.kt › a wolf holding knife immunity survives a self-knife on night 1` |
@@ -401,6 +614,8 @@ Links:
 | wrong-caller | No cards | 準備 gets ready without the sheet | `FE/RoomViewPerks.test.ts › no cards: 準備 gets ready without the sheet` |
 | rule | One card | The same sheet, with that card chosen | `FE/RoomViewPerks.test.ts › one card: the same sheet, with that card chosen` |
 | rule | Several cards | The strongest first-night card and 免查 are chosen by default | `FE/RoomViewPerks.test.ts › several cards: the strongest first-night card and 免查 are chosen by default` |
+| rule | A 本局VIP card | A tick of its own with its two benefits (`perkSheet.vipGives`), on by default, sent with a first-night card and 免查 | `FE/RoomViewPerks.test.ts › 本局VIP is a tick of its own, on by default, chosen with a first-night card and 免查` |
+| rule | Only a 本局VIP card | Its tick alone, with no 「另外可加」 line | `FE/RoomViewPerks.test.ts › only a 本局VIP card: the sheet shows its tick alone` |
 | rule | Ready again after 取消準備 | The sheet starts from the earlier choice | `FE/RoomViewPerks.test.ts › ready again after 取消準備: the sheet starts from the earlier choice` |
 | rule | After ready | The panel shows this game's cards | `FE/RoomViewPerks.test.ts › after ready the panel shows this game's cards` |
 | rule | Counts | Each row shows ×N from the server, no holder names | `FE/RoomViewPerks.test.ts › each card shows how many I own and no holder` |
@@ -429,7 +644,7 @@ Links:
 
 ## This game's cards on the result page — `frontend/src/views/ResultView.vue`
 
-Rule: the block lists only my cards bound to this game, read from the server by game id (`GET /api/perks/my?gameId=N`, the caller's rows only): used → 「救了你，已用掉」; anything else → 「沒有用上，下一局還能用」.
+Rule: the block lists only my cards bound to this game, read from the server by game id (`GET /api/perks/my?gameId=N`, the caller's rows only): used → 「救了你，已用掉」 (本局VIP: 「本局已生效，已用掉」); anything else → 「沒有用上，下一局還能用」; a 本局VIP paid back in coins (bought during a cancelled game) shows no line.
 
 Links:
 
@@ -444,6 +659,97 @@ Links:
 | two-at-once | Two reads at once | Not possible | N/A — one read on mount |
 | wrong-caller | No card in this game | No block | `FE/ResultViewPerks.test.ts › no card in this game shows no block` |
 | rule | Used and returned cards | 「救了你，已用掉」 and 「沒有用上，下一局還能用」 | `FE/ResultViewPerks.test.ts › a used card and a returned card show their lines` |
+| rule | 本局VIP: used, a card back, coins paid back | 「本局已生效，已用掉」, 「沒有用上，下一局還能用」, no line | `FE/ResultViewPerks.test.ts › 本局VIP: used says 本局已生效, a card back says 下一局還能用, coins paid back show no line` |
+| rule | The en UI | The name and the line are joined by the locale's `result.perkLine` (zh `：`, en `: `), never a full-width colon in English | `FE/ResultViewPerks.test.ts › the en line uses an ASCII colon, not the full-width one` |
 | rule | More than 50 newer rows in my history | This game's cards still show: they are read by game id | `FE/ResultViewPerks.test.ts › reads this game's cards from the server by game id, not from the newest history` |
 | rule | The server read by game id | That game's rows, even behind 50 newer ones; never another user's | `BE/integration/controller/PerkControllerTest.kt › GET perks-my with gameId returns that game's rows behind 50 newer ones, and never another user's` |
 
+## Perk names and descriptions on screen — `frontend/src/utils/perkText.ts`
+
+Rule: a perk's name and description come from the locale files by perk code (`perkText.<CODE>.name` / `.desc`), in the UI's language and script; the server's text (the database row, Simplified Chinese) shows only for a code the locale files do not know.
+
+Links:
+
+- Callers: the room panel and its 「本局使用」 line (`RoomView.vue`), the choose sheet (`PerkChooseSheet.vue`), 我的道具 and 道具記錄 (`AccountView.vue`), 本局道具 (`ResultView.vue`).
+- Same names elsewhere: the 点将卡 panel (`rolePick.*`, 點將卡 · 狼人; en calls the 神 camp "God" in `rolePick.god`, `rolePick.campGod` and `perkText.ROLE_PICK_GOD`, like `rv.rolePickCamp.GOD`, because "Good" also covers villagers), the 本局VIP card and its lock (`notes.unlock`, `notes.vipGives`, `perkSheet.vipGives`), the `/help` sub-titles and price labels (`helpContent.ts`, zh only; the guard test holds the sub-titles to `perkText.*.name`), and the help screenshot `account-perks.webp` (rerun `scripts/help-screenshots.mjs` when a name changes).
+- The server text stays as it is: `V19`, `V31`, `V45`, `V48`–`V50`, `V52`, `V55` and `E2ePerkSeeder` (Simplified), mock data `MOCK_PERK_CATALOG`, `MOCK_MY_PERKS`, `MOCK_HELP_FACTS`. Only the descriptions of the room cards show (the room catalog hides role picks), so the role-pick rows' old refund text is never shown.
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The server sends a code the locale files do not know (a new perk) | Its server name and description show | `FE/perkText.test.ts › a code the locale files do not know shows the server text` |
+| slow | Text is slow | Nothing to wait for | N/A — the text is in the bundle; no call |
+| order | The player switches the language with the page open | The names follow the new language | `FE/perkText.test.ts › the name follows a language switch` |
+| teardown | The page goes away | Nothing | N/A — a pure lookup; it holds no state |
+| two-at-once | Two pages read a name at once | Nothing | N/A — a pure lookup; it holds no state |
+| wrong-caller | A perk the seeder sells has no name (or, for a room card, no description) in one locale | The test suite fails, before a player sees server text | `FE/perkText.test.ts › every perk the seeder sells has a name in both locales, and every room card a description` |
+| rule | Room panel and choose sheet, server text in Simplified | zh: Traditional name and description; en: English | `FE/RoomViewPerks.test.ts › card names and descriptions come from the locale, not the server text` |
+| rule | 我的道具 and 道具記錄 | zh: 點將卡 · 狼人, 本局VIP; en: English | `FE/AccountView.test.ts › perk names come from the locale, not the server text` |
+| rule | 本局道具 on the result page | The locale's name | `FE/ResultViewPerks.test.ts › card names come from the locale, not the server text` |
+| rule | `/help` (zh only) | Each card sub-title is the zh locale name | `FE/perkText.test.ts › the help sub-titles are the zh card names` |
+| rule | The en 点将卡 panel | The 神 card and its draw note say "God" / "a god role", not "Good" | `FE/RolePickPanel.test.ts › en calls the god camp "God", not "Good" (villagers are good too)` |
+
+## Pack names on screen — `frontend/src/utils/productName.ts`
+
+Rule: a top-up pack's name comes from the locale files by product key (`productName.<key>`), in the UI's language and script; the server's name (the database row, Simplified Chinese) shows only for a key the locale files do not know.
+
+Links:
+
+- Callers: the buy sheet (`BuyCreditsSheet.vue`, `GET /api/payment/products` sends `productKey`) and 充值記錄 (`AccountView.vue`; `PaymentService.listOrders` now sends `productKey` next to `productName`; `PaymentOrderSummary.productKey`).
+- The server name stays as it is: `V19` and `E2eProductSeeder` (Simplified), mock data `MOCK_PRODUCTS`, `MOCK_PAYMENT_ORDERS`. The Stripe checkout page still shows the server name (`StripeGatewayImpl` `setName`); it is Stripe's page, not this UI.
+- Help screenshots `buy-packs.webp` and `account-orders.webp` (rerun `scripts/help-screenshots.mjs` when a name changes).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| fails | The server sends a key the locale files do not know (a new pack) | Its server name shows | `FE/BuyCreditsSheet.test.ts › pack names come from the locale by product key, not the server text` |
+| fails | The order's product row is missing | The server sends an empty name and key; the row shows no name | `BE/unit/service/AccountHistoryFallbackTest.kt › listOrders falls back to an empty productName and productKey when the product row is missing` |
+| slow | Text is slow | Nothing to wait for | N/A — the text is in the bundle; no call |
+| order | The player switches the language with the page open | The names follow the new language | `FE/AccountView.test.ts › pack names come from the locale by product key, not the server text` |
+| teardown | The page goes away | Nothing | N/A — a pure lookup; it holds no state |
+| two-at-once | Two pages read a name at once | Nothing | N/A — a pure lookup; it holds no state |
+| wrong-caller | A pack the seeds sell (also a retired one an old order names) has no name in one locale | The test suite fails, before a player sees server text | `FE/productName.test.ts › every pack the seeds sell has a name in both locales` |
+| rule | 充值記錄 rows | Each row carries its product key | `BE/integration/controller/PaymentControllerTest.kt › GET payment-orders returns only the caller's orders with all fields` |
+
+## Host pacing buttons — `frontend/src/views/GameView.vue` (`action`, `actionPending`)
+
+Rule: every button with which the host moves the game forward is off while a game action is on its way, so a second tap sends nothing and shows nothing; the flag lives in `GameView`, so a rebuilt child cannot keep it on.
+
+Lifecycle that matters: `GameView` keys `VotingPhase`, `DayPhase`, `SheriffElection` and `NightPhase` on their sub-phase (and day), so the phase event can rebuild the screen before the HTTP answer comes back. `action()` sets the flag and clears it in `finally`.
+
+Links:
+
+- The buttons that follow the rule with `:disabled="actionPending"`: `start-night` (`GameView`); `night-resume` (`NightPhase`); `day-reveal-result`, `day-start-vote`, `day-enter-night`, `day-order-confirm`, `day-hunter-night-pass`, `day-badge-pass`/`day-badge-destroy` (`DayPhase`); `voting-reveal`, `voting-continue`, `badge-continue-night`, `voting-hunter-pass`, `badge-pass`/`badge-destroy` (`VotingPhase`); `sheriff-order-clockwise`/`sheriff-order-counter_clockwise`, `sheriff-reveal-result`, `sheriff-appoint`, `sheriff-end-result` (`SheriffElection`).
+- The speech countdown buttons (`SpeechCard`) use their own `hold` guard, and a lost race there is silent (`SPEECH_CLOCK_ACTIONS` in `GameView`). Declare-out (`ActionMenu`) closes its sheet on the first confirm tap.
+- `voting-continue` and `badge-continue-night` send the same `VOTING_CONTINUE` and carry the same label (`vote.night`: → 進入夜晚 / → Night); `day-enter-night` reads 進入夜晚 / Night (`day.night`).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| two-at-once | The host double-taps → 進入夜晚 on the vote result | One request; no error message | `FE/gameViewHostPacing.test.ts › a double tap on 進入夜晚 sends one request and shows no error` |
+| slow | The answer is slow | The button stays off until the answer is in | `FE/gameViewHostPacing.test.ts › a double tap on 進入夜晚 sends one request and shows no error` |
+| order | The phase event arrives before the HTTP answer | The new screen's button is off, then on once the answer is in | `FE/gameViewHostPacing.test.ts › the screen is rebuilt before the answer: the button is on again once the answer is in` |
+| teardown | `GameView` rebuilds the voting screen in the middle | No dead button: the flag is cleared when the answer is in | `FE/gameViewHostPacing.test.ts › the screen is rebuilt before the answer: the button is on again once the answer is in` |
+| fails | The backend refuses | The button is on again | `FE/gameViewHostPacing.test.ts › the backend refuses: the button is on again, so the host can tap once more` |
+| fails | The request fails on the network | The button is on again; the host is not stuck | `FE/gameViewHostPacing.test.ts › the request fails on the network: the button is on again, so the host is not stuck` |
+| wrong-caller | A player who is not the host | No → 進入夜晚 button | `FE/gameViewHostPacing.test.ts › a player who is not the host gets no 進入夜晚 button` |
+
+## Night start and turn order — `backend/.../game/night/NightOrchestrator.kt` (`initNight`, the role loop)
+
+Rule: every night opens in WAITING while the night-entry cue plays; each role's turn opens (and its actions are accepted) only after that role's open-eyes cue, and the night never waits for an action that was already sent.
+
+Links:
+
+- Callers that start a night: `GamePhasePipeline.startNight` (night 1, with the WAITING pause), `VotingPipeline.goToNight` and `processGoToNightWithEventCollection` (every later night: after a vote result, a second PK tie, or `continueToNight` after a self-destruct day, a badge handover, a knight duel or a host declare-out). All of them go through `initNight`, so the rule is kept in one place.
+- What reads the sub-phase: each role handler's sub-phase check (`WerewolfHandler`, `GargoyleHandler`, …), `NightPhase.vue` (WAITING shows the 「夜晚即將開始」 sleep screen), the mock night 2 in `frontend/src/mocks/index.ts` (already WAITING), the real e2e night drivers (they wait for each turn's sub-phase).
+
+| Kind | Case | Required behaviour | Proof |
+|---|---|---|---|
+| wrong-caller | A wolf confirms a kill on night 2 while 「天黑請閉眼」 still plays | Refused; the wolves' turn opens after 「狼人請睜眼」 and the kill is taken then | `BE/integration/MechWolfMediumNightIntegrationTest.kt › night 2 - a wolf kill sent before wolf_open_eyes is refused, the turn opens after the cue` |
+| rule | Night 2 on a standard board | Starts in WAITING; WEREWOLF_PICK is sent only after wolf_open_eyes | `BE/unit/service/NightOrchestratorTest.kt › night 2 starts in WAITING - the wolves' turn opens only after wolf_open_eyes` |
+| rule | Night 2 on a gargoyle board (石像鬼 acts first) | Starts in WAITING; GARGOYLE_PICK is sent only after gargoyle_open_eyes | `BE/unit/service/NightOrchestratorTest.kt › night 2 on a gargoyle board starts in WAITING - the gargoyle's turn opens only after gargoyle_open_eyes` |
+| rule | Night 1 | Starts in WAITING and pauses before the first turn | `BE/unit/service/NightOrchestratorTest.kt › startNightPhase with withWaiting=true - sub-phase starts as WAITING` |
+| order | An action arrives between the turn's sub-phase write and the loop's await | Not lost: the turn ends | `BE/unit/service/NightOrchestratorTest.kt › an action that arrives while the loop sets up its await is never lost` |
+| order | A late signal from the previous night | Does not end this night's first turn | `BE/unit/service/NightOrchestratorTest.kt › a stray action signal from before the night does not complete the wolves' turn` |
+| fails | The loop fails before the first turn opens (night saved in WAITING) | It restarts; each cue plays once and the night reaches the day | `BE/unit/service/NightLoopRecoveryTest.kt › night 2 - a failure before the first turn opens restarts from WAITING, each cue played once` |
+| fails | The loop keeps failing | It stops, marks the night stalled and tells the table once | `BE/unit/service/NightLoopRecoveryTest.kt › always failing - stops after max attempts, marks the night stalled and tells the table once` |
+| slow | A living role's player does not act | The night waits for them (host-paced); it does not skip the turn | `BE/unit/service/NightOrchestratorTest.kt › REGRESSION - alive role blocks forever until submitAction is called` |
+| teardown | The night is cancelled while the loop runs | Not restarted, not marked stalled | `BE/unit/service/NightLoopRecoveryTest.kt › a cancelled night is not restarted and not marked stalled` |
+| two-at-once | The host resumes a night whose loop still runs | Refused: never two loops for one game | `BE/unit/service/NightLoopRecoveryTest.kt › resumeNight is rejected for a non-host, outside the night, and while the loop runs` |

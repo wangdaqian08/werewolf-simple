@@ -17,7 +17,7 @@ import java.time.LocalDateTime
  * Ends an in-flight game with no winner, in one transaction:
  *   - Game.phase = GAME_OVER, endedAt = now() (winner stays null → "比賽取消")
  *   - RewardSettlementService.settle(gameId, null): no rewards; perk cards come back (no coins),
- *     role picks and 投票倾向 are refunded
+ *     role picks and 本局VIP are refunded
  *   - Room.status = WAITING, every guest NOT_READY and every role-pick cleared, so the
  *     same lobby can start a fresh game
  *   - DomainEvent.GameOver broadcast so a client still on the GameView moves to the result.

@@ -46,6 +46,7 @@ class ActionLogService(
         tally: Map<String, Double>,
         sheriffUserId: String?,
         eliminatedUserId: String?,
+        revote: Boolean = false,
     ) {
         val allUserIds = (votes.map { it.voterUserId } +
                 votes.mapNotNull { it.targetUserId } +
@@ -92,7 +93,7 @@ class ActionLogService(
             "eliminatedSeatIndex" to eliminatedUserId?.let { players[it]?.seatIndex },
             "abstainCount"        to abstainVoters.size,
             "abstainVoters"       to abstainVoters,
-        )
+        ) + revoteBallots(revote, votes)
         gameEventRepository.save(
             GameEvent(
                 gameId       = gameId,
@@ -102,6 +103,14 @@ class ActionLogService(
             )
         )
     }
+
+    /**
+     * A round that a re-vote follows ([revote]) has its vote rows deleted when the re-vote opens:
+     * its entry keeps every ballot (also one for a player declared out since), for 本局VIP (對局傾向).
+     */
+    private fun revoteBallots(revote: Boolean, votes: List<Vote>): Map<String, Any> =
+        if (!revote) emptyMap()
+        else mapOf("revote" to true, "ballots" to votes.map { mapOf("voterUserId" to it.voterUserId, "targetUserId" to it.targetUserId) })
 
     fun recordHunterShot(gameId: Int, dayNumber: Int, hunterUserId: String, targetUserId: String) {
         val users = userRepository.findAllById(listOf(hunterUserId, targetUserId)).associateBy { it.userId }
@@ -173,6 +182,7 @@ class ActionLogService(
         winnerUserId: String?,
         votes: List<Vote>,
         tally: Map<String, Int>,
+        revote: Boolean = false,
     ) {
         val allUserIds = (votes.map { it.voterUserId } +
                 votes.mapNotNull { it.targetUserId } +
@@ -219,7 +229,7 @@ class ActionLogService(
             "winnerSeatIndex"  to winnerUserId?.let { players[it]?.seatIndex },
             "abstainCount"     to abstainVoters.size,
             "abstainVoters"    to abstainVoters,
-        )
+        ) + revoteBallots(revote, votes)
         gameEventRepository.save(
             GameEvent(
                 gameId       = gameId,

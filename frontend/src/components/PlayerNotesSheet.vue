@@ -190,8 +190,8 @@ import { useI18n } from 'vue-i18n'
 import { useScrollLock } from '@/composables/useScrollLock'
 import BuyCreditsSheet from '@/components/BuyCreditsSheet.vue'
 import InsightLock from '@/components/InsightLock.vue'
+import { useVipUnlock } from '@/composables/useVipUnlock'
 import { gameService } from '@/services/gameService'
-import { useUserStore } from '@/stores/userStore'
 import type { GamePlayer, InsightVote, PlayerNote, VoteInsight } from '@/types'
 
 // Same limit as the backend (werewolf.notes.max-length); the backend is the one that enforces it.
@@ -216,7 +216,6 @@ const emit = defineEmits<{
 useScrollLock(() => props.open)
 
 const { t } = useI18n()
-const userStore = useUserStore()
 
 // My notes = the list the backend last sent, with my own saves of this mount laid over it.
 // The saves win, so a list that arrives late, out of order or not at all can never hide or undo one.
@@ -236,11 +235,15 @@ function pick(userId: string) {
   fromOverview.value = true
   emit('select', userId)
 }
-const confirming = ref(false)
-const buying = ref(false)
-const buyError = ref('')
-// Set after a too-few-coins refusal: the price 去充值 buys for.
-const topUpPrice = ref<number | null>(null)
+// The two-tap buy of 本局VIP, shared with the speech card.
+const {
+  confirming,
+  buying,
+  error: buyError,
+  topUpPrice,
+  tap,
+  reset: resetBuy,
+} = useVipUnlock(() => props.gameId)
 // The price the buy sheet was opened for; null = closed.
 const buyFor = ref<number | null>(null)
 const draft = ref('')
@@ -271,10 +274,12 @@ const threats = computed(() =>
     return player ? [{ player, count: x.count }] : []
   }),
 )
-/** His exile vote on that day, as text; empty when it is locked or he cast none. */
+/** His exile vote(s) on that day, as text, both rounds of a tie; empty when locked or he cast none. */
 function voteOnDay(dayNumber: number) {
-  const v = targetVotes.value.find((x) => x.context === 'ELIMINATION' && x.dayNumber === dayNumber)
-  return v ? voteText(v) : ''
+  return targetVotes.value
+    .filter((x) => x.context === 'ELIMINATION' && x.dayNumber === dayNumber)
+    .map(voteText)
+    .join(' → ')
 }
 const earlierNotes = computed(() =>
   notes.value
@@ -305,9 +310,11 @@ function voteClass(v: InsightVote) {
 }
 
 function voteLabel(v: InsightVote) {
-  return v.context === 'SHERIFF_ELECTION'
-    ? t('notes.sheriffVote')
-    : t('notes.exileVote', { n: v.dayNumber })
+  const label =
+    v.context === 'SHERIFF_ELECTION'
+      ? t('notes.sheriffVote')
+      : t('notes.exileVote', { n: v.dayNumber })
+  return v.round ? `${label} · ${t('log.round', { n: v.round })}` : label
 }
 
 watch(notes, (list) => emit('noted', [...new Set(list.map((n) => n.targetUserId))]))
@@ -336,9 +343,7 @@ async function loadNotes() {
 
 function resetDraft() {
   expanded.value = false
-  confirming.value = false
-  buyError.value = ''
-  topUpPrice.value = null
+  resetBuy()
   saved.value = false
   saveFailed.value = false
   fillDraft()
@@ -404,35 +409,10 @@ const back = () => leave(() => emit('select', null))
 
 // First tap asks, second tap pays.
 async function onUnlock() {
-  if (!confirming.value) {
-    confirming.value = true
-    return
-  }
-  buying.value = true
-  buyError.value = ''
-  topUpPrice.value = null
-  try {
-    const unlocked = await gameService.unlockVoteInsight(props.gameId)
-    insightAsk++ // a view asked for before the purchase is out of date now
-    insight.value = unlocked
-    userStore.refreshWallet()
-  } catch (err: unknown) {
-    const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code
-    buyError.value =
-      (code === 'INSUFFICIENT_CREDITS' && (await shortfall())) || t('notes.unlockFailed')
-  } finally {
-    buying.value = false
-    confirming.value = false
-  }
-}
-
-// A too-few-coins refusal: how many are missing, from the balance the server has now.
-async function shortfall(): Promise<string | null> {
-  const price = insight.value?.price
-  if (!(await userStore.refreshWallet())) return t('buy.shortUnknown')
-  if (price == null || userStore.credits === null || price <= userStore.credits) return null
-  topUpPrice.value = price
-  return t('buy.short', { n: price - userStore.credits })
+  const unlocked = await tap(insight.value?.price ?? null)
+  if (!unlocked) return
+  insightAsk++ // a view asked for before the purchase is out of date now
+  insight.value = unlocked
 }
 
 // Only the answer to the newest question counts; a failed one keeps the view I already have.

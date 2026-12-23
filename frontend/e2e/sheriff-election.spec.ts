@@ -83,7 +83,17 @@ test('host speaking: the speech card with start buttons, no Next Speaker', async
   await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
   await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', '1')
   await expect(page.getByTestId('speech-start-75')).toBeVisible()
+  // 3:00 is for a VIP (本局VIP) only: locked until I buy it here, in two taps.
+  await expect(page.getByTestId('speech-start-180')).toHaveCount(0)
+  await page.getByTestId('speech-vip-lock').click()
+  await expect(page.getByTestId('speech-vip-gives')).toBeVisible()
+  await page.getByTestId('speech-vip-lock').click()
+  await expect(page.getByTestId('speech-vip-now')).toBeVisible()
+  // I am the host here: my own page already shows 3:00, so no "the host must reload" line.
+  await expect(page.getByTestId('speech-vip-host-reload')).toHaveCount(0)
   await expect(page.getByTestId('speech-start-180')).toBeVisible()
+  await expect(page.getByTestId('speech-vip-lock')).toHaveCount(0)
+  await expect(page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
 
   // "退出競選 / Quit Campaign" button should be visible
   await expect(page.getByTestId('sheriff-quit')).toBeVisible()
@@ -124,7 +134,10 @@ test('host draws a first speaker and picks counter-clockwise; speeches start fro
   // The speech card replaces the draw: the drawn seat speaks first, three seats in the order.
   await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute('data-seat', `${seat}`)
   await expect(page.getByTestId('speech-order').locator('[data-state]')).toHaveCount(3)
-  await expect(page.getByTestId(`speech-order-seat-${seat}`)).toHaveAttribute('data-state', 'current')
+  await expect(page.getByTestId(`speech-order-seat-${seat}`)).toHaveAttribute(
+    'data-state',
+    'current',
+  )
   await expect(page.getByTestId('sheriff-advance-speech')).toHaveCount(0) // no "next speaker" button
 })
 
@@ -159,8 +172,8 @@ test('vote count shows and Reveal Result enables after Give Up Vote', async ({ p
   await goToSheriffSignup(page)
   await page.evaluate(() => (window as any).__debug.sheriffPhase('VOTING'))
 
-  // Vote progress label shows X/Y 已投票 (X/Y voted in English)
-  await expect(page.getByText(/\d+\/\d+ (?:已投票|voted)/i)).toBeVisible()
+  // The shared vote count shows "x / y 已投票" (the same chip as the day vote)
+  await expect(page.getByTestId('vote-count')).toHaveText(/2\s*\/\s*6/)
 
   // Reveal Result is visible but disabled (not all voted)
   const revealBtn = page.getByRole('button', { name: /(?:揭曉結果|Reveal Result)/i })
@@ -176,6 +189,28 @@ test('vote count shows and Reveal Result enables after Give Up Vote', async ({ p
 
   // Reveal Result is now enabled
   await expect(revealBtn).toBeEnabled()
+})
+
+// ── Vote status for all: who has voted, who has not, who does not vote ───────
+// Mock VOTING: u2 quit in the speech, u6 runs, u4 is dead; u3 and u7 have voted.
+
+test('every player sees who has voted in the sheriff vote; an abstention looks like a vote', async ({
+  page,
+}) => {
+  await goToSheriffSignup(page)
+  await page.evaluate(() => (window as any).__debug.sheriffPhase('VOTING'))
+
+  const seat = (n: number) => page.getByTestId('vote-status-grid').locator(`[data-seat="${n}"]`)
+  await expect(seat(3)).toHaveClass(/slot-ready/)
+  await expect(seat(7)).toHaveClass(/slot-ready/)
+  await expect(seat(1)).toHaveClass(/slot-alive/)
+  await expect(seat(2)).toHaveClass(/slot-waiting/) // quit in the speech: no vote
+  await expect(seat(6)).toHaveClass(/slot-waiting/) // candidate: no vote
+  await expect(seat(4)).toHaveClass(/slot-dead/)
+
+  await page.getByTestId('sheriff-abstain').click()
+  await expect(seat(1)).toHaveClass(/slot-ready/)
+  await expect(page.getByTestId('vote-count')).toHaveText(/6\s*\/\s*6/)
 })
 
 // ── Test 6: abstaining clears previously selected candidate ──────────────────
@@ -336,9 +371,33 @@ test('debug panel Voting and Tied buttons open those sheriff sub-phases', async 
   await page.getByTestId('debug-sheriff-voting').click()
   await expect(wrap).toHaveAttribute('data-phase-sub', 'VOTING')
   await expect(page.getByTestId('sheriff-reveal-result')).toBeVisible()
-  await expect(page.getByText(/0\/8 (已投票|voted)/)).toBeVisible()
+  await expect(page.getByTestId('vote-count')).toHaveText(/2\s*\/\s*6/)
 
   await page.getByTestId('debug-sheriff-tied').click()
   await expect(wrap).toHaveAttribute('data-phase-sub', 'TIED')
   await expect(page.getByTestId('sheriff-appoint')).toBeVisible()
+})
+
+// ── Round 2 after a tie: the tied candidates speak again, then the re-vote ─────
+// The backend sends pkCandidates; the screen shows the round-2 banner and lets a
+// voter pick only a tied candidate.
+
+test('round 2: tie speeches show the banner and the tie-break hint, the re-vote lists only the tied', async ({
+  page,
+}) => {
+  await goToSheriffSignup(page)
+  const wrap = page.locator('.game-wrap')
+
+  await page.getByTestId('debug-sheriff-revote-speech').click()
+  await expect(wrap).toHaveAttribute('data-phase-sub', 'SPEECH')
+  await expect(page.getByTestId('sheriff-round2-banner')).toBeVisible()
+  await expect(page.getByTestId('sheriff-pk-speech-hint')).toBeVisible()
+  await expect(page.getByTestId('sheriff-quit')).toHaveCount(0)
+
+  await page.getByTestId('debug-sheriff-revote').click()
+  await expect(wrap).toHaveAttribute('data-phase-sub', 'VOTING')
+  await expect(page.getByTestId('sheriff-round2-banner')).toBeVisible()
+  await expect(page.getByTestId('sheriff-vote-row')).toHaveCount(2)
+  await page.getByTestId('sheriff-vote-row').first().click()
+  await expect(page.getByTestId('sheriff-vote')).toBeEnabled()
 })

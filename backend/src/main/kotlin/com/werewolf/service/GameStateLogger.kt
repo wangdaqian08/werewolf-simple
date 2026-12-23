@@ -163,8 +163,7 @@ class GameStateLogger(
             // SIGNUP: any alive player can still campaign; host can advance to SPEECH
             ElectionSubPhase.SIGNUP -> listOf("host:${game.hostUserId}") + alivePlayers.map { it.userId }
             ElectionSubPhase.SPEECH -> {
-                val order = se.speakingOrder?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
-                val current = order.getOrNull(se.currentSpeakerIdx)
+                val current = se.currentSpeechOrder().getOrNull(se.currentSpeakerIdx)
                 if (current != null) listOf(current) else listOf("host:${game.hostUserId}")
             }
             ElectionSubPhase.VOTING -> {

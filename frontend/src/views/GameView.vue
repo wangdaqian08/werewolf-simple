@@ -108,7 +108,7 @@
       v-else-if="gameStore.state?.phase === 'SHERIFF_ELECTION' && gameStore.state?.sheriffElection"
     >
       <SheriffElection
-        :key="`sheriff-${gameStore.state.sheriffElection.subPhase}`"
+        :key="`sheriff-${gameStore.state.sheriffElection.subPhase}-${gameStore.state.sheriffElection.pkCandidates ? 2 : 1}`"
         :role-history="gameStore.state?.roleHistory ?? null"
         :my-task="gameStore.state?.myTask ?? null"
         :mentor="gameStore.state?.mixedBlood?.mentor ?? null"
@@ -119,6 +119,7 @@
         :players="gameStore.state.players"
         :timer="gameStore.state?.timer ?? null"
         :timer-presets="gameStore.state?.timerPresetsSeconds ?? []"
+        :timer-vip-lock="gameStore.state?.timerVipLock ?? null"
         :speech="gameStore.state?.speech ?? null"
         :my-role="gameStore.state?.myRole"
         :is-alive="
@@ -194,6 +195,7 @@
         :current-sheriff-user-id="gameStore.state?.sheriffUserId ?? null"
         :timer="gameStore.state?.timer ?? null"
         :timer-presets="gameStore.state?.timerPresetsSeconds ?? []"
+        :timer-vip-lock="gameStore.state?.timerVipLock ?? null"
         :speech="gameStore.state?.speech ?? null"
         :vote-history="gameStore.state?.voteHistory"
         :action-pending="actionPending"
@@ -232,6 +234,7 @@
         :is-host="isHost"
         :timer="gameStore.state?.timer ?? null"
         :timer-presets="gameStore.state?.timerPresetsSeconds ?? []"
+        :timer-vip-lock="gameStore.state?.timerVipLock ?? null"
         :speech="gameStore.state?.speech ?? null"
         :my-role="gameStore.state?.myRole"
         :is-alive="
@@ -551,6 +554,20 @@
         </button>
         <button class="debug-btn" data-testid="debug-sheriff-tied" @click="debugSheriff('TIED')">
           Tied
+        </button>
+        <button
+          class="debug-btn"
+          data-testid="debug-sheriff-revote-speech"
+          @click="debugSheriff('REVOTE_SPEECH')"
+        >
+          Round 2: Speech
+        </button>
+        <button
+          class="debug-btn"
+          data-testid="debug-sheriff-revote"
+          @click="debugSheriff('REVOTE')"
+        >
+          Round 2: Vote
         </button>
         <button
           class="debug-btn debug-btn-exit"

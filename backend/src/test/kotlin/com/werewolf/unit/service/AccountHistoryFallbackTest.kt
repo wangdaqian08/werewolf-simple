@@ -81,7 +81,7 @@ class AccountHistoryFallbackTest {
     }
 
     @Test
-    fun `listOrders falls back to an empty productName when the product row is missing`() {
+    fun `listOrders falls back to an empty productName and productKey when the product row is missing`() {
         val service = PaymentService(
             productRepository, paymentOrderRepository, userRepository, paymentEventLog,
             paymentFulfillmentService, paymentOrderWriter, paymentChargeService, stripeGateway, PaymentProperties(
@@ -109,6 +109,7 @@ class AccountHistoryFallbackTest {
 
         assertThat(rows).hasSize(1)
         assertThat(rows.first()["productName"]).isEqualTo("")
+        assertThat(rows.first()["productKey"]).isEqualTo("")
         assertThat(rows.first()["orderNo"]).isEqualTo("o-1")
     }
 }

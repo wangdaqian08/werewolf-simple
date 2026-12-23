@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 
-/** 投票倾向 (bought in-game, public votes only) and the private notes, on the Hibernate-made test schema; the V50 index is added only by the Postgres tests. */
+/** 本局VIP (VOTE_INSIGHT, bought in-game, public votes only) and the private notes, on the Hibernate-made test schema; the V50 index is added only by the Postgres tests. */
 @SpringBootTest
 @ActiveProfiles("test")
 class VoteInsightServiceIntegrationTest {
@@ -43,6 +43,7 @@ class VoteInsightServiceIntegrationTest {
     @Autowired lateinit var roomPlayerRepository: RoomPlayerRepository
     @Autowired lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
     @Autowired lateinit var ledger: CreditTransactionRepository
+    @Autowired lateinit var actionLog: com.werewolf.service.ActionLogService
 
     private var original: Perk? = null
     private var price = 0
@@ -55,7 +56,7 @@ class VoteInsightServiceIntegrationTest {
     @BeforeEach
     fun setUp() {
         original = perkRepository.findById(PERK_VOTE_INSIGHT).orElse(null)
-        price = (original ?: perkRepository.save(Perk(PERK_VOTE_INSIGHT, "投票倾向", "test", 150))).priceCredits
+        price = (original ?: perkRepository.save(Perk(PERK_VOTE_INSIGHT, "本局VIP", "test", 150))).priceCredits
         me = user("me"); a = user("a"); b = user("b")
         gameId = game(perksAllowed = true)
     }
@@ -257,16 +258,55 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
-    fun `the room perk buy does not sell vote insight`() {
+    fun `the room perk buy sells 本局VIP as a card, not as this game's VIP`() {
         val roomId = roomRepository.save(
             Room(roomCode = (100..999).random().toString(), hostUserId = me, totalPlayers = 6, config = GameConfig()),
         ).roomId ?: error("room not persisted")
         roomPlayerRepository.save(RoomPlayer(roomId = roomId, userId = me, host = true))
         fund(price)
 
-        assertThatThrownBy { perkService.buy(me, roomId, PERK_VOTE_INSIGHT, java.util.UUID.randomUUID().toString()) }
-            .isInstanceOf(com.werewolf.service.PerkNotFoundException::class.java)
-        assertThat(walletService.balance(me)).isEqualTo(price)
+        perkService.buy(me, roomId, PERK_VOTE_INSIGHT, java.util.UUID.randomUUID().toString())
+
+        assertThat(walletService.balance(me)).isEqualTo(0)
+        assertThat(perkService.inventory(me, null).owned).isEqualTo(mapOf(PERK_VOTE_INSIGHT to 1))
+        assertThat(insight.view(gameId, me).unlocked).isFalse() // a card is not chosen for any game yet
+        assertThat(insight.isVip(gameRepository.findById(gameId).orElseThrow(), me)).isFalse()
+    }
+
+    /** The real path: buy a 本局VIP card in this game's room, choose it, and start the game. */
+    private fun cardVip() {
+        val roomId = gameRepository.findById(gameId).orElseThrow().roomId
+        roomPlayerRepository.save(RoomPlayer(roomId = roomId, userId = me, host = true))
+        fund(price)
+        perkService.buy(me, roomId, PERK_VOTE_INSIGHT, java.util.UUID.randomUUID().toString())
+        perkService.choose(me, roomId, listOf(PERK_VOTE_INSIGHT))
+        perkService.onGameStart(roomId, gameId, gamePlayerRepository.findByGameId(gameId))
+    }
+
+    @Test
+    fun `a 本局VIP card makes its holder this game's VIP with no payment in the game`() {
+        cardVip()
+        assertThat(walletService.balance(me)).isEqualTo(0)
+
+        assertThat(insight.isVip(gameRepository.findById(gameId).orElseThrow(), me)).isTrue()
+        assertThat(insight.view(gameId, me).unlocked).isTrue()
+        insight.unlock(gameId, me) // already a VIP: no charge, no refusal for too few coins
+        assertThat(walletService.balance(me)).isEqualTo(0)
+    }
+
+    @Test
+    fun `a cancelled game gives a 本局VIP card back as a card, and an in-game purchase its coins`() {
+        cardVip()
+        val other = game(perksAllowed = true)
+        fund(price)
+        insight.unlock(other, me)
+        assertThat(walletService.balance(me)).isEqualTo(0)
+
+        settlement.settleForGame(gameId, cancelled = true)
+        settlement.settleForGame(other, cancelled = true)
+
+        assertThat(perkService.inventory(me, null).owned).isEqualTo(mapOf(PERK_VOTE_INSIGHT to 1))
+        assertThat(walletService.balance(me)).isEqualTo(price) // only the in-game purchase is paid back
     }
 
     @Test
@@ -311,6 +351,26 @@ class VoteInsightServiceIntegrationTest {
         assertThat(row.pricePaid).isEqualTo(price)
         insight.unlock(gameId, me) // and a tap on unlock charges nothing more
         assertThat(walletService.balance(me)).isEqualTo(0)
+    }
+
+    @Test
+    fun `VIP is the same fact as unlocked - paid, unpaid, refunded, row lost`() {
+        val g = { id: Int -> gameRepository.findById(id).orElseThrow() }
+        assertThat(insight.isVip(g(gameId), me)).isFalse().isEqualTo(insight.view(gameId, me).unlocked)
+
+        fund(price * 3)
+        insight.unlock(gameId, me)
+        assertThat(insight.isVip(g(gameId), me)).isTrue().isEqualTo(insight.view(gameId, me).unlocked)
+        assertThat(insight.isVip(g(gameId), a)).isFalse() // only the buyer
+
+        settlement.settleForGame(gameId, cancelled = true)
+        assertThat(insight.isVip(g(gameId), me)).isFalse().isEqualTo(insight.view(gameId, me).unlocked)
+
+        // Paid, purchase row lost: a VIP, and the check writes nothing (it runs inside game actions).
+        val lost = game(perksAllowed = true)
+        payOnly(lost)
+        assertThat(insight.isVip(g(lost), me)).isTrue()
+        assertThat(perkActivationRepository.findByGameId(lost)).isEmpty()
     }
 
     @Test
@@ -432,15 +492,71 @@ class VoteInsightServiceIntegrationTest {
         assertThat(insight.view(gameId, me).votes?.get(a)).hasSize(1)
     }
 
+    /** A round that a re-vote followed: its rows are deleted, only its log entry keeps the ballots. */
+    private fun firstRound(context: VoteContext, day: Int, vararg ballots: Pair<String, String?>) {
+        val votes = ballots.map { (v, t) -> Vote(gameId = gameId, voteContext = context, dayNumber = day, voterUserId = v, targetUserId = t) }
+        if (context == VoteContext.ELIMINATION) actionLog.recordVoteResult(gameId, day, votes, emptyMap(), null, null, revote = true)
+        else actionLog.recordSheriffResult(gameId, day, null, votes, emptyMap(), revote = true)
+    }
+
     @Test
-    fun `the room view never lists a vote insight purchase, and the room cannot choose it`() {
+    fun `a tied exile day shows both rounds, each marked with its round`() {
+        fund(price)
+        insight.unlock(gameId, me) // today is day 2
+        firstRound(VoteContext.ELIMINATION, 1, a to me, b to a)
+        vote(a, b, day = 1); vote(b, me, day = 1) // the re-vote
+        firstRound(VoteContext.ELIMINATION, 2, a to me) // today's first round: not public yet
+
+        val view = insight.view(gameId, me)
+        val votes = view.votes ?: error("votes missing")
+        assertThat(votes[a]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, me, true, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, b, false, round = 2),
+        )
+        assertThat(votes[b]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, a, false, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.ELIMINATION, 1, me, true, round = 2),
+        )
+        assertThat(view.rounds).isEqualTo(2)
+        assertThat(view.threats).containsExactly(
+            com.werewolf.service.InsightThreat(a, 1), com.werewolf.service.InsightThreat(b, 1),
+        )
+    }
+
+    @Test
+    fun `a tied sheriff election shows both rounds once its result was shown`() {
+        fund(price)
+        insight.unlock(gameId, me)
+        val e = election(ElectionSubPhase.VOTING) // round 2 is running
+        firstRound(VoteContext.SHERIFF_ELECTION, 1, a to me, b to null)
+        vote(a, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+        assertThat(insight.view(gameId, me).votes).isEmpty()
+
+        e.subPhase = ElectionSubPhase.RESULT
+        sheriffElectionRepository.save(e)
+        vote(b, me, day = 1, context = VoteContext.SHERIFF_ELECTION)
+
+        val votes = insight.view(gameId, me).votes ?: error("votes missing")
+        assertThat(votes[a]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, me, true, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, me, true, round = 2),
+        )
+        assertThat(votes[b]).containsExactly(
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, null, false, round = 1),
+            com.werewolf.service.InsightVote(VoteContext.SHERIFF_ELECTION, 1, me, true, round = 2),
+        )
+    }
+
+    @Test
+    fun `the room view never lists a 本局VIP holder, and choose with no card is refused`() {
         fund(price)
         insight.unlock(gameId, me)
         val roomId = gameRepository.findById(gameId).orElseThrow().roomId
+        roomPlayerRepository.save(RoomPlayer(roomId = roomId, userId = me, host = true))
 
         assertThat(roomService.getRoom(roomId).toString()).doesNotContain(PERK_VOTE_INSIGHT)
         assertThatThrownBy { perkService.choose(me, roomId, listOf(PERK_VOTE_INSIGHT)) }
-            .isInstanceOf(com.werewolf.service.PerkNotFoundException::class.java)
+            .isInstanceOf(com.werewolf.service.PerkNotOwnedException::class.java)
         assertThat(insight.view(gameId, me).unlocked).isTrue()
     }
 
@@ -501,8 +617,8 @@ class VoteInsightServiceIntegrationTest {
     }
 
     @Test
-    fun `vote insight is not in the room catalog`() {
-        assertThat(perkService.catalog().map { it["perkCode"] }).doesNotContain(PERK_VOTE_INSIGHT)
+    fun `本局VIP is in the room catalog`() {
+        assertThat(perkService.catalog().map { it["perkCode"] }).contains(PERK_VOTE_INSIGHT)
     }
 
     @Test

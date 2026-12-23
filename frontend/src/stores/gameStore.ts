@@ -92,6 +92,29 @@ export const useGameStore = defineStore('game', () => {
    * Per pinia-nested-mutation memory: NEVER mutate this directly from STOMP
    * callbacks — always go through this action with object spread.
    */
+  // After a 本局VIP purchase: only the lengths and the lock, and only while the store still shows
+  // the turn they were read for. A read for a turn that has passed is dropped; the refetch of the
+  // newer turn already brought that turn's own lengths.
+  function setStartLengths(s: GameState) {
+    const now = state.value?.speech
+    const read = s.speech
+    if (
+      !state.value ||
+      state.value.gameId !== s.gameId ||
+      !now ||
+      !read ||
+      now.stage !== read.stage ||
+      now.currentIdx !== read.currentIdx ||
+      now.currentSpeakerId !== read.currentSpeakerId
+    )
+      return
+    state.value = {
+      ...state.value,
+      timerPresetsSeconds: s.timerPresetsSeconds,
+      timerVipLock: s.timerVipLock,
+    }
+  }
+
   function setDaySkipVoting(value: boolean) {
     if (!state.value) return
     state.value = { ...state.value, daySkipVoting: value }
@@ -107,6 +130,7 @@ export const useGameStore = defineStore('game', () => {
     state,
     timerSeq,
     setState,
+    setStartLengths,
     addEvent,
     markRoleConfirmed,
     clearGame,

@@ -5,8 +5,8 @@
  * A. Day order and the countdown: the host (no sheriff) sets the order; start, pause,
  *    resume and force-end reach every client; the turn passes to the next speaker.
  * C. Reconnect mid-countdown recovers the correct remaining time and the same speaker.
- * D. The vote gate: "start vote" is shut while speeches are open, and leaving
- *    DAY_DISCUSSION clears the countdown.
+ * D. The vote gate: "start vote" is shut while speeches are open (a 3-minute speech, bought
+ *    with 本局VIP on the speaker's own card), and leaving DAY_DISCUSSION clears the countdown.
  *
  * The sheriff campaign's speeches are covered by sheriff-flow.spec.ts, the PK speeches by
  * pk-revote-flow.spec.ts (through the API only), and every single rule by the backend's SpeechServiceTest.
@@ -19,6 +19,7 @@ import { verifyAllBrowsersPhase } from './helpers/assertions'
 import { attachCompositeOnFailure } from './helpers/composite-screenshot'
 import { driveMinimalNight1ViaDom } from './helpers/night-driver'
 import { finishDaySpeeches, setDayOrderViaDom } from './helpers/speeches'
+import { grantCredits } from './helpers/test-support'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -81,6 +82,30 @@ async function driveToDay(ctx: GameContext) {
   await expect(ctx.hostPage.getByTestId('speech-card')).toHaveAttribute('data-status', 'CHOOSING', {
     timeout: 10_000,
   })
+}
+
+/**
+ * The host sets the order so that a browser player who is not the host speaks first, and
+ * returns that player's page and userId (they can then act on their own speech card).
+ */
+async function browserPlayerSpeaksFirst(ctx: GameContext): Promise<{ page: Page; userId: string }> {
+  const state = await fetchGameState(ctx.hostPage, ctx.gameId)
+  for (const page of new Set(ctx.pages.values())) {
+    if (page === ctx.hostPage) continue
+    const userId = await page.evaluate(() => localStorage.getItem('userId') ?? '')
+    const me = state?.players?.find((p) => p.userId === userId)
+    const seat = ctx.hostPage.locator(`.seat-pickable[data-seat="${me?.seatIndex}"]`)
+    if (!me?.isAlive || !(await seat.count())) continue
+    await seat.click()
+    await ctx.hostPage.getByTestId('day-order-confirm').click()
+    await expect(page.getByTestId('speech-current-speaker')).toHaveAttribute(
+      'data-seat',
+      String(me.seatIndex),
+      { timeout: 10_000 },
+    )
+    return { page, userId }
+  }
+  throw new Error('no living browser player besides the host can speak first')
 }
 
 /** Drive to the day and set the order: the first speaker waits to start. */
@@ -299,11 +324,37 @@ describeGame('Flow C — reconnect mid-timer recovers correct remaining', (get) 
 // ─────────────────────────────────────────────────────────────────────────────
 
 describeGame('Flow D — DAY_DISCUSSION exit cancels timer', (get) => {
-  test('D.1 a 3-minute speech is running — the host cannot start the vote', async () => {
+  test('D.1 the speaker buys 本局VIP on the card and starts 3 minutes — the host cannot start the vote', async () => {
     const ctx = get()
-    await driveToFirstSpeaker(ctx)
-    await ctx.hostPage.getByTestId('speech-start-180').click()
-    await waitForTimerOnAllPages([ctx.hostPage], 175_000, 180_500)
+    await driveToDay(ctx)
+    const speaker = await browserPlayerSpeaksFirst(ctx)
+
+    // Not a VIP: 3:00 is locked on the speaker's card and absent from the host's.
+    await expect(speaker.page.getByTestId('speech-vip-lock')).toBeVisible()
+    await expect(speaker.page.getByTestId('speech-start-180')).toHaveCount(0)
+    await expect(ctx.hostPage.getByTestId('speech-start-75')).toBeVisible()
+    await expect(ctx.hostPage.getByTestId('speech-start-180')).toHaveCount(0)
+    await expect(ctx.hostPage.getByTestId('speech-vip-lock')).toHaveCount(0)
+
+    // Two taps buy it; 3:00 unlocks with no reload, and nothing starts by itself.
+    const price = (await fetchGameState(speaker.page, ctx.gameId))?.timerVipLock?.price
+    if (!price) throw new Error('the speaker who is not a VIP got no lock with a price')
+    await grantCredits(speaker.page, speaker.userId, price)
+    await speaker.page.getByTestId('speech-vip-lock').click()
+    await expect(speaker.page.getByTestId('speech-vip-gives')).toBeVisible()
+    await speaker.page.getByTestId('speech-vip-lock').click()
+    await expect(speaker.page.getByTestId('speech-vip-now')).toBeVisible()
+    await expect(speaker.page.getByTestId('speech-card')).toHaveAttribute('data-status', 'WAITING')
+
+    // The backend tells the host nothing: the host's card offers 3:00 only after a reload,
+    // and the speaker's card says so.
+    await expect(speaker.page.getByTestId('speech-vip-host-reload')).toBeVisible()
+    await expect(ctx.hostPage.getByTestId('speech-start-180')).toHaveCount(0)
+    await ctx.hostPage.reload()
+    await expect(ctx.hostPage.getByTestId('speech-start-180')).toBeVisible()
+
+    await speaker.page.getByTestId('speech-start-180').click()
+    await waitForTimerOnAllPages([ctx.hostPage, speaker.page], 175_000, 180_500)
     await expect(ctx.hostPage.getByTestId('day-start-vote')).toBeDisabled()
   })
 

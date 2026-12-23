@@ -252,7 +252,7 @@ class PaymentService(
      */
     @Transactional(readOnly = true)
     fun listOrders(userId: String, page: Int): Map<String, Any> {
-        val productNames = productRepository.findAll().associate { it.id to it.name }
+        val products = productRepository.findAll().associateBy { it.id }
         val slice = paymentOrderRepository.findByUserIdAndStatusInOrderByCreatedAtDescIdDesc(
             userId, PaymentOrderStatus.SETTLED, PageRequest.of(page.coerceAtLeast(0), props.ordersPageSize),
         )
@@ -260,7 +260,8 @@ class PaymentService(
         val orders = slice.content.map {
             mapOf(
                 "orderNo" to it.orderNo,
-                "productName" to (productNames[it.productId] ?: ""),
+                "productKey" to (products[it.productId]?.productKey ?: ""),
+                "productName" to (products[it.productId]?.name ?: ""),
                 "credits" to it.credits,
                 "amountCents" to it.amountCents,
                 "currency" to it.currency,

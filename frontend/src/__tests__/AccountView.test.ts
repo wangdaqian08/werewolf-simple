@@ -10,6 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AccountView from '@/views/AccountView.vue'
 import { MOCK_USER_STATS } from '@/mocks/data'
+import { setLocale } from '@/i18n'
 import type { MyPerkActivation, PaymentOrderSummary, Wallet } from '@/types'
 
 const h = vi.hoisted(() => ({
@@ -89,6 +90,7 @@ function perk(
 const ORDERS: PaymentOrderSummary[] = [
   {
     orderNo: 'WW1',
+    productKey: 'test-starter',
     productName: 'Starter Pack',
     credits: 100,
     amountCents: 499,
@@ -98,6 +100,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW2',
+    productKey: 'test-value',
     productName: 'Value Pack',
     credits: 300,
     amountCents: 999,
@@ -107,6 +110,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW3',
+    productKey: 'test-big',
     productName: 'Big Pack',
     credits: 700,
     amountCents: 1999,
@@ -116,6 +120,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW4',
+    productKey: 'test-fail',
     productName: 'Fail Pack',
     credits: 100,
     amountCents: 499,
@@ -125,6 +130,7 @@ const ORDERS: PaymentOrderSummary[] = [
   },
   {
     orderNo: 'WW5',
+    productKey: 'test-euro',
     productName: 'Euro Pack',
     credits: 100,
     amountCents: 999,
@@ -229,6 +235,39 @@ describe('AccountView', () => {
     expect(wrapper.get('[data-testid="my-card-NIGHT1_POISON_IMMUNITY"]').text()).toBe('首夜免毒×2')
   })
 
+  it('perk names come from the locale, not the server text', async () => {
+    // What the database sends (V31 / V50 / E2ePerkSeeder): Simplified Chinese.
+    h.getMyPerksMock.mockResolvedValue([
+      { ...perk('REFUNDED'), perkCode: 'ROLE_PICK_WOLF', perkName: '点将卡·狼人' },
+      { ...perk('ACTIVE'), perkCode: 'ROLE_PICK_GOD', perkName: '点将卡·神' },
+      { ...perk('REFUNDED'), perkCode: 'ROLE_PICK_VILLAGER', perkName: '点将卡·村民' },
+      { ...perk('CONSUMED'), perkCode: 'VOTE_INSIGHT', perkName: '本局VIP' },
+      { ...perk('RETURNED'), perkCode: 'NIGHT1_KNIFE_IMMUNITY', perkName: '首夜免刀' },
+    ])
+    const names = async () => {
+      const { wrapper } = await mountAccount()
+      return {
+        history: wrapper.findAll('[data-testid="perk-row"] .row-name').map((n) => n.text()),
+        mine: wrapper.get('[data-testid="my-card-NIGHT1_IMMUNITY"]').text(),
+      }
+    }
+    expect(await names()).toEqual({
+      history: ['點將卡 · 狼人', '點將卡 · 神', '點將卡 · 村民', '本局VIP', '首夜免刀'],
+      mine: '首夜免死×0',
+    })
+    setLocale('en')
+    expect(await names()).toEqual({
+      history: [
+        'Role card · Wolf',
+        'Role card · God',
+        'Role card · Villager',
+        'VIP this game',
+        'First-night knife immunity',
+      ],
+      mine: 'First-night immunity×0',
+    })
+  })
+
   it('a failed perk count read shows a message; the rest of the page works', async () => {
     h.getInventoryMock.mockRejectedValue(new Error('network'))
     const { wrapper } = await mountAccount()
@@ -287,6 +326,24 @@ describe('AccountView', () => {
     // Other sections are unaffected.
     expect(wrapper.find('[data-testid="perk-row"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="order-row"]').exists()).toBe(true)
+  })
+
+  it('pack names come from the locale by product key, not the server text', async () => {
+    h.listOrdersMock.mockResolvedValue({
+      orders: [
+        { ...ORDERS[0]!, orderNo: 'K1', productKey: 'starter', productName: '入门包' },
+        { ...ORDERS[0]!, orderNo: 'K2', productKey: 'value', productName: '超值包' },
+        { ...ORDERS[0]!, orderNo: 'K3', productKey: 'big', productName: '豪华包' },
+        { ...ORDERS[0]!, orderNo: 'K4', productKey: 'new-pack', productName: '新包' },
+      ],
+      hasMore: false,
+    })
+    const { wrapper } = await mountAccount()
+    const names = () => wrapper.findAll('[data-testid="order-row"] .row-name').map((r) => r.text())
+    expect(names()).toEqual(['入門包', '超值包', '豪華包', '新包'])
+    setLocale('en')
+    await flushPromises()
+    expect(names()).toEqual(['Starter pack', 'Value pack', 'Deluxe pack', '新包'])
   })
 
   it('renders all four order status labels', async () => {
@@ -730,6 +787,7 @@ describe('AccountView help link', () => {
 describe('AccountView self-service refund', () => {
   const base: PaymentOrderSummary = {
     orderNo: 'WW9',
+    productKey: 'value',
     productName: '超值包',
     credits: 330,
     amountCents: 499,

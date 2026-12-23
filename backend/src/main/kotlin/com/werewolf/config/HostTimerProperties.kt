@@ -11,4 +11,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 @ConfigurationProperties(prefix = "werewolf.host-timer")
 data class HostTimerProperties(
     val presetsSeconds: List<Long>,
-)
+    /** The lengths only a VIP speaker may have (see SpeechService); a part of [presetsSeconds]. */
+    val vipPresetsSeconds: List<Long>,
+) {
+    init {
+        require(presetsSeconds.containsAll(vipPresetsSeconds)) { "vip-presets-seconds $vipPresetsSeconds must be in presets-seconds $presetsSeconds" }
+        require((presetsSeconds - vipPresetsSeconds.toSet()).isNotEmpty()) { "presets-seconds $presetsSeconds needs a non-VIP length besides vip-presets-seconds $vipPresetsSeconds" }
+    }
+}

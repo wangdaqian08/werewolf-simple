@@ -192,6 +192,7 @@ export interface MyPerkActivation {
 /** One of the caller's own payment orders (GET /api/payment/orders). */
 export interface PaymentOrderSummary {
   orderNo: string
+  productKey: string
   productName: string
   credits: number
   amountCents: number
@@ -687,6 +688,12 @@ export interface SpeechSeat {
   out: boolean
 }
 
+/** VIP-only countdown lengths a speaker who is not a VIP sees locked, and the price of 本局VIP. */
+export interface VipLock {
+  seconds: number[]
+  price: number
+}
+
 export interface SpeechState {
   stage: SpeechStage
   /** RUNNING / PAUSED follow the timer; read them through speechStatus(). */
@@ -811,7 +818,10 @@ export interface GameState {
   daySkipVoting?: boolean
   events: GameEvent[]
   timer?: TimerState
-  timerPresetsSeconds?: number[] // host countdown presets from backend config
+  /** The countdown lengths I may start now (the VIP ones only for a VIP speaker, and only to that speaker and the host). */
+  timerPresetsSeconds?: number[]
+  /** To the current speaker who is not a VIP: the VIP lengths, locked, and the price of 本局VIP; else null. */
+  timerVipLock?: VipLock | null
   /** The speech card; null/absent outside a speech stage. */
   speech?: SpeechState | null
   roleReveal?: RoleRevealState
@@ -917,12 +927,17 @@ export interface SheriffElectionState {
   speakingOrder: string[] // userIds in order
   // Host-chosen speaking order direction (default ASC); set during SIGNUP
   currentSpeakerId?: string
+  /** Round 2 after a tie: the only candidates still in the race (also the speech order). Null in round 1. */
+  pkCandidates?: string[] | null
   hasPassed?: boolean // true if I chose to pass on signup
   myVote?: string // userId I voted for
   abstained?: boolean
   canVote?: boolean // false if I quit campaign
   allVoted?: boolean // true when every eligible player has voted (host uses this to show Reveal button)
   voteProgress?: { voted: number; total: number } // how many eligible players have voted so far
+  /** VOTING only: who has voted or abstained (ids, never a target) and who may vote this round. */
+  votedPlayerIds?: string[] | null
+  voterIds?: string[] | null
   result?: {
     sheriffId: string
     sheriffNickname: string
@@ -980,9 +995,11 @@ export interface InsightVote {
   /** null = abstained */
   targetUserId: string | null
   votedMe: boolean
+  /** set only when that vote had two rounds (a tie, then a re-vote): 1 or 2 */
+  round?: number | null
 }
 
-/** 投票傾向 (paid): `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
+/** 對局傾向, the vote view of 本局VIP (paid): `votes` (voterUserId -> their public votes) is sent only after the caller has paid. */
 export interface VoteInsight {
   available: boolean
   unlocked: boolean
@@ -1050,13 +1067,14 @@ export interface VotingState {
   dayNumber: number
   phaseDeadline: number // always 0: phases are host-paced
   phaseStarted: number
-  canVote?: boolean // false if dead/spectator/already voted
+  canVote?: boolean // backend: may I vote this round (false if dead, revealed idiot, PK candidate, PK speeches)
   myVote?: string // userId I voted for
   myVoteSkipped?: boolean
   selectedPlayerId?: string
   votedPlayerIds?: string[] // userIds of players who have cast a vote (public, no target revealed)
   votesSubmitted?: number // how many players have cast a vote (shown before reveal)
   totalVoters?: number // total players eligible to vote
+  voterIds?: string[] | null // VOTING / RE_VOTING: who may vote this round (public); null when no vote is open
   pkCandidates?: string[] // RE_VOTING: the tied players; only they can be voted
   tally?: VoteTally[] // per-player vote counts — hidden until tallyRevealed
   abstainVoters?: VoteVoter[]
@@ -1294,6 +1312,8 @@ export interface AbstainVoter {
 
 export interface VoteResultPayload {
   dayNumber: number
+  /** a re-vote followed this round (a tie or no votes) */
+  revote?: boolean
   tally: VoteResultTallyEntry[]
   eliminatedUserId: string | null
   eliminatedNickname: string | null
@@ -1321,6 +1341,8 @@ export interface IdiotRevealPayload {
 
 export interface SheriffResultPayload {
   dayNumber: number
+  /** a re-vote followed this round (a tie or no votes) */
+  revote?: boolean
   tally: VoteResultTallyEntry[]
   winnerUserId: string | null
   winnerNickname: string | null

@@ -26,56 +26,64 @@
             <div v-for="round in rounds" :key="round.day" class="round-block">
               <div class="round-label">{{ $t('day.pill', { n: round.day }) }}</div>
 
-              <!-- Sheriff election (only emitted on the day of the election) -->
-              <div v-if="round.sheriffResult" class="log-section">
+              <!-- Sheriff election (only on the day of the election); a tie adds a second round -->
+              <div v-if="round.sheriffResults.length > 0" class="log-section">
                 <div class="section-title">{{ $t('log.sheriffElection') }}</div>
-                <div v-if="round.sheriffResult.winnerNickname" class="log-row">
-                  <span class="seat-badge">{{
-                    $t('common.seat', { n: round.sheriffResult.winnerSeatIndex })
-                  }}</span>
-                  <span class="log-name">{{ round.sheriffResult.winnerNickname }}</span>
-                  <span class="log-tag tag-gold">{{ $t('log.sheriff') }}</span>
-                </div>
-                <div v-else class="log-row muted">{{ $t('log.noSheriff') }}</div>
-                <!-- Tally — same shape as vote result so players can analyse alliances -->
-                <div v-if="round.sheriffResult.tally.length > 0" class="tally">
+                <div
+                  v-for="(sheriffResult, i) in round.sheriffResults"
+                  :key="i"
+                  data-testid="log-sheriff-round"
+                >
                   <div
-                    v-for="entry in round.sheriffResult.tally"
-                    :key="entry.userId"
-                    class="tally-row"
+                    v-if="round.sheriffResults.length > 1"
+                    class="vote-round"
+                    data-testid="log-round-label"
                   >
-                    <span class="tally-name">{{
-                      $t('common.seatNick', { n: entry.seatIndex, name: entry.nickname })
+                    {{ $t('log.round', { n: i + 1 }) }}
+                  </div>
+                  <div v-if="sheriffResult.winnerNickname" class="log-row">
+                    <span class="seat-badge">{{
+                      $t('common.seat', { n: sheriffResult.winnerSeatIndex })
                     }}</span>
-                    <span class="tally-votes">{{ $t('common.votes', { n: entry.votes }) }}</span>
+                    <span class="log-name">{{ sheriffResult.winnerNickname }}</span>
+                    <span class="log-tag tag-gold">{{ $t('log.sheriff') }}</span>
+                  </div>
+                  <div v-else class="log-row muted">
+                    {{ sheriffResult.revote ? $t('sheriff.tieRound2') : $t('log.noSheriff') }}
+                  </div>
+                  <!-- Tally — same shape as vote result so players can analyse alliances -->
+                  <div v-if="sheriffResult.tally.length > 0" class="tally">
+                    <div v-for="entry in sheriffResult.tally" :key="entry.userId" class="tally-row">
+                      <span class="tally-name">{{
+                        $t('common.seatNick', { n: entry.seatIndex, name: entry.nickname })
+                      }}</span>
+                      <span class="tally-votes">{{ $t('common.votes', { n: entry.votes }) }}</span>
+                      <span class="tally-voters">
+                        {{
+                          $t('common.seatList', {
+                            list: entry.voters
+                              .map((v) => $t('common.seat', { n: v.seatIndex }))
+                              .join($t('common.listSep')),
+                          })
+                        }}
+                      </span>
+                    </div>
+                  </div>
+                  <div v-if="(sheriffResult.abstainCount ?? 0) > 0" class="tally-row tally-abstain">
+                    <span class="tally-name muted">{{ $t('vote.abstain') }}</span>
+                    <span class="tally-votes">{{
+                      $t('common.votes', { n: sheriffResult.abstainCount })
+                    }}</span>
                     <span class="tally-voters">
                       {{
                         $t('common.seatList', {
-                          list: entry.voters
+                          list: (sheriffResult.abstainVoters ?? [])
                             .map((v) => $t('common.seat', { n: v.seatIndex }))
                             .join($t('common.listSep')),
                         })
                       }}
                     </span>
                   </div>
-                </div>
-                <div
-                  v-if="(round.sheriffResult.abstainCount ?? 0) > 0"
-                  class="tally-row tally-abstain"
-                >
-                  <span class="tally-name muted">{{ $t('vote.abstain') }}</span>
-                  <span class="tally-votes">{{
-                    $t('common.votes', { n: round.sheriffResult.abstainCount })
-                  }}</span>
-                  <span class="tally-voters">
-                    {{
-                      $t('common.seatList', {
-                        list: (round.sheriffResult.abstainVoters ?? [])
-                          .map((v) => $t('common.seat', { n: v.seatIndex }))
-                          .join($t('common.listSep')),
-                      })
-                    }}
-                  </span>
                 </div>
               </div>
 
@@ -110,56 +118,64 @@
                 </div>
               </div>
 
-              <!-- Vote result -->
-              <div v-if="round.voteResult" class="log-section">
+              <!-- Vote result; a tie adds a second round (PK) -->
+              <div v-if="round.voteResults.length > 0" class="log-section">
                 <div class="section-title">{{ $t('log.voteResult') }}</div>
-                <div v-if="round.voteResult.eliminatedNickname" class="log-row">
-                  <span class="seat-badge">{{
-                    $t('common.seat', { n: round.voteResult.eliminatedSeatIndex })
-                  }}</span>
-                  <span class="log-name">{{ round.voteResult.eliminatedNickname }}</span>
-                  <span class="log-tag tag-red">{{ $t('log.out') }}</span>
-                </div>
-                <div v-else class="log-row muted">{{ $t('log.noOneOut') }}</div>
-                <!-- Vote breakdown -->
-                <div v-if="round.voteResult.tally.length > 0" class="tally">
+                <div
+                  v-for="(voteResult, i) in round.voteResults"
+                  :key="i"
+                  data-testid="log-vote-round"
+                >
                   <div
-                    v-for="entry in round.voteResult.tally"
-                    :key="entry.userId"
-                    class="tally-row"
+                    v-if="round.voteResults.length > 1"
+                    class="vote-round"
+                    data-testid="log-round-label"
                   >
-                    <span class="tally-name">{{
-                      $t('common.seatNick', { n: entry.seatIndex, name: entry.nickname })
+                    {{ $t('log.round', { n: i + 1 }) }}
+                  </div>
+                  <div v-if="voteResult.eliminatedNickname" class="log-row">
+                    <span class="seat-badge">{{
+                      $t('common.seat', { n: voteResult.eliminatedSeatIndex })
                     }}</span>
-                    <span class="tally-votes">{{ $t('common.votes', { n: entry.votes }) }}</span>
+                    <span class="log-name">{{ voteResult.eliminatedNickname }}</span>
+                    <span class="log-tag tag-red">{{ $t('log.out') }}</span>
+                  </div>
+                  <div v-else class="log-row muted">
+                    {{ voteResult.revote ? $t('sheriff.tieRound2') : $t('log.noOneOut') }}
+                  </div>
+                  <!-- Vote breakdown -->
+                  <div v-if="voteResult.tally.length > 0" class="tally">
+                    <div v-for="entry in voteResult.tally" :key="entry.userId" class="tally-row">
+                      <span class="tally-name">{{
+                        $t('common.seatNick', { n: entry.seatIndex, name: entry.nickname })
+                      }}</span>
+                      <span class="tally-votes">{{ $t('common.votes', { n: entry.votes }) }}</span>
+                      <span class="tally-voters">
+                        {{
+                          $t('common.seatList', {
+                            list: entry.voters
+                              .map((v) => $t('common.seat', { n: v.seatIndex }))
+                              .join($t('common.listSep')),
+                          })
+                        }}
+                      </span>
+                    </div>
+                  </div>
+                  <div v-if="(voteResult.abstainCount ?? 0) > 0" class="tally-row tally-abstain">
+                    <span class="tally-name muted">{{ $t('vote.abstain') }}</span>
+                    <span class="tally-votes">{{
+                      $t('common.votes', { n: voteResult.abstainCount })
+                    }}</span>
                     <span class="tally-voters">
                       {{
                         $t('common.seatList', {
-                          list: entry.voters
+                          list: (voteResult.abstainVoters ?? [])
                             .map((v) => $t('common.seat', { n: v.seatIndex }))
                             .join($t('common.listSep')),
                         })
                       }}
                     </span>
                   </div>
-                </div>
-                <div
-                  v-if="(round.voteResult.abstainCount ?? 0) > 0"
-                  class="tally-row tally-abstain"
-                >
-                  <span class="tally-name muted">{{ $t('vote.abstain') }}</span>
-                  <span class="tally-votes">{{
-                    $t('common.votes', { n: round.voteResult.abstainCount })
-                  }}</span>
-                  <span class="tally-voters">
-                    {{
-                      $t('common.seatList', {
-                        list: (round.voteResult.abstainVoters ?? [])
-                          .map((v) => $t('common.seat', { n: v.seatIndex }))
-                          .join($t('common.listSep')),
-                      })
-                    }}
-                  </span>
                 </div>
               </div>
 
@@ -285,9 +301,9 @@ defineEmits<{ close: [] }>()
 
 interface Round {
   day: number
-  sheriffResult: SheriffResultPayload | null
+  sheriffResults: SheriffResultPayload[] // one per round: a tie adds a re-vote
   deaths: NightDeathPayload[]
-  voteResult: VoteResultPayload | null
+  voteResults: VoteResultPayload[] // one per round: a tie adds a PK re-vote
   hunterShots: HunterShotPayload[]
   charmDeaths: CharmDeathPayload[]
   idiotReveals: IdiotRevealPayload[]
@@ -307,9 +323,9 @@ function buildRounds(entries: ActionLogEntry[]): Round[] {
     if (!map.has(day)) {
       map.set(day, {
         day,
-        sheriffResult: null,
+        sheriffResults: [],
         deaths: [],
-        voteResult: null,
+        voteResults: [],
         hunterShots: [],
         charmDeaths: [],
         idiotReveals: [],
@@ -331,7 +347,7 @@ function buildRounds(entries: ActionLogEntry[]): Round[] {
         getOrCreate(day).deaths.push(payload as NightDeathPayload)
         break
       case 'VOTE_RESULT':
-        getOrCreate(day).voteResult = payload as VoteResultPayload
+        getOrCreate(day).voteResults.push(payload as VoteResultPayload)
         break
       case 'HUNTER_SHOT':
         getOrCreate(day).hunterShots.push(payload as HunterShotPayload)
@@ -343,7 +359,7 @@ function buildRounds(entries: ActionLogEntry[]): Round[] {
         getOrCreate(day).idiotReveals.push(payload as IdiotRevealPayload)
         break
       case 'SHERIFF_RESULT':
-        getOrCreate(day).sheriffResult = payload as SheriffResultPayload
+        getOrCreate(day).sheriffResults.push(payload as SheriffResultPayload)
         break
       case 'SELF_DESTRUCT':
         getOrCreate(day).selfDestructs.push(payload as SelfDestructPayload)
@@ -474,6 +490,13 @@ watch(
 .log-section {
   padding: 8px 12px;
   border-top: 1px solid var(--border-l, #ddd6c6);
+}
+
+.vote-round {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold, #a07830);
+  margin: 6px 0 2px;
 }
 
 .section-title {

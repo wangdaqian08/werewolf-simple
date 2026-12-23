@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component
 
 /**
  * The e2e profile runs on H2 with Flyway disabled, so the perk catalog that
- * V19 (NIGHT1_IMMUNITY), V48 (首夜免刀 / 首夜免毒), V49 (首夜免查) and V31 (role-pick cards, priced by V36) seed in real
+ * V19 (NIGHT1_IMMUNITY), V48 (首夜免刀 / 首夜免毒), V49 (首夜免查), V50 (VOTE_INSIGHT, named by V55) and V31 (role-pick cards, priced by V36) seed in real
  * databases is empty. Mirror those rows here, at production prices, so
  * real-backend specs can buy perks.
  */
@@ -27,7 +27,7 @@ class E2ePerkSeeder(private val perks: PerkRepository) : ApplicationRunner {
             Perk("NIGHT1_KNIFE_IMMUNITY", "首夜免刀", "第一夜狼人的刀杀不死你（与被救无法区分）。没用上的道具留到下一局。", 30),
             Perk("NIGHT1_POISON_IMMUNITY", "首夜免毒", "第一夜女巫的毒杀不死你。没用上的道具留到下一局。", 20),
             Perk("NIGHT1_CHECK_IMMUNITY", "首夜免查", "第一夜预言家查验你时，只会看到\"无法查验\"。拿到狼人也有效。通灵师、石像鬼的查验和机械狼的学习不受影响。没用上的道具留到下一局。", 20),
-            Perk("VOTE_INSIGHT", "投票倾向", "本局内查看每位玩家在已公布投票中投了谁、最常和谁同票，以及谁最针对你。游戏被取消时自动退还积分。", 150),
+            Perk("VOTE_INSIGHT", "本局VIP", "这一局成为VIP：对局倾向 ＋ 超长发言时长。", 150),
             Perk("ROLE_PICK_WOLF", "点将卡·狼人", "发牌时优先进入狼人阵营；想当狼的人多于名额时随机抽签。未如愿或游戏取消，积分在游戏结束时退回。", 30),
             Perk("ROLE_PICK_GOD", "点将卡·神", "发牌时优先成为神职；想当神的人多于名额时随机抽签。未如愿或游戏取消，积分在游戏结束时退回。", 25),
             Perk("ROLE_PICK_MIXED_BLOOD", "点将卡·混血兒", "发牌时优先成为混血兒；想当混血兒的人多于名额时随机抽签。未如愿或游戏取消，积分在游戏结束时退回。", 30),

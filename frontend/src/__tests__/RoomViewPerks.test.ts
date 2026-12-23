@@ -17,6 +17,7 @@ import { gameService } from '@/services/gameService'
 import type { Perk, PerkInventory, Room, RoomPlayer } from '@/types'
 import zh from '@/i18n/locales/zh'
 import en from '@/i18n/locales/en'
+import { setLocale } from '@/i18n'
 
 const h = vi.hoisted(() => {
   const fakeClient = {
@@ -72,12 +73,14 @@ const IMM = 'NIGHT1_IMMUNITY'
 const KNIFE = 'NIGHT1_KNIFE_IMMUNITY'
 const POISON = 'NIGHT1_POISON_IMMUNITY'
 const CHECK = 'NIGHT1_CHECK_IMMUNITY'
+const VIP = 'VOTE_INSIGHT'
 
 const CATALOG: Perk[] = [
   { perkCode: IMM, name: '首夜免死', description: 'knife and poison', priceCredits: 50 },
   { perkCode: KNIFE, name: '首夜免刀', description: 'knife', priceCredits: 30 },
   { perkCode: POISON, name: '首夜免毒', description: 'poison', priceCredits: 20 },
   { perkCode: CHECK, name: '首夜免查', description: 'check', priceCredits: 20 },
+  { perkCode: VIP, name: '本局VIP', description: 'vip', priceCredits: 150 },
 ]
 
 const inv = (owned: Record<string, number> = {}, chosen: string[] = []): PerkInventory => ({
@@ -576,6 +579,45 @@ describe('RoomView perk panel', () => {
     expect(h.choosePerksMock).toHaveBeenCalledWith('1', [])
   })
 
+  it('本局VIP is a tick of its own, on by default, chosen with a first-night card and 免查', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [CHECK]: 1, [VIP]: 1 }))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.get(`[data-testid="perk-opt-${VIP}"]`).attributes('role')).toBe('checkbox')
+    expect(checked(w, VIP)).toBe('true')
+    expect(checked(w, IMM)).toBe('true')
+    expect(w.get(`[data-testid="perk-opt-${VIP}"]`).text()).toContain(
+      '×1 · 對局傾向 ＋ 超長發言時長',
+    )
+
+    // Untick it, tick it again, untick: only its own tick changes.
+    await w.get(`[data-testid="perk-opt-${VIP}"]`).trigger('click')
+    await w.get(`[data-testid="perk-opt-${VIP}"]`).trigger('click')
+    expect(checked(w, VIP)).toBe('true')
+    await w.get(`[data-testid="perk-opt-${VIP}"]`).trigger('click')
+    expect(checked(w, VIP)).toBe('false')
+    expect(checked(w, CHECK)).toBe('true')
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledWith('1', [IMM, CHECK])
+  })
+
+  it('only a 本局VIP card: the sheet shows its tick alone', async () => {
+    const w = await mountGuest()
+    h.getInventoryMock.mockResolvedValue(inv({ [VIP]: 2 }))
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid^="perk-opt-"]').map((o) => o.attributes('data-testid'))).toEqual(
+      [`perk-opt-${VIP}`],
+    )
+    expect(checked(w, VIP)).toBe('true')
+    expect(w.get('[data-testid="perk-sheet"]').text()).not.toContain('另外可加')
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(h.choosePerksMock).toHaveBeenCalledWith('1', [VIP])
+  })
+
   it('ready again after 取消準備: the sheet starts from the earlier choice', async () => {
     const w = await mountGuest()
     // The earlier choice (免毒, no 免查) is still chosen in this room.
@@ -662,6 +704,49 @@ describe('RoomView perk panel', () => {
     await flushPromises()
     expect(h.choosePerksMock).toHaveBeenCalledWith('1', [KNIFE])
     expect(order).toEqual(['choose', 'start'])
+  })
+
+  it('card names and descriptions come from the locale, not the server text', async () => {
+    // What the database sends (V52 / E2ePerkSeeder): Simplified Chinese.
+    h.getPerksMock.mockResolvedValue([
+      {
+        perkCode: IMM,
+        name: '首夜免死',
+        description:
+          '第一夜狼人的刀和女巫的毒都杀不死你（与被救无法区分）。没用上的道具留到下一局。',
+        priceCredits: 50,
+      },
+      {
+        perkCode: CHECK,
+        name: '首夜免查',
+        description: '第一夜预言家查验你时，只会看到"无法查验"。没用上的道具留到下一局。',
+        priceCredits: 20,
+      },
+    ])
+    h.getInventoryMock.mockResolvedValue(inv({ [IMM]: 1, [CHECK]: 1 }))
+    h.choosePerksMock.mockResolvedValue(inv({}, [IMM, CHECK]))
+    const zhPanel = (await mountGuest()).get('[data-testid="perk-panel"]').text()
+    expect(zhPanel).toContain('第一夜狼人的刀和女巫的毒都殺不死你（與被救無法區分）')
+    expect(zhPanel).toContain('只會看到「無法查驗」')
+    expect(zhPanel).not.toMatch(/杀|与|没|预|验|无/)
+
+    setLocale('en')
+    const w = await mountGuest()
+    const enPanel = w.get('[data-testid="perk-panel"]').text()
+    expect(enPanel).toContain('First-night immunity · ◈50')
+    expect(enPanel).toContain('First-night check immunity · ◈20')
+    expect(enPanel).toContain("neither the wolves' knife nor the witch's poison can kill you")
+    expect(enPanel).not.toMatch(/\p{Script=Han}/u)
+    await w.get('[data-testid="ready-btn"]').trigger('click')
+    await flushPromises()
+    expect(w.get(`[data-testid="perk-opt-${IMM}"]`).text()).toContain('First-night immunity')
+    expect(w.get(`[data-testid="perk-opt-${CHECK}"]`).text()).toContain(
+      'First-night check immunity',
+    )
+    await w.get('[data-testid="perk-sheet-confirm"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="perk-using"]').text()).toContain('First-night immunity')
+    expect(w.get('[data-testid="perk-using"]').text()).not.toMatch(/\p{Script=Han}/u)
   })
 
   it("after ready the panel shows this game's cards", async () => {

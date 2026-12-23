@@ -37,6 +37,11 @@ class SpeechFlowIntegrationTest {
     @Autowired lateinit var gamePlayerRepository: GamePlayerRepository
     @Autowired lateinit var jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate
     @Autowired lateinit var events: org.springframework.context.ApplicationEventPublisher
+    @Autowired lateinit var walletService: com.werewolf.service.WalletService
+    @Autowired lateinit var perkRepository: com.werewolf.repository.PerkRepository
+    @Autowired lateinit var gameCanceller: com.werewolf.service.GameCanceller
+    @Autowired lateinit var hostTimerService: com.werewolf.game.timer.HostTimerService
+    @Autowired lateinit var roomRepository: com.werewolf.repository.RoomRepository
 
     private data class TestPlayer(val token: String, val userId: String)
 
@@ -361,5 +366,92 @@ class SpeechFlowIntegrationTest {
         assertThat(action(host.token, gameId, "SPEECH_END").statusCode).isEqualTo(ok)
         expire(gameId, thirdRun)
         assertThat(idx()).isEqualTo(2)
+    }
+
+    // ── The VIP length: 3 minutes only for a speaker who bought 本局VIP (VOTE_INSIGHT) ──
+
+    /** The DB is shared: seed the perk when absent and read its price. */
+    private fun vipPrice(): Int = (perkRepository.findById("VOTE_INSIGHT").orElse(null)
+        ?: perkRepository.save(Perk("VOTE_INSIGHT", "本局VIP", "test", 150))).priceCredits
+
+    private fun buyVip(p: TestPlayer, gameId: Int, price: Int): HttpStatusCode {
+        walletService.credit(p.userId, price, CreditTxType.GAME_REWARD, note = "test-seed")
+        return restTemplate.postForEntity("/api/game/$gameId/vote-insight/unlock", HttpEntity<Void>(headers(p.token)), Map::class.java).statusCode
+    }
+
+    /** Day 2, no sheriff, the host set the order: players[1] speaks first. */
+    private fun vipDay(prefix: String): Pair<Int, List<TestPlayer>> {
+        val (gameId, players) = startGame(prefix)
+        // Perks on, switched after the start so nobody has to choose a card before 準備.
+        val room = roomRepository.findById(gameRepository.findById(gameId).orElseThrow().roomId).orElseThrow()
+        room.config = (room.config ?: GameConfig()).copy(perksAllowed = true)
+        roomRepository.save(room)
+        dayTwo(gameId, sheriff = null)
+        assertThat(setOrder(players[0].token, gameId, players[1], "ASC")).isEqualTo(ok)
+        return gameId to players
+    }
+
+    @Test
+    fun `vip - a 3-minute speech only for a speaker who bought 本局VIP, and the state says so`() {
+        val price = vipPrice()
+        val (gameId, players) = vipDay("SPV")
+        val (host, speaker, other) = Triple(players[0], players[1], players[2])
+
+        // Not a VIP: 1:15 only; the speaker sees 3:00 locked with the price, the host sees no lock.
+        assertThat(state(speaker.token, gameId)).containsEntry("timerPresetsSeconds", listOf(75))
+            .containsEntry("timerVipLock", mapOf("seconds" to listOf(180), "price" to price))
+        assertThat(state(host.token, gameId)).containsEntry("timerPresetsSeconds", listOf(75)).containsEntry("timerVipLock", null)
+        assertThat(start(speaker.token, gameId, 180)).isEqualTo(rejected)
+        assertThat(start(host.token, gameId, 180)).isEqualTo(rejected)
+
+        // Bought between two reads: the next read offers 3:00 to the speaker and the host only.
+        assertThat(buyVip(speaker, gameId, price)).isEqualTo(ok)
+        assertThat(state(speaker.token, gameId)).containsEntry("timerPresetsSeconds", listOf(75, 180)).containsEntry("timerVipLock", null)
+        assertThat(state(host.token, gameId)).containsEntry("timerPresetsSeconds", listOf(75, 180))
+        assertThat(state(other.token, gameId)).containsEntry("timerPresetsSeconds", listOf(75)).containsEntry("timerVipLock", null)
+
+        assertThat(start(speaker.token, gameId, 180)).isEqualTo(ok)
+        @Suppress("UNCHECKED_CAST")
+        assertThat(state(host.token, gameId)["timer"] as Map<String, Any?>).containsEntry("running", true).containsEntry("durationMs", 180_000)
+        hostTimerService.cancel(gameId)
+    }
+
+    @Test
+    fun `vip - the host and the speaker start different lengths at once - one wins`() {
+        val price = vipPrice()
+        val (gameId, players) = vipDay("SPW")
+        val (host, speaker) = players[0] to players[1]
+        assertThat(buyVip(speaker, gameId, price)).isEqualTo(ok)
+
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val a = pool.submit<HttpStatusCode> { gate.await(); start(speaker.token, gameId, 180) }
+        val b = pool.submit<HttpStatusCode> { gate.await(); start(host.token, gameId, 75) }
+        gate.countDown()
+        val (speakerResult, hostResult) = a.get() to b.get()
+        pool.shutdown()
+
+        assertThat(listOf(speakerResult, hostResult).count { it == ok }).isEqualTo(1)
+        @Suppress("UNCHECKED_CAST")
+        val timer = state(host.token, gameId)["timer"] as Map<String, Any?>
+        assertThat(timer).containsEntry("running", true)
+            .containsEntry("durationMs", if (speakerResult == ok) 180_000 else 75_000)
+        hostTimerService.cancel(gameId)
+    }
+
+    @Test
+    fun `vip - a cancelled game refunds the VIP who had a 3-minute speech`() {
+        val price = vipPrice()
+        val (gameId, players) = vipDay("SPX")
+        val speaker = players[1]
+        val before = walletService.balance(speaker.userId)
+        assertThat(buyVip(speaker, gameId, price)).isEqualTo(ok)
+        assertThat(start(speaker.token, gameId, 180)).isEqualTo(ok)
+        assertThat(walletService.balance(speaker.userId)).isEqualTo(before)
+
+        hostTimerService.cancel(gameId)
+        assertThat(gameCanceller.cancel(gameId, "test")).isTrue()
+
+        assertThat(walletService.balance(speaker.userId)).isEqualTo(before + price)
     }
 }

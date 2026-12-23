@@ -162,6 +162,9 @@ export function buildSheriffElectionState(
     canVote: true,
     allVoted: subPhase === 'RESULT',
     voteProgress: subPhase === 'VOTING' ? { voted: 4, total: 9 } : undefined,
+    votedPlayerIds: subPhase === 'VOTING' ? ['u3'] : null,
+    voterIds:
+      subPhase === 'VOTING' ? ['u3', 'u5', 'u6', 'u7', 'u8', 'u9', 'u10', 'u11', 'u12'] : null,
     result:
       subPhase === 'RESULT'
         ? {

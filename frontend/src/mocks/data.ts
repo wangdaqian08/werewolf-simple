@@ -444,7 +444,10 @@ export const MOCK_SHERIFF_VOTING: SheriffElectionState = {
   speakingOrder: ['u2', 'u6'],
   canVote: true,
   allVoted: false,
-  voteProgress: { voted: 0, total: 8 },
+  voteProgress: { voted: 4, total: 8 },
+  // u2 quit in the speech, u6 runs, u4 is dead: six voters, two have voted
+  votedPlayerIds: ['u3', 'u7'],
+  voterIds: ['u1', 'u3', 'u5', 'u7', 'u8', 'u9'],
 }
 
 // Host (u1) quit campaign during SPEECH — canVote=false, allVoted=false
@@ -460,7 +463,9 @@ export const MOCK_SHERIFF_VOTING_HOST_QUIT: SheriffElectionState = {
   speakingOrder: ['u1', 'u2', 'u6'],
   canVote: false,
   allVoted: false,
-  voteProgress: { voted: 1, total: 8 },
+  voteProgress: { voted: 4, total: 8 },
+  votedPlayerIds: ['u3'],
+  voterIds: ['u3', 'u5', 'u7', 'u8', 'u9'],
 }
 
 // u1 (host) is a running candidate in VOTING — tests self-vote prevention
@@ -474,7 +479,9 @@ export const MOCK_SHERIFF_VOTING_WITH_HOST_CANDIDATE: SheriffElectionState = {
   speakingOrder: ['u1', 'u6'],
   canVote: true,
   allVoted: false,
-  voteProgress: { voted: 0, total: 8 },
+  voteProgress: { voted: 2, total: 8 },
+  votedPlayerIds: [],
+  voterIds: ['u2', 'u3', 'u5', 'u7', 'u8', 'u9'],
 }
 
 export const MOCK_SHERIFF_RESULT: SheriffElectionState = {
@@ -547,6 +554,37 @@ export const MOCK_SHERIFF_TIED: SheriffElectionState = {
     sheriffAvatar: undefined,
     tally: MOCK_SHERIFF_RESULT.result!.tally.map((t, i) => (i < 2 ? { ...t, votes: 4 } : t)),
   },
+}
+
+// Round 2 after a tie: Alice (u2) and Tom (u6) tied, Bob (u3) ran but is out of the tie.
+const REVOTE_CANDIDATES: SheriffElectionState['candidates'] = [
+  { userId: 'u2', nickname: 'Alice', avatar: '😊', status: 'RUNNING' },
+  { userId: 'u3', nickname: 'Bob', avatar: '🎭', status: 'RUNNING' },
+  { userId: 'u6', nickname: 'Tom', avatar: '🐯', status: 'RUNNING' },
+]
+
+export const MOCK_SHERIFF_REVOTE_SPEECH: SheriffElectionState = {
+  subPhase: 'SPEECH',
+  timeRemaining: 0,
+  candidates: REVOTE_CANDIDATES,
+  speakingOrder: ['u2', 'u3', 'u6'],
+  pkCandidates: ['u2', 'u6'],
+  currentSpeakerId: 'u2',
+  canVote: true,
+}
+
+export const MOCK_SHERIFF_REVOTE: SheriffElectionState = {
+  subPhase: 'VOTING',
+  timeRemaining: 0,
+  candidates: REVOTE_CANDIDATES,
+  speakingOrder: ['u2', 'u3', 'u6'],
+  pkCandidates: ['u2', 'u6'],
+  canVote: true,
+  allVoted: false,
+  voteProgress: { voted: 3, total: 8 },
+  // u2, u3, u6 still run, u4 is dead: five voters, none has voted yet
+  votedPlayerIds: [],
+  voterIds: ['u1', 'u5', 'u7', 'u8', 'u9'],
 }
 
 // 混血兒 (u1) with Alice (u2, a wolf) as 榜樣.
@@ -993,6 +1031,7 @@ export function makeVotingScenario(
           votedPlayerIds: ['u3', 'u5', 'u7'],
           votesSubmitted: 3,
           totalVoters: 8,
+          voterIds: ['u1', 'u2', 'u3', 'u5', 'u6', 'u7', 'u8', 'u9'],
           tally: MOCK_VOTE_TALLY,
         } satisfies VotingState,
       }
@@ -1002,7 +1041,7 @@ export function makeVotingScenario(
         votingPhase: {
           subPhase: 'VOTING',
           ...commonTiming,
-          canVote: false,
+          canVote: true,
           myVote: 'u6',
           votedPlayerIds: ['u1', 'u3', 'u5', 'u6', 'u7'],
           votesSubmitted: 5,
@@ -1281,6 +1320,71 @@ export const MOCK_ACTION_LOG: ActionLogEntry[] = [
     targetUserId: 'u5',
     createdAt: '2024-01-01T12:00:00Z',
   },
+  // Day 2: a tie, then the PK re-vote — the drawer shows both rounds.
+  {
+    id: 3,
+    eventType: 'VOTE_RESULT',
+    message: JSON.stringify({
+      dayNumber: 2,
+      tally: [
+        {
+          userId: 'u4',
+          nickname: 'Dave',
+          seatIndex: 4,
+          votes: 2,
+          voters: [
+            { userId: 'u1', nickname: 'You', seatIndex: 1 },
+            { userId: 'u2', nickname: 'Bob', seatIndex: 2 },
+          ],
+        },
+        {
+          userId: 'u6',
+          nickname: 'Frank',
+          seatIndex: 6,
+          votes: 2,
+          voters: [
+            { userId: 'u4', nickname: 'Dave', seatIndex: 4 },
+            { userId: 'u7', nickname: 'Grace', seatIndex: 7 },
+          ],
+        },
+      ],
+      eliminatedUserId: null,
+      eliminatedNickname: null,
+      eliminatedSeatIndex: null,
+      abstainCount: 0,
+      abstainVoters: [],
+      revote: true,
+    }),
+    targetUserId: null,
+    createdAt: '2024-01-02T12:00:00Z',
+  },
+  {
+    id: 4,
+    eventType: 'VOTE_RESULT',
+    message: JSON.stringify({
+      dayNumber: 2,
+      tally: [
+        {
+          userId: 'u6',
+          nickname: 'Frank',
+          seatIndex: 6,
+          votes: 3,
+          voters: [
+            { userId: 'u1', nickname: 'You', seatIndex: 1 },
+            { userId: 'u2', nickname: 'Bob', seatIndex: 2 },
+            { userId: 'u7', nickname: 'Grace', seatIndex: 7 },
+          ],
+        },
+      ],
+      eliminatedUserId: 'u6',
+      eliminatedNickname: 'Frank',
+      eliminatedSeatIndex: 6,
+      abstainCount: 0,
+      abstainVoters: [],
+    }),
+    targetUserId: 'u6',
+    createdAt: '2024-01-02T12:05:00Z',
+  },
 ]
 
 // ── Wallet / Perks / Payments (account page) ──────────────────────────────────
@@ -1373,7 +1477,7 @@ export const MOCK_MY_PERKS: MyPerkActivation[] = [
   },
 ]
 
-// GET /perks: the room catalog, strongest first-night card first (V52 descriptions).
+// GET /perks: the room catalog, strongest first-night card first, 本局VIP last (V52 / V55 descriptions).
 export const MOCK_PERK_CATALOG: Perk[] = [
   {
     perkCode: 'NIGHT1_IMMUNITY',
@@ -1399,6 +1503,12 @@ export const MOCK_PERK_CATALOG: Perk[] = [
     description:
       '第一夜预言家查验你时，只会看到"无法查验"。拿到狼人也有效。通灵师、石像鬼的查验和机械狼的学习不受影响。没用上的道具留到下一局。',
     priceCredits: 20,
+  },
+  {
+    perkCode: 'VOTE_INSIGHT',
+    name: '本局VIP',
+    description: '这一局成为VIP：对局倾向 ＋ 超长发言时长。',
+    priceCredits: 150,
   },
 ]
 
@@ -1426,6 +1536,7 @@ export const MOCK_PRODUCTS: CreditProduct[] = [
 export const MOCK_PAYMENT_ORDERS: PaymentOrderSummary[] = [
   {
     orderNo: 'WW20260610001',
+    productKey: 'big',
     productName: '豪华包',
     credits: 800,
     amountCents: 999,
@@ -1756,7 +1867,7 @@ export const MOCK_HELP_FACTS: HelpFacts = {
     { perkCode: 'ROLE_PICK_GOD', name: '点将卡·神', priceCredits: 25 },
     { perkCode: 'ROLE_PICK_WOLF', name: '点将卡·狼人', priceCredits: 30 },
     { perkCode: 'ROLE_PICK_MIXED_BLOOD', name: '点将卡·混血儿', priceCredits: 30 },
-    { perkCode: 'VOTE_INSIGHT', name: '投票倾向', priceCredits: 150 },
+    { perkCode: 'VOTE_INSIGHT', name: '本局VIP', priceCredits: 150 },
   ],
   rewards: MOCK_REWARD_RULES,
   refund: { days: 14, windowDays: 30, maxPerWindow: 1 },

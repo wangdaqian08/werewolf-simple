@@ -557,6 +557,9 @@ class GameService(
                 "votedPlayerIds" to votes.map { it.voterUserId },
                 "votesSubmitted" to votes.size,
                 "totalVoters" to players.count { it.alive && it.canVote && it.userId !in pk },
+                // Public: who may vote in the open vote (ids only). Null while no vote is open.
+                "voterIds" to if (game.subPhase in setOf(VotingSubPhase.VOTING.name, VotingSubPhase.RE_VOTING.name))
+                    players.filter { it.alive && it.canVote && it.userId !in pk }.map { it.userId } else null,
                 "tally" to tallyList,
                 "abstainVoters" to abstainVoters,
                 "tallyRevealed" to tallyRevealed,
@@ -595,10 +598,11 @@ class GameService(
 
         val timerSnapshot = hostTimerService.snapshot(gameId)
         // Public: the speech card (who speaks, the order, who sets it). Null outside a speech stage.
-        val speech = room?.let {
+        val speechContext = room?.let {
             val election = if (game.phase == GamePhase.SHERIFF_ELECTION) sheriffElectionRepository.findByGameId(gameId).orElse(null) else null
-            speechService.buildState(GameContext(game, it, players, election = election), ::displayNameFor)
+            GameContext(game, it, players, election = election)
         }
+        val speech = speechContext?.let { speechService.buildState(it, ::displayNameFor) }
         return mapOf(
             "gameId" to gameId,
             "hostId" to game.hostUserId,
@@ -609,7 +613,6 @@ class GameService(
                 "paused"      to timerSnapshot.paused,
             ),
             "speech" to speech,
-            "timerPresetsSeconds" to hostTimerService.presetsSeconds,
             "phase" to game.phase.name,
             "subPhase" to game.subPhase,
             "dayNumber" to game.dayNumber,
@@ -708,6 +711,7 @@ class GameService(
                     mapOf("mentorSeatIndex" to players.find { it.userId == p.mentorUserId }?.seatIndex)
                 else emptyMap()
             },
-        )
+        // Private: the lengths this caller may start now; the lock only for a speaker who is not a VIP.
+        ) + speechService.startLengths(speechContext, requestingUserId)
     }
 }

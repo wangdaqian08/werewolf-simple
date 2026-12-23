@@ -110,8 +110,15 @@
       <section v-if="myCards.length" class="result-perks" data-testid="result-perks">
         <b class="result-perks-title">{{ $t('result.perks') }}</b>
         <div v-for="(c, i) in myCards" :key="i" data-testid="result-perk">
-          {{ c.perkName }}：<span :class="c.status === 'CONSUMED' ? 'perk-used' : 'perk-back'">{{
-            $t(c.status === 'CONSUMED' ? 'result.perkUsed' : 'result.perkBack')
+          {{ $t('result.perkLine', { name: perkName(c.perkCode, c.perkName) })
+          }}<span :class="c.status === 'CONSUMED' ? 'perk-used' : 'perk-back'">{{
+            $t(
+              c.status !== 'CONSUMED'
+                ? 'result.perkBack'
+                : c.perkCode === VIP
+                  ? 'result.vipUsed'
+                  : 'result.perkUsed',
+            )
           }}</span>
         </div>
       </section>
@@ -134,18 +141,21 @@ import { walletService } from '@/services/walletService'
 import type { GamePlayer, MyPerkActivation } from '@/types'
 import TaskLine from '@/components/TaskLine.vue'
 import { isWolfRole, roleName } from '@/utils/roleDefinitions.ts'
+import { perkName } from '@/utils/perkText'
 
 const route = useRoute()
 const router = useRouter()
 const gameStore = useGameStore()
 const userStore = useUserStore()
 
-// 本局道具: my cards bound to this game (not 点将卡 / 投票倾向), read from the server by game id.
+// 本局道具: my cards bound to this game (not 点将卡), read from the server by game id.
+const VIP = 'VOTE_INSIGHT'
 const CARD_CODES = [
   'NIGHT1_IMMUNITY',
   'NIGHT1_KNIFE_IMMUNITY',
   'NIGHT1_POISON_IMMUNITY',
   'NIGHT1_CHECK_IMMUNITY',
+  VIP,
 ]
 const myCards = ref<MyPerkActivation[]>([])
 
@@ -155,7 +165,11 @@ onMounted(async () => {
     walletService
       .getGamePerks(gameId)
       .then((rows) => {
-        myCards.value = rows.filter((r) => CARD_CODES.includes(r.perkCode))
+        // A 本局VIP bought during a cancelled game was paid back in coins: no card line for it.
+        myCards.value = rows.filter(
+          (r) =>
+            CARD_CODES.includes(r.perkCode) && !(r.perkCode === VIP && r.status === 'REFUNDED'),
+        )
       })
       .catch(() => {
         /* no block; the rest of the page works */

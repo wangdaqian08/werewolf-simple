@@ -36,6 +36,7 @@ class GameServiceStateTimerTest {
     @Mock lateinit var eliminationHistoryRepository: EliminationHistoryRepository
     @Mock lateinit var audioReplayCache: AudioReplayCache
     @Mock lateinit var hostTimerService: HostTimerService
+    @Mock lateinit var speechService: com.werewolf.game.speech.SpeechService
 
     private lateinit var gameService: GameService
 
@@ -50,7 +51,7 @@ class GameServiceStateTimerTest {
             stompPublisher, nightOrchestrator, userRepository, sheriffService,
             nightPhaseRepository, voteRepository, eliminationHistoryRepository,
             audioReplayCache, hostTimerService,
-            mock(), mock(), mock(), mock(), mock(),
+            mock(), mock(), mock(), speechService, mock(),
         )
     }
 
@@ -112,7 +113,7 @@ class GameServiceStateTimerTest {
         assertThat(timer["running"]).isEqualTo(true)
     }
     @Test
-    fun `getGameState exposes the host timer presets from the backend config`() {
+    fun `getGameState exposes the lengths this caller may start and the VIP lock from the speech service`() {
         val players = listOf(player(hostId, 0))
         whenever(gameRepository.findById(gameId)).thenReturn(Optional.of(game()))
         whenever(roomRepository.findById(1)).thenReturn(Optional.of(room()))
@@ -121,11 +122,13 @@ class GameServiceStateTimerTest {
         whenever(roomPlayerRepository.findByRoomId(1)).thenReturn(emptyList())
         whenever(audioReplayCache.snapshot(gameId)).thenReturn(emptyList())
         whenever(hostTimerService.snapshot(gameId)).thenReturn(TimerSnapshot(0L, 0L, false))
-        whenever(hostTimerService.presetsSeconds).thenReturn(listOf(75L, 180L))
+        whenever(speechService.startLengths(org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.eq(hostId)))
+            .thenReturn(mapOf("timerPresetsSeconds" to listOf(75L), "timerVipLock" to com.werewolf.game.speech.VipLock(listOf(180L), 150)))
 
         val result = gameService.getGameState(gameId, hostId)
 
-        assertThat(result["timerPresetsSeconds"]).isEqualTo(listOf(75L, 180L))
+        assertThat(result["timerPresetsSeconds"]).isEqualTo(listOf(75L))
+        assertThat(result["timerVipLock"]).isEqualTo(com.werewolf.game.speech.VipLock(listOf(180L), 150))
     }
 
 }

@@ -6,16 +6,25 @@ import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.LocalDateTime
 
 /**
- * 投票倾向: for one game, shows the buyer every public vote of each player, who votes with whom,
- * and who voted to exile the buyer most. Only votes that are already public.
+ * 本局VIP (was 投票倾向): bought for one game, it makes the buyer a VIP of that game. A VIP gets two
+ * things: the 对局倾向 — every public vote of each player, who votes with whom, and who voted to
+ * exile the buyer most (only votes that are already public) — and the VIP speech lengths
+ * (werewolf.host-timer.vip-presets-seconds, checked in SpeechService).
  */
 const val PERK_VOTE_INSIGHT = "VOTE_INSIGHT"
 
-/** One public vote of a player: [targetUserId] null = abstained. */
-data class InsightVote(val context: VoteContext, val dayNumber: Int, val targetUserId: String?, val votedMe: Boolean)
+/**
+ * One public vote of a player: [targetUserId] null = abstained. [round] is set only when that vote
+ * had two rounds (a tie, then a re-vote): 1 = the first round, 2 = the re-vote.
+ */
+data class InsightVote(val context: VoteContext, val dayNumber: Int, val targetUserId: String?, val votedMe: Boolean, val round: Int? = null)
+
+/** One public ballot, from the votes table or, for a round a re-vote replaced, from its log entry. */
+private data class Ballot(val context: VoteContext, val dayNumber: Int, val round: Int?, val voterUserId: String, val targetUserId: String?)
 
 /** [userId] voted for the same player as the voter in [rounds] public votes. */
 data class InsightAlly(val userId: String, val rounds: Int)
@@ -54,9 +63,11 @@ class VoteInsightService(
     private val sheriffElectionRepository: SheriffElectionRepository,
     private val walletService: WalletService,
     private val creditTransactionRepository: CreditTransactionRepository,
+    private val gameEventRepository: GameEventRepository,
     private val jdbc: JdbcClient,
 ) {
     private val log = LoggerFactory.getLogger(VoteInsightService::class.java)
+    private val mapper = jacksonObjectMapper()
 
     fun view(gameId: Int, userId: String): VoteInsightView {
         val game = playerGame(gameId, userId)
@@ -65,15 +76,15 @@ class VoteInsightService(
         val perk = perkFor(game)
         if (perk == null && !owned) return VoteInsightView(available = false, unlocked = false, price = null, rounds = 0)
         val public = publicVotes(game)
-        val rounds = public.distinctBy { it.voteContext to it.dayNumber }.size
+        val rounds = public.distinctBy { Triple(it.context, it.dayNumber, it.round) }.size
         if (!owned) return VoteInsightView(true, unlocked = false, price = perk?.priceCredits, rounds = rounds)
         val seat = gamePlayerRepository.findByGameId(gameId).associate { it.userId to it.seatIndex }
         return VoteInsightView(
             available = true, unlocked = true, price = perk?.priceCredits, rounds = rounds,
             votes = public.filter { it.voterUserId != userId }
-                .groupBy({ it.voterUserId }) { InsightVote(it.voteContext, it.dayNumber, it.targetUserId, it.targetUserId == userId) },
+                .groupBy({ it.voterUserId }) { InsightVote(it.context, it.dayNumber, it.targetUserId, it.targetUserId == userId, it.round) },
             allies = allies(public, seat).filterKeys { it != userId },
-            threats = public.filter { it.voteContext == VoteContext.ELIMINATION && it.targetUserId == userId }
+            threats = public.filter { it.context == VoteContext.ELIMINATION && it.targetUserId == userId }
                 .groupingBy { it.voterUserId }.eachCount()
                 .map { InsightThreat(it.key, it.value) }
                 .sortedWith(compareByDescending<InsightThreat> { it.count }.thenBy { seat[it.userId] })
@@ -112,6 +123,25 @@ class VoteInsightService(
             throw e
         }
     }
+
+    /**
+     * VIP for this game: paid for 本局VIP and not refunded — the fact [view] calls unlocked. It only
+     * reads (a payment whose purchase row was lost counts), so it is safe inside a game action.
+     */
+    fun isVip(game: Game, userId: String): Boolean {
+        val gameId = game.gameId ?: error("game has no id")
+        val row = purchaseRow(gameId, userId)
+            ?: return creditTransactionRepository
+                .findFirstByUserIdAndGameIdAndTypeAndNote(userId, gameId, CreditTxType.PERK_SPEND, PERK_VOTE_INSIGHT) != null
+        return row.status == PerkActivationStatus.ACTIVE || row.status == PerkActivationStatus.CONSUMED
+    }
+
+    /** [userId] paid for 本局VIP during game [gameId] (not with a card chosen in the room). */
+    fun paidInGame(gameId: Int?, userId: String): Boolean = gameId != null && creditTransactionRepository
+        .findFirstByUserIdAndGameIdAndTypeAndNote(userId, gameId, CreditTxType.PERK_SPEND, PERK_VOTE_INSIGHT) != null
+
+    /** The price to become a VIP in this game now, or null when 本局VIP is not on sale here (perks off). */
+    fun price(game: Game): Int? = perkFor(game)?.priceCredits
 
     /** Before a game is settled: write the purchase row of every payment that has none, so settlement sees it. */
     fun recordPaidPurchases(gameId: Int) {
@@ -175,10 +205,10 @@ class VoteInsightService(
     }
 
     /** Per voter: the players who chose the same target in the most public votes. An abstention matches no one. */
-    private fun allies(public: List<Vote>, seat: Map<String, Int>): Map<String, List<InsightAlly>> {
+    private fun allies(public: List<Ballot>, seat: Map<String, Int>): Map<String, List<InsightAlly>> {
         val together = mutableMapOf<Pair<String, String>, Int>()
         public.filter { it.targetUserId != null }
-            .groupBy { Triple(it.voteContext, it.dayNumber, it.targetUserId) }.values
+            .groupBy { listOf(it.context, it.dayNumber, it.round, it.targetUserId) }.values
             .forEach { same -> same.forEach { a -> same.forEach { b -> if (a !== b) together.merge(a.voterUserId to b.voterUserId, 1, Int::plus) } } }
         return together.entries.groupBy({ it.key.first }) { InsightAlly(it.key.second, it.value) }
             .mapValues { (_, list) ->
@@ -189,17 +219,33 @@ class VoteInsightService(
     /**
      * Only votes every player has already seen, oldest first: the exile votes of earlier days, and
      * the sheriff election once its result was shown (an election cut short, e.g. by a
-     * self-destruct, never shows its votes).
+     * self-destruct, never shows its votes). A vote with two rounds shows both: the first round's
+     * rows are deleted when the re-vote opens, so they come from its log entry (ActionLogService).
      */
-    private fun publicVotes(game: Game): List<Vote> {
+    private fun publicVotes(game: Game): List<Ballot> {
         val gameId = game.gameId ?: error("game has no id")
         val shown = sheriffElectionRepository.findByGameId(gameId).orElse(null)?.subPhase
             .let { it == ElectionSubPhase.RESULT || it == ElectionSubPhase.TIED }
-        val sheriff = if (!shown) emptyList()
-        else voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.SHERIFF_ELECTION)
-        val exile = voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.ELIMINATION)
-            .filter { it.dayNumber < game.dayNumber }
-        return (sheriff + exile)
-            .sortedWith(compareBy({ it.dayNumber }, { it.voteContext != VoteContext.SHERIFF_ELECTION }))
+        fun public(context: VoteContext, day: Int) =
+            if (context == VoteContext.SHERIFF_ELECTION) shown else day < game.dayNumber
+        val firstRounds = gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId)
+            .filter { it.eventType == "SHERIFF_RESULT" || it.eventType == "VOTE_RESULT" }
+            .flatMap { e ->
+                val p = mapper.readValue(e.message, Map::class.java)
+                if (p["revote"] != true) return@flatMap emptyList()
+                val context = if (e.eventType == "SHERIFF_RESULT") VoteContext.SHERIFF_ELECTION else VoteContext.ELIMINATION
+                val day = (p["dayNumber"] as Number).toInt()
+                (p["ballots"] as List<*>).map { b ->
+                    val ballot = b as Map<*, *>
+                    Ballot(context, day, 1, ballot["voterUserId"] as String, ballot["targetUserId"] as String?)
+                }
+            }
+        val tied = firstRounds.map { it.context to it.dayNumber }.toSet()
+        val lastRounds = (voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.SHERIFF_ELECTION) +
+            voteRepository.findByGameIdAndVoteContext(gameId, VoteContext.ELIMINATION))
+            .map { Ballot(it.voteContext, it.dayNumber, if (it.voteContext to it.dayNumber in tied) 2 else null, it.voterUserId, it.targetUserId) }
+        return (firstRounds + lastRounds)
+            .filter { public(it.context, it.dayNumber) }
+            .sortedWith(compareBy({ it.dayNumber }, { it.context != VoteContext.SHERIFF_ELECTION }, { it.round ?: 0 }))
     }
 }

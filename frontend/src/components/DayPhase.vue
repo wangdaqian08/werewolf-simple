@@ -11,6 +11,7 @@
       :speech="speech"
       :timer="timer ?? null"
       :presets="timerPresets"
+      :vip-lock="timerVipLock"
       :my-user-id="myUserId"
       :is-host="isHost"
       :can-choose="choosing"
@@ -551,6 +552,7 @@ import type {
   TimerState,
   RoleHistory as RoleHistoryData,
   MyTask,
+  VipLock,
 } from '@/types'
 import PlayerSlot from '@/components/PlayerSlot.vue'
 import RoleCardSheet from '@/components/RoleCardSheet.vue'
@@ -576,6 +578,7 @@ const props = defineProps<{
   mentor?: { userId: string; seatIndex: number; nickname: string } | null
   wolfTeammates?: string[]
   timerPresets?: number[]
+  timerVipLock?: VipLock | null
   myRole?: PlayerRole
   isAlive?: boolean
   daySkipVoting?: boolean

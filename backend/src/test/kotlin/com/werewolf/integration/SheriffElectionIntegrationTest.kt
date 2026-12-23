@@ -252,7 +252,7 @@ class SheriffElectionIntegrationTest {
     // ── Test 2: Tie then appoint ──────────────────────────────────────────────
 
     @Test
-    fun `sheriff election - tied vote, host appoints, sheriffUserId is set`() {
+    fun `sheriff election - tied vote, tied again in the re-vote, host appoints, sheriffUserId is set`() {
         val (host, g1, g2, g3, g4, g5, roomId) = setupSheriffRoom("SE2")
         val allPlayers = listOf(host, g1, g2, g3, g4, g5)
         val gameId = startGameAndOpenSheriffElection(host, allPlayers, roomId)
@@ -289,7 +289,16 @@ class SheriffElectionIntegrationTest {
         assertThat(action(g4.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
         assertThat(action(g5.token, gameId, "SHERIFF_VOTE", g2.userId).statusCode).isEqualTo(HttpStatus.OK)
 
-        // TIED: host reveals result
+        // First tie: the tied candidates speak again, then the same voters vote again.
+        assertThat(action(host.token, gameId, "SHERIFF_REVEAL_RESULT").statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(sheriffElectionRepository.findByGameId(gameId).orElseThrow().subPhase).isEqualTo(ElectionSubPhase.SPEECH)
+        advanceSpeechUntilVoting(host.token, gameId)
+        assertThat(action(host.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(g3.token, gameId, "SHERIFF_VOTE", g2.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(g4.token, gameId, "SHERIFF_VOTE", g1.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(g5.token, gameId, "SHERIFF_VOTE", g2.userId).statusCode).isEqualTo(HttpStatus.OK)
+
+        // TIED again: host reveals result
         assertThat(action(host.token, gameId, "SHERIFF_REVEAL_RESULT").statusCode).isEqualTo(HttpStatus.OK)
         val tiedElection = sheriffElectionRepository.findByGameId(gameId).orElseThrow()
         assertThat(tiedElection.subPhase).isEqualTo(ElectionSubPhase.TIED)
@@ -412,5 +421,32 @@ class SheriffElectionIntegrationTest {
         ).isEqualTo(HttpStatus.BAD_REQUEST)
         // Speeches run straight away.
         assertThat(endSpeech(r.host.token, gameId).statusCode).isEqualTo(HttpStatus.OK)
+    }
+
+    private fun sheriffState(token: String, gameId: Int): Map<*, *> =
+        restTemplate.exchange("/api/game/$gameId/state", org.springframework.http.HttpMethod.GET, HttpEntity<Unit>(headers(token)), Map::class.java)
+            .body!!["sheriffElection"] as Map<*, *>
+
+    @Test
+    fun `sheriff vote status - every player sees who has voted and who may vote, never a target`() {
+        val r = setupSheriffRoom("SVS")
+        val gameId = startGameAndOpenSheriffElection(r.host, listOf(r.host, r.g1, r.g2, r.g3, r.g4, r.g5), r.roomId)
+        listOf(r.g1, r.g2).forEach { assertThat(action(it.token, gameId, "SHERIFF_CAMPAIGN").statusCode).isEqualTo(HttpStatus.OK) }
+        listOf(r.host, r.g3, r.g4, r.g5).forEach { assertThat(action(it.token, gameId, "SHERIFF_PASS").statusCode).isEqualTo(HttpStatus.OK) }
+        advanceSpeechUntilVoting(r.host.token, gameId)
+
+        assertThat(action(r.host.token, gameId, "SHERIFF_VOTE", r.g1.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(action(r.g3.token, gameId, "SHERIFF_ABSTAIN").statusCode).isEqualTo(HttpStatus.OK)
+
+        // A voter who has not voted, a candidate and the host all see the same status.
+        for (viewer in listOf(r.g4, r.g1, r.host)) {
+            val st = sheriffState(viewer.token, gameId)
+            assertThat(st["votedPlayerIds"] as List<*>).containsExactlyInAnyOrder(r.host.userId, r.g3.userId)
+            assertThat(st["voterIds"] as List<*>).containsExactlyInAnyOrder(r.host.userId, r.g3.userId, r.g4.userId, r.g5.userId)
+        }
+        // The host changes the vote to the other candidate: another player's page cannot tell.
+        val before = sheriffState(r.g4.token, gameId)
+        assertThat(action(r.host.token, gameId, "SHERIFF_VOTE", r.g2.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(sheriffState(r.g4.token, gameId)).isEqualTo(before)
     }
 }

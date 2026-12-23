@@ -92,6 +92,8 @@ werewolf:
     create-retry-delay-ms: 20
   host-timer:
     presets-seconds: [75, 180]
+    # Lengths only a VIP speaker (bought 本局VIP, perk VOTE_INSIGHT, for this game) may have; each one is also in presets-seconds
+    vip-presets-seconds: [180]
   # Game-end credit rewards (see RewardSettlementService)
   rewards:
     win-bonus: 20

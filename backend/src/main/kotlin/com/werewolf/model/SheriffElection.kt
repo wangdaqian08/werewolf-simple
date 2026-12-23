@@ -30,6 +30,11 @@ class SheriffElection(
     @Column(name = "current_speaker_idx", nullable = false)
     var currentSpeakerIdx: Int = 0,
 
+    // Round 2 (after a tie): comma-separated userIds of the re-vote's candidates in seat order,
+    // also its speech order. Null in round 1. speakingOrder keeps the round-1 order.
+    @Column(name = "pk_candidate_user_ids", columnDefinition = "TEXT")
+    var pkCandidateUserIds: String? = null,
+
     @Column(name = "elected_sheriff_user_id", length = 128)
     var electedSheriffUserId: String? = null,
 
@@ -44,3 +49,10 @@ class SheriffElection(
         require(gameId > 0) { "gameId must be a valid ID, got $gameId" }
     }
 }
+
+/** The re-vote's candidates (round 2), or empty in round 1. */
+fun SheriffElection.pkCandidates(): List<String> = pkCandidateUserIds?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+
+/** Who speaks now, in order: the campaign order in round 1, the tied candidates in round 2. */
+fun SheriffElection.currentSpeechOrder(): List<String> =
+    (pkCandidateUserIds ?: speakingOrder)?.split(",")?.filter { it.isNotBlank() }.orEmpty()

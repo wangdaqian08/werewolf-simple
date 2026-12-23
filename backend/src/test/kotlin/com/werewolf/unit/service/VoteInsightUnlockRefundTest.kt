@@ -32,7 +32,7 @@ import org.springframework.dao.QueryTimeoutException
 import java.util.Optional
 
 /**
- * The purchase of 投票倾向, step by step. The payment (wallet debit + its ledger row, one
+ * The purchase of 本局VIP, step by step. The payment (wallet debit + its ledger row, one
  * database transaction inside WalletService) is the purchase. The perk_activations row is
  * written after it and can always be written again from the ledger, so nothing is ever paid back
  * here and nothing is lost when a step fails.
@@ -68,7 +68,7 @@ class VoteInsightUnlockRefundTest {
             on { findById(PERK_VOTE_INSIGHT) } doReturn Optional.of(Perk(PERK_VOTE_INSIGHT, "n", "d", 150))
         }
         return VoteInsightService(
-            perks, activations, games, players, mock(), mock(), mock(), wallet, ledger,
+            perks, activations, games, players, mock(), mock(), mock(), wallet, ledger, mock(),
             mock(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS),
         )
     }

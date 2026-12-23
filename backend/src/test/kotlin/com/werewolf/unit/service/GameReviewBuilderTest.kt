@@ -338,6 +338,17 @@ class GameReviewBuilderTest {
     }
 
     @Test
+    fun `a tied sheriff election is round 1 with no result, then round 2`() {
+        val review = build(board(), listOf(night(1)), listOf(
+            sheriffResult(1, mapOf("seer" to listOf("w1"), "v" to listOf("guard")), winner = null),
+            sheriffResult(1, mapOf("seer" to listOf("w1", "guard")), winner = "seer"),
+        ))
+
+        assertThat(votes(review, 1).map { Triple(it.round, it.result?.userId, it.appointed) })
+            .containsExactly(Triple(1, null, false), Triple(2, "seer", false))
+    }
+
+    @Test
     fun `2+ wolves all voting for the same good player is 冲票`() {
         val review = build(board(), listOf(night(1)), listOf(
             voteResult(1, mapOf("seer" to listOf("w1", "w2", "king", "v")), eliminated = "seer"),
