@@ -220,11 +220,12 @@ export function useAudioService() {
     // A night that ends the game sends GameOver 2 s after its last close-eyes cue (2.0–2.4 s
     // long, often started late): let it play to its end on the result page. The route, not the
     // phase: the GameOver event moves there before the state says GAME_OVER. A cue parked for
-    // a tap is dropped, or the first tap on the result page would play it.
+    // a tap is dropped, or the first tap on the result page would play it. BGM stops first:
+    // BGM that waits for a tap (iOS refuses its start) also counts as blocked.
+    audioService.stopBgm()
     if (router.currentRoute.value.name !== 'result' || audioService.isAudioBlocked()) {
       audioService.stopAll()
     }
-    audioService.stopBgm()
     unsubscribeMute()
   })
 

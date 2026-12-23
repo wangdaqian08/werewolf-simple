@@ -410,13 +410,13 @@ Links:
 
 ## Leaving the game page: the last cue — `frontend/src/composables/useAudioService.ts` (`onUnmounted`)
 
-Rule: when the game page goes away to the result page (only the end of the game goes there), the narration that is playing plays to its end; any other way out stops all narration; a cue still waiting for a tap is dropped, never played later.
+Rule: when the game page goes away to the result page (only the end of the game goes there), the narration that is playing, and any cue queued behind it, plays to its end; any other way out stops all narration; a cue still waiting for a tap is dropped, never played later; background music that waits for a tap is dropped and does not count as a waiting cue.
 
 Lifecycle that matters: `GameView` calls `useAudioService` once and unmounts when it pushes `/result` (the `GameOver` STOMP event, the `GAME_OVER` phase watch, or a mount on a finished game) or when the player leaves. The `GameOver` event pushes before any state fetch, so at unmount the phase can still be `NIGHT`. A night that ends the game sends its last close-eyes cue (files 2.04–2.35 s) `audioCooldownMs` (2000 ms in production) before `GameOver`, and that cue can start up to ~0.8 s late, queued behind the open-eyes cue.
 
 Links:
 
-- `GameView.vue` GAME_OVER watch → `/result`; `ResultView.vue` plays no audio; BGM still stops on unmount (`stopBgm`).
+- `GameView.vue` GAME_OVER watch → `/result`; `ResultView.vue` plays no audio; BGM still stops on unmount (`stopBgm`), before the check: `audioService.isAudioBlocked()` is also true while only the BGM start waits for a tap (iOS refuses a start that comes from a server push; the element is new each night), and `stopBgm` clears that.
 - `audioService.stopAll()` (its comment's "game ends mid-narration" case): a cue that plays to its end fires `onended`, so the queue does not stick; a cue that never ends is cleared by the 15 s stuck-queue self-heal at the next game's first cue.
 - Backend `NightOrchestrator` (close-eyes → `audioCooldownMs` → `resolveNightKills` → `GameOver`): unchanged, so the pace of the night does not change.
 
@@ -426,8 +426,9 @@ Links:
 | slow | The last cue started late and `GameOver` comes while it plays | It plays to its end on the result page | `frontend/e2e/real/werewolf-win.spec.ts › 2. Play rounds until werewolf wins, verify result screen` |
 | order | The `GameOver` event moves the page to `/result` before the game state says `GAME_OVER` | The cue still plays to its end: the rule reads the route, not the phase | `FE/useAudioServiceGameEnd.test.ts › the GameOver event moves to the result page before the state says GAME_OVER: the cue still finishes` |
 | teardown | The game ends; the page goes to `/result` while a cue plays | The cue plays to its end; BGM stops | `FE/useAudioServiceGameEnd.test.ts › a game that ended lets the playing cue finish after the page goes away` |
-| two-at-once | Two game pages | Not possible | N/A — one `GameView` per tab; each tab has its own audio service |
+| two-at-once | The next game's first cue arrives while the last cue of the ended game still plays | The new cue is added behind it; the two never overlap | `FE/useAudioService.test.ts › high-priority sequence (>=10) APPENDS when queue still has role-owned audio in flight` |
 | wrong-caller | The player leaves a running game | All narration stops | `FE/useAudioServiceGameEnd.test.ts › leaving a game that is still running stops all narration` |
+| wrong-caller | The game ends while a cue plays and only the night background music waits for a tap (the phone refused its start) | The cue plays to its end; the waiting music is dropped | `FE/useAudioServiceGameEndBgm.test.ts › a game that ended while only the background music waits for a tap lets the playing cue finish` |
 | wrong-caller | The game ends while the cue waits for a tap (autoplay blocked) | The cue is dropped; a tap on the result page plays nothing | `FE/useAudioServiceGameEnd.test.ts › a game that ended with its cue still waiting for a tap drops the cue` |
 
 ## Leaving a room or game for Stripe — `frontend/src/composables/useNavigationGuard.ts` (one-shot bypass)
