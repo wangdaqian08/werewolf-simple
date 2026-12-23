@@ -495,6 +495,42 @@ export function setupMocks() {
     return [200]
   })
 
+  // POST /debug/day/order-case { dead: number[], sheriff: boolean }
+  // The revealed day with those seats dead last night, the order still to choose. With [sheriff]
+  // the logged-in player (the host) holds the badge. Shows every kind of order choice.
+  mock.onPost('/debug/day/order-case').reply((config) => {
+    const { dead = [], sheriff = false } = JSON.parse(config.data ?? '{}') as {
+      dead?: number[]
+      sheriff?: boolean
+    }
+    const base = makeDayScenario('HOST_REVEALED')
+    const players = base.players.map((p) => ({
+      ...p,
+      isAlive: !dead.includes(p.seatIndex),
+      isSheriff: sheriff && p.userId === MOCK_LOGIN.user.userId,
+    }))
+    const killedPlayers = players
+      .filter((p) => !p.isAlive)
+      .map((p) => ({
+        killedPlayerId: p.userId,
+        killedNickname: p.nickname,
+        killedSeatIndex: p.seatIndex,
+        killedAvatar: p.avatar,
+      }))
+    mockGameState = {
+      ...base,
+      players,
+      sheriffUserId: sheriff ? MOCK_LOGIN.user.userId : null,
+      dayPhase: base.dayPhase && {
+        ...base.dayPhase,
+        nightResult: killedPlayers.length ? { killedPlayers } : undefined,
+      },
+    }
+    mockSpeech.reset()
+    pushGameStateUpdate()
+    return [200]
+  })
+
   // POST /debug/day/speech { preset: 'CHOOSING' | 'WAITING' | 'RUNNING' | 'DONE' }
   // Puts the day speeches in that state without tapping through every speaker.
   mock.onPost('/debug/day/speech').reply((config) => {
@@ -1339,6 +1375,8 @@ export function setupMocks() {
     // Day Phase
     dayScenario: (scenario: string) => http.post('/debug/day/scenario', { scenario }),
     daySpeech: (preset: string) => http.post('/debug/day/speech', { preset }),
+    dayOrderCase: (dead: number[], sheriff = false) =>
+      http.post('/debug/day/order-case', { dead, sheriff }),
     votingPk: (pkCandidates: string[]) => http.post('/debug/voting/pk', { pkCandidates }),
     dayPhase: (preset: string) => http.post('/debug/day/phase', { preset }),
     dayReveal: () => http.post('/debug/day/reveal'),

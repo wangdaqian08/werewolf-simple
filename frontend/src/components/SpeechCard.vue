@@ -21,7 +21,12 @@ const props = withDefaults(
     isHost: boolean
     /** Choosing the day order: I am the one who sets it. */
     canChoose?: boolean
-    /** Choosing: the seats in the order my pick would give, or null before a seat is picked. */
+    /** Choosing: the next thing to do, as the card's title. */
+    hint?: string
+    /** Choosing: a seat must be tapped before the two orders are offered; [tapped] once it is. */
+    needTap?: boolean
+    tapped?: boolean
+    /** Choosing: the seats in the order of the option I picked, or null before one is picked. */
     preview?: number[] | null
     /** Choosing: how many speakers there will be, and the seat that always comes last (the sheriff). */
     slots?: number
@@ -31,6 +36,9 @@ const props = withDefaults(
     presets: () => [],
     vipLock: null,
     canChoose: false,
+    hint: '',
+    needTap: false,
+    tapped: false,
     preview: null,
     slots: 0,
     lastSeat: null,
@@ -271,14 +279,16 @@ function seatState(idx: number, out: boolean): 'out' | 'current' | 'done' | 'pen
     <template v-if="status === 'CHOOSING'">
       <div class="speech-label"><span class="speech-dot" />{{ $t('speech.order') }}</div>
       <template v-if="canChoose">
-        <div class="speech-who">{{ $t('speech.whoFirst') }}</div>
-        <!-- Three steps, shown by shape and motion: pick a seat, pick a direction, confirm. -->
+        <div class="speech-who" data-testid="speech-order-hint">{{ hint }}</div>
+        <!-- The steps, shown by shape and motion: tap a seat (only when one is needed), pick a side, confirm. -->
         <div class="speech-steps" aria-hidden="true">
-          <i :class="preview ? 'ok' : 'on'"><SpeechIcon name="tap" /></i>
+          <template v-if="needTap">
+            <i :class="tapped ? 'ok' : 'on'"><SpeechIcon name="tap" /></i>
+            <u :class="{ ok: tapped }" />
+          </template>
+          <i :class="preview ? 'ok' : !needTap || tapped ? 'on' : ''"><SpeechIcon name="sort" /></i>
           <u :class="{ ok: preview }" />
-          <i :class="{ on: preview }"><SpeechIcon name="sort" /></i>
-          <u />
-          <i><SpeechIcon name="check" /></i>
+          <i :class="{ on: preview }"><SpeechIcon name="check" /></i>
         </div>
         <div v-if="preview" class="speech-order" data-testid="speech-order-preview">
           <template v-for="(seat, i) in preview" :key="seat">

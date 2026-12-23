@@ -628,7 +628,7 @@ import { useAudioService } from '@/composables/useAudioService'
 import { useConnectionLifecycle } from '@/composables/useConnectionLifecycle'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { audioService } from '@/services/audioService'
-import type { GamePlayer } from '@/types'
+import type { GamePlayer, OrderSide } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -948,11 +948,11 @@ async function handleSpeechResume() {
 async function handleSpeechEnd() {
   await action({ actionType: 'SPEECH_END' })
 }
-async function handleSetDaySpeechOrder(startUserId: string, direction: 'ASC' | 'DESC') {
+async function handleSetDaySpeechOrder(firstUserId: string, side: OrderSide) {
   await action({
     actionType: 'DAY_SET_SPEECH_ORDER',
-    targetId: startUserId,
-    payload: { direction },
+    targetId: firstUserId,
+    payload: { side },
   })
 }
 

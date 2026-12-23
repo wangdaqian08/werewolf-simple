@@ -247,6 +247,22 @@ class SpeechService(
             "currentIdx" to (speech?.idx ?: 0),
             "currentSpeakerId" to speech?.takeIf { !it.done }?.currentSpeakerId,
             "chooserUserId" to chooser,
+            // Public: every part of it follows from who is dead, who is alive and who holds the badge.
+            "orderChoice" to chooser?.let {
+                val choice = orderChoice(context)
+                mapOf(
+                    "kind" to choice.kind.name,
+                    "lastNightDead" to choice.lastNightDead,
+                    "options" to choice.options.map { o ->
+                        mapOf(
+                            "side" to o.side.name,
+                            "anchorUserId" to o.anchorUserId,
+                            "firstUserId" to o.order.firstOrNull(),
+                            "seats" to o.order.map { seatOf[it] ?: 0 },
+                        )
+                    },
+                )
+            },
         )
     }
 
@@ -299,30 +315,30 @@ class SpeechService(
     }
 
     /**
-     * The badge holder — or the host, always — picks who speaks first and the direction.
-     * The living players then speak in seat order from that seat, wrapping round; a living
-     * sheriff is taken out of the run and speaks last.
+     * The orders that may be chosen now (see [dayOrderChoice]). Asked only while the order is awaited:
+     * that is before the day's first speech, when the log's deaths of today are last night's dead.
+     */
+    private fun orderChoice(context: GameContext): DayOrderChoice = dayOrderChoice(
+        context.players, aliveSheriff(context),
+        actionLogService.nightAndShotDeaths(context.gameId, context.game.dayNumber),
+    )
+
+    /**
+     * The badge holder — or the host, always — picks one of today's orders: the side (`payload.side`,
+     * LEFT or RIGHT) and the player who speaks first under it (`targetUserId`). Anything that is not
+     * on offer at this moment is refused, so a choice made on an old screen (a shot at dawn or a
+     * player declared out came in between) sets nothing.
      */
     private fun setDayOrder(request: GameActionRequest, context: GameContext): GameActionResult {
         val chooser = dayOrderChooser(context)
             ?: return GameActionResult.Rejected("The speech order cannot be set now")
         if (request.actorUserId != chooser && request.actorUserId != context.game.hostUserId)
             return GameActionResult.Rejected("Only the sheriff or the host can set the speech order")
-        val ascending = when (request.payload["direction"]) {
-            "ASC" -> true
-            "DESC" -> false
-            else -> return GameActionResult.Rejected("direction must be ASC or DESC")
-        }
-        val sheriff = aliveSheriff(context)
-        val startId = request.targetUserId ?: return GameActionResult.Rejected("targetUserId required")
-        if (context.alivePlayerById(startId) == null) return GameActionResult.Rejected("That player is out")
-        if (startId == sheriff) return GameActionResult.Rejected("The sheriff speaks last")
-
-        val seats = context.alivePlayers.sortedBy { it.seatIndex }.map { it.userId }
-        val ring = if (ascending) seats else seats.reversed()
-        val i = ring.indexOf(startId)
-        val run = ring.drop(i) + ring.take(i)
-        val order = if (sheriff != null) run - sheriff + sheriff else run
+        val side = OrderSide.entries.firstOrNull { it.name == request.payload["side"] }
+            ?: return GameActionResult.Rejected("side must be LEFT or RIGHT")
+        val firstId = request.targetUserId ?: return GameActionResult.Rejected("targetUserId required")
+        val order = orderChoice(context).options.firstOrNull { it.side == side && it.order.firstOrNull() == firstId }?.order
+            ?: return GameActionResult.Rejected("That speech order is not on offer now")
 
         context.game.speechOrder = order.joinToString(",")
         context.game.speechIdx = 0

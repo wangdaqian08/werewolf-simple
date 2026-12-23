@@ -214,6 +214,8 @@
         :voted-player-ids="votingPhase.votedPlayerIds"
         :voter-ids="votingPhase.voterIds"
         :selected-id="effectiveSelected"
+        :speaker-id="isPkSpeech && speech?.status !== 'DONE' ? speech?.currentSpeakerId : null"
+        :speaking="!!timer?.running"
         @tap="onVotingTap"
       />
 

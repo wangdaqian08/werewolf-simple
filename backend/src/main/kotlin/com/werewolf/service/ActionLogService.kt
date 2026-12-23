@@ -16,6 +16,7 @@ class ActionLogService(
     private val gamePlayerRepository: GamePlayerRepository,
 ) {
     private val mapper = jacksonObjectMapper()
+    private val nightAndShotTypes = setOf("NIGHT_DEATH", "HUNTER_SHOT", "CHARM_DEATH")
 
     fun recordNightDeaths(gameId: Int, dayNumber: Int, killedIds: List<String>) {
         if (killedIds.isEmpty()) return
@@ -239,6 +240,17 @@ class ActionLogService(
             )
         )
     }
+
+    /**
+     * Who went out on [dayNumber] by the night, a shot or a 殉情 (NIGHT_DEATH, HUNTER_SHOT, CHARM_DEATH).
+     * Asked before the day's first speech, that is "last night's dead": the dawn list plus anyone a
+     * night-killed hunter or 黑狼王 took along at dawn. A player declared out or lost to a duel is not in it.
+     * Later in the day the shots after a vote are in it too, so do not ask then.
+     */
+    fun nightAndShotDeaths(gameId: Int, dayNumber: Int): Set<String> =
+        gameEventRepository.findByGameIdOrderByCreatedAtAscIdAsc(gameId)
+            .filter { it.eventType in nightAndShotTypes && (mapper.readValue(it.message, Map::class.java)["dayNumber"] as? Number)?.toInt() == dayNumber }
+            .mapNotNullTo(mutableSetOf()) { it.targetUserId }
 
     /** The day speech order, as seat numbers in speaking order. */
     fun recordSpeechOrder(gameId: Int, dayNumber: Int, seats: List<Int>) {

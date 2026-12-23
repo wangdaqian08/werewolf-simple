@@ -489,67 +489,155 @@ class SpeechServiceTest {
 
     // ── Day order ─────────────────────────────────────────────────────────────
 
-    private fun setOrder(ctx: GameContext, actor: Int, start: Int, direction: String = "ASC") =
-        act(ctx, actor, ActionType.DAY_SET_SPEECH_ORDER, target = start, payload = mapOf("direction" to direction))
+    /** [first] = the seat that speaks first under the option; [side] = which way round. */
+    private fun setOrder(ctx: GameContext, actor: Int, first: Int?, side: String? = "RIGHT") =
+        act(ctx, actor, ActionType.DAY_SET_SPEECH_ORDER, target = first, payload = mapOf("side" to side))
+
+    /** Seats that went out last night (or were shot at dawn), as the action log reports them. */
+    private fun lastNight(vararg seats: Int) =
+        whenever(actionLogService.nightAndShotDeaths(gameId, 2)).thenReturn(seats.map { "u$it" }.toSet())
 
     @Test
-    fun `day order - ascending from the picked seat, wrapping round, the sheriff last`() {
-        val ctx = day(sheriffSeat = 3)
+    fun `day order - one death - 死左 goes down from the dead seat, the sheriff last`() {
+        val ctx = day(sheriffSeat = 3, dead = setOf(5))
+        lastNight(5)
 
-        assertOk(setOrder(ctx, actor = 3, start = 5))
+        assertOk(setOrder(ctx, actor = 3, first = 4, side = "LEFT"))
 
-        assertThat(ctx.game.speechOrder).isEqualTo("u5,u6,u1,u2,u4,u3")
+        assertThat(ctx.game.speechOrder).isEqualTo("u4,u2,u1,u6,u3")
         assertThat(ctx.game.speechIdx).isEqualTo(0)
-        verify(actionLogService).recordSpeechOrder(gameId, 2, listOf(5, 6, 1, 2, 4, 3))
+        verify(actionLogService).recordSpeechOrder(gameId, 2, listOf(4, 2, 1, 6, 3))
     }
 
     @Test
-    fun `day order - descending, and the dead are left out`() {
-        val ctx = day(sheriffSeat = 3, dead = setOf(1, 6))
+    fun `day order - one death - 死右 goes up from the dead seat, wrapping round`() {
+        val ctx = day(sheriffSeat = 3, dead = setOf(5))
+        lastNight(5)
 
-        assertOk(setOrder(ctx, actor = 3, start = 5, direction = "DESC"))
+        assertOk(setOrder(ctx, actor = 3, first = 6, side = "RIGHT"))
 
-        assertThat(ctx.game.speechOrder).isEqualTo("u5,u4,u2,u3")
+        assertThat(ctx.game.speechOrder).isEqualTo("u6,u1,u2,u4,u3")
     }
 
     @Test
-    fun `day order - with no sheriff the host sets it and nobody is moved last`() {
+    fun `day order - a sheriff and no death - 警左 or 警右, never a free pick`() {
+        assertRejected(setOrder(day(sheriffSeat = 3), actor = 3, first = 5))
+
+        val ctx = day(sheriffSeat = 3)
+        assertOk(setOrder(ctx, actor = 3, first = 4, side = "RIGHT"))
+
+        assertThat(ctx.game.speechOrder).isEqualTo("u4,u5,u6,u1,u2,u3")
+    }
+
+    @Test
+    fun `day order - a sheriff and two deaths - 警左 or 警右, not beside the dead`() {
+        lastNight(5, 6)
+        assertRejected(setOrder(day(sheriffSeat = 3, dead = setOf(5, 6)), actor = 3, first = 1, side = "RIGHT"))
+
+        val ctx = day(sheriffSeat = 3, dead = setOf(5, 6))
+        assertOk(setOrder(ctx, actor = 3, first = 2, side = "LEFT"))
+
+        assertThat(ctx.game.speechOrder).isEqualTo("u2,u1,u4,u3")
+    }
+
+    @Test
+    fun `day order - no sheriff and no death - the host picks who speaks first and the side`() {
         val ctx = day()
-        assertRejected(setOrder(ctx, actor = 4, start = 2))
+        assertRejected(setOrder(ctx, actor = 4, first = 2))
 
-        assertOk(setOrder(ctx, actor = 1, start = 2))
+        assertOk(setOrder(ctx, actor = 1, first = 2))
 
         assertThat(ctx.game.speechOrder).isEqualTo("u2,u3,u4,u5,u6,u1")
+    }
+
+    @Test
+    fun `day order - no sheriff and deaths apart - only beside one of last night's dead`() {
+        lastNight(2, 5)
+        assertRejected(setOrder(day(dead = setOf(2, 5)), actor = 1, first = 3, side = "LEFT"))
+
+        val ctx = day(dead = setOf(2, 5))
+        assertOk(setOrder(ctx, actor = 1, first = 4, side = "LEFT"))
+
+        assertThat(ctx.game.speechOrder).isEqualTo("u4,u3,u1,u6")
     }
 
     @Test
     fun `day order - a dead sheriff holds no badge, the host sets it`() {
         val ctx = day(sheriffSeat = 3, dead = setOf(3))
         assertThat(service.dayOrderChooser(ctx)).isEqualTo(host)
-        assertOk(setOrder(ctx, actor = 1, start = 2))
+        assertOk(setOrder(ctx, actor = 1, first = 2))
         assertThat(ctx.game.speechOrder).isEqualTo("u2,u4,u5,u6,u1")
     }
 
     @Test
     fun `day order - the host may set it instead of the sheriff, others may not`() {
         assertThat(service.dayOrderChooser(day(sheriffSeat = 3))).isEqualTo("u3")
-        assertRejected(setOrder(day(sheriffSeat = 3), actor = 5, start = 2))
-        assertOk(setOrder(day(sheriffSeat = 3), actor = 1, start = 2))
+        assertRejected(setOrder(day(sheriffSeat = 3), actor = 5, first = 4))
+        assertOk(setOrder(day(sheriffSeat = 3), actor = 1, first = 4))
     }
 
     @Test
-    fun `day order - the sheriff, a dead player and a bad direction cannot be picked`() {
-        assertRejected(setOrder(day(sheriffSeat = 3), actor = 3, start = 3))
-        assertRejected(setOrder(day(sheriffSeat = 3, dead = setOf(5)), actor = 3, start = 5))
-        assertRejected(setOrder(day(sheriffSeat = 3), actor = 3, start = 5, direction = "CLOCKWISE"))
+    fun `day order - an order that is not on offer is refused`() {
+        lastNight(5)
+        fun ctx() = day(sheriffSeat = 3, dead = setOf(5))
+        assertRejected(setOrder(ctx(), actor = 3, first = 2, side = "LEFT"))    // beside the sheriff, not beside the dead
+        assertRejected(setOrder(ctx(), actor = 3, first = 4, side = "RIGHT"))   // the wrong way from that seat
+        assertRejected(setOrder(ctx(), actor = 3, first = 5, side = "LEFT"))    // a dead player
+        assertRejected(setOrder(ctx(), actor = 3, first = 3, side = "LEFT"))    // the sheriff speaks last
+        assertRejected(setOrder(ctx(), actor = 3, first = 4, side = "ASC"))     // the old direction words
+        assertRejected(setOrder(ctx(), actor = 3, first = 4, side = null))
+        assertRejected(setOrder(ctx(), actor = 3, first = null, side = "LEFT"))
+        verify(gameRepository, never()).save(any<Game>())
+    }
+
+    @Test
+    fun `day order - a shot at dawn changes what is on offer - the choice made before it is refused`() {
+        // The sheriff saw 死左 beside seat 5 (first speaker 4). Before the tap arrives, a shot takes seat 4.
+        lastNight(5, 4)
+        val ctx = day(sheriffSeat = 3, dead = setOf(5, 4))
+
+        assertRejected(setOrder(ctx, actor = 3, first = 4, side = "LEFT"))
+        assertThat(ctx.game.speechOrder).isNull()
+
+        assertOk(setOrder(ctx, actor = 3, first = 2, side = "LEFT")) // now 警左
+    }
+
+    @Test
+    fun `day order - last night's dead cannot be read - nothing is set`() {
+        whenever(actionLogService.nightAndShotDeaths(gameId, 2)).thenThrow(IllegalStateException("db down"))
+        val ctx = day(sheriffSeat = 3)
+
+        org.assertj.core.api.Assertions.assertThatThrownBy { setOrder(ctx, actor = 3, first = 4) }
+            .isInstanceOf(IllegalStateException::class.java)
+
+        assertThat(ctx.game.speechOrder).isNull()
+        verify(gameRepository, never()).save(any<Game>())
     }
 
     @Test
     fun `day order - final once set, and only after the reveal on a day with a vote`() {
-        assertRejected(setOrder(day(order = listOf(4, 5), sheriffSeat = 3), actor = 3, start = 5))
-        assertRejected(setOrder(day(sheriffSeat = 3).also { it.game.subPhase = DaySubPhase.RESULT_HIDDEN.name }, actor = 3, start = 5))
-        assertRejected(setOrder(day(sheriffSeat = 3).also { it.game.subPhase = DaySubPhase.BADGE_HANDOVER.name }, actor = 3, start = 5))
-        assertRejected(setOrder(day(sheriffSeat = 3).also { it.game.daySkipVoting = true }, actor = 3, start = 5))
+        assertRejected(setOrder(day(order = listOf(4, 5), sheriffSeat = 3), actor = 3, first = 4))
+        assertRejected(setOrder(day(sheriffSeat = 3).also { it.game.subPhase = DaySubPhase.RESULT_HIDDEN.name }, actor = 3, first = 4))
+        assertRejected(setOrder(day(sheriffSeat = 3).also { it.game.subPhase = DaySubPhase.BADGE_HANDOVER.name }, actor = 3, first = 4))
+        assertRejected(setOrder(day(sheriffSeat = 3).also { it.game.daySkipVoting = true }, actor = 3, first = 4))
+    }
+
+    @Test
+    fun `state - while the order is awaited everyone gets what may be chosen, as seats`() {
+        lastNight(5)
+        val state = service.buildState(day(sheriffSeat = 3, dead = setOf(5))) { it } ?: error("no state")
+
+        @Suppress("UNCHECKED_CAST")
+        val choice = state["orderChoice"] as Map<String, Any?>
+        assertThat(choice["kind"]).isEqualTo("DEAD")
+        assertThat(choice["lastNightDead"]).isEqualTo(listOf("u5"))
+        assertThat(choice["options"]).isEqualTo(listOf(
+            mapOf("side" to "LEFT", "anchorUserId" to null, "firstUserId" to "u4", "seats" to listOf(4, 2, 1, 6, 3)),
+            mapOf("side" to "RIGHT", "anchorUserId" to null, "firstUserId" to "u6", "seats" to listOf(6, 1, 2, 4, 3)),
+        ))
+
+        // Once the order is set there is nothing left to choose.
+        assertThat((service.buildState(day(order = listOf(4, 5, 6))) { it } ?: error("no state"))["orderChoice"]).isNull()
     }
 
     // ── State ─────────────────────────────────────────────────────────────────

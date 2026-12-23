@@ -81,15 +81,16 @@ class HunterNightDeathShootIntegrationTest {
         it.contentType = MediaType.APPLICATION_JSON
     }
 
-    private fun action(token: String, gameId: Int, actionType: String, targetUserId: String? = null) =
-        restTemplate.postForEntity(
-            ACTION_URL,
-            HttpEntity(
-                mapOf("gameId" to gameId, "actionType" to actionType, "targetUserId" to targetUserId),
-                headers(token)
-            ),
-            Map::class.java
-        )
+    private fun action(
+        token: String, gameId: Int, actionType: String, targetUserId: String? = null, payload: Map<String, Any?>? = null,
+    ) = restTemplate.postForEntity(
+        ACTION_URL,
+        HttpEntity(
+            mapOf("gameId" to gameId, "actionType" to actionType, "targetUserId" to targetUserId, "payload" to payload),
+            headers(token)
+        ),
+        Map::class.java
+    )
 
     private data class Room6(
         val host: TestPlayer,
@@ -235,7 +236,89 @@ class HunterNightDeathShootIntegrationTest {
     private fun alive(gameId: Int, userId: String) =
         gamePlayerRepository.findByGameIdAndUserId(gameId, userId).orElseThrow().alive
 
+    /** What may be chosen as the day speech order now: the kind, last night's dead, and (side, first speaker) per option. */
+    @Suppress("UNCHECKED_CAST")
+    private fun orderChoice(token: String, gameId: Int): Triple<Any?, Any?, List<Pair<Any?, Any?>>> {
+        val state = restTemplate.exchange(
+            "/api/game/$gameId/state", HttpMethod.GET, HttpEntity<Void>(headers(token)), Map::class.java
+        ).body!!
+        val choice = (state["speech"] as Map<String, Any?>)["orderChoice"] as Map<String, Any?>
+        return Triple(choice["kind"], choice["lastNightDead"], (choice["options"] as List<Map<String, Any?>>).map { it["side"] to it["firstUserId"] })
+    }
+
+    private fun setOrder(token: String, gameId: Int, first: TestPlayer, side: String) =
+        action(token, gameId, "DAY_SET_SPEECH_ORDER", first.userId, mapOf("side" to side)).statusCode
+
     // ── Tests ──────────────────────────────────────────────────────────────────
+
+    // Seats: host 0, g1 1 (hunter), g2 2, g3 3, g4 4, g5 5.
+
+    @Test
+    fun `day order - the night's dead give 死左 and 死右 - a shot at dawn makes two dead apart, the host taps one of them`() {
+        val room = setupRoom("HNO1")
+        val gameId = openDay2(room)
+        saveNight(gameId, wolfTarget = room.g1.userId)
+        reveal(room, gameId)
+
+        // One death, no sheriff: beside the dead seat, left (seat 0) or right (seat 2).
+        assertThat(orderChoice(room.g4.token, gameId)).isEqualTo(Triple(
+            "DEAD", listOf(room.g1.userId), listOf("LEFT" to room.host.userId, "RIGHT" to room.g2.userId),
+        ))
+
+        // The hunter takes seat 3 along: two of last night's dead, with seat 2 alive between them.
+        assertThat(action(room.g1.token, gameId, "HUNTER_SHOOT", room.g3.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(orderChoice(room.g4.token, gameId)).isEqualTo(Triple(
+            "PICK_DEAD", listOf(room.g1.userId, room.g3.userId),
+            listOf("LEFT" to room.host.userId, "RIGHT" to room.g2.userId, "LEFT" to room.g2.userId, "RIGHT" to room.g4.userId),
+        ))
+
+        // Seat 5 is beside neither of them: not on offer. Right of seat 3 is.
+        assertThat(setOrder(room.host.token, gameId, room.g5, "RIGHT")).isEqualTo(HttpStatus.BAD_REQUEST)
+        assertThat(setOrder(room.host.token, gameId, room.g4, "RIGHT")).isEqualTo(HttpStatus.OK)
+        assertThat(gameRepository.findById(gameId).orElseThrow().speechOrder)
+            .isEqualTo(listOf(room.g4, room.g5, room.host, room.g2).joinToString(",") { it.userId })
+    }
+
+    @Test
+    fun `day order - with a sheriff a shot at dawn turns 死左 and 死右 into 警左 and 警右 - the choice made before it is refused`() {
+        val room = setupRoom("HNO2")
+        val gameId = openDay2(room)
+        setSheriff(gameId, room.g4.userId)
+        saveNight(gameId, wolfTarget = room.g1.userId)
+        reveal(room, gameId)
+        assertThat(orderChoice(room.g4.token, gameId).first).isEqualTo("DEAD")
+
+        // The sheriff is about to tap 死左 (seat 0 first). The hunter's shot at seat 3 comes first.
+        assertThat(action(room.g1.token, gameId, "HUNTER_SHOOT", room.g3.userId).statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(setOrder(room.g4.token, gameId, room.host, "LEFT")).isEqualTo(HttpStatus.BAD_REQUEST)
+        assertThat(gameRepository.findById(gameId).orElseThrow().speechOrder).isNull()
+
+        // Two deaths: beside the sheriff (seat 4). Left skips the dead seat 3 and starts at seat 2.
+        assertThat(orderChoice(room.host.token, gameId)).isEqualTo(Triple(
+            "SHERIFF", listOf(room.g1.userId, room.g3.userId), listOf("LEFT" to room.g2.userId, "RIGHT" to room.g5.userId),
+        ))
+        assertThat(setOrder(room.g4.token, gameId, room.g2, "LEFT")).isEqualTo(HttpStatus.OK)
+        assertThat(gameRepository.findById(gameId).orElseThrow().speechOrder)
+            .isEqualTo(listOf(room.g2, room.host, room.g5, room.g4).joinToString(",") { it.userId })
+    }
+
+    @Test
+    fun `day order - a player the host declared out is not one of last night's dead`() {
+        val room = setupRoom("HNO3")
+        val gameId = openDay2(room)
+        saveNight(gameId, wolfTarget = room.g1.userId)
+        reveal(room, gameId)
+
+        assertThat(action(room.host.token, gameId, "HOST_DECLARE_OUT", room.g4.userId).statusCode).isEqualTo(HttpStatus.OK)
+
+        // Still one of last night's dead (seat 1): 死左 / 死右 beside it; seat 4 is only skipped.
+        assertThat(orderChoice(room.g5.token, gameId)).isEqualTo(Triple(
+            "DEAD", listOf(room.g1.userId), listOf("LEFT" to room.host.userId, "RIGHT" to room.g2.userId),
+        ))
+        assertThat(setOrder(room.host.token, gameId, room.g2, "RIGHT")).isEqualTo(HttpStatus.OK)
+        assertThat(gameRepository.findById(gameId).orElseThrow().speechOrder)
+            .isEqualTo(listOf(room.g2, room.g3, room.g5, room.host).joinToString(",") { it.userId })
+    }
 
     @Test
     fun `wolf-killed hunter - the day looks normal and only the hunter can shoot`() {

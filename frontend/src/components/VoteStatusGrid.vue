@@ -9,6 +9,10 @@
       :nickname="player.nickname"
       :avatar="player.avatar"
       :variant="variant(player)"
+      :class="{
+        'seat-speaker': player.userId === speakerId,
+        'seat-pulse': player.userId === speakerId && speaking,
+      }"
       mode="room"
       @click="emit('tap', player)"
     >
@@ -38,6 +42,9 @@ const props = defineProps<{
   voterIds?: string[] | null
   /** My own pick before I confirm (local, gold). */
   selectedId?: string
+  /** PK speeches: whose turn it is (a gold frame); [speaking] while the countdown runs (the seat breathes). */
+  speakerId?: string | null
+  speaking?: boolean
 }>()
 
 const emit = defineEmits<{ tap: [player: GamePlayer] }>()

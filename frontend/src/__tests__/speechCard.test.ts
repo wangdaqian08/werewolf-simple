@@ -231,16 +231,28 @@ describe('SpeechCard — choosing the day order', () => {
       },
     })
 
-  it('the chooser first sees an empty first slot, grey dots and the sheriff last', () => {
-    const w = mountChoosing({ canChoose: true })
+  it('the chooser first sees what to do next, an empty first slot, grey dots and the sheriff last', () => {
+    const w = mountChoosing({ canChoose: true, hint: '選 警左 或 警右' })
+    expect(w.find(tid('speech-order-hint')).text()).toBe('選 警左 或 警右')
     const skeleton = w.find(tid('speech-order-skeleton'))
     expect(skeleton.find('.speech-slot').text()).toBe('?')
     expect(skeleton.findAll('.speech-ghost')).toHaveLength(3) // 5 speakers: the pick, 3 others, the sheriff
     expect(skeleton.findAll('.speech-n').slice(-1)[0]?.text()).toBe('3')
-    expect(w.findAll('.speech-steps i').map((i) => i.classes().join(''))).toEqual(['on', '', ''])
+    // Two steps when the two orders are offered at once: pick a side, confirm.
+    expect(w.findAll('.speech-steps i').map((i) => i.classes().join(''))).toEqual(['on', ''])
   })
 
-  it('once a seat is picked the preview shows the order and the next step lights up', () => {
+  it('when a seat must be tapped first there are three steps, lit one after the other', () => {
+    const steps = (props: Record<string, unknown>) =>
+      mountChoosing({ canChoose: true, needTap: true, ...props })
+        .findAll('.speech-steps i')
+        .map((i) => i.classes().join(''))
+    expect(steps({})).toEqual(['on', '', ''])
+    expect(steps({ tapped: true })).toEqual(['ok', 'on', ''])
+    expect(steps({ tapped: true, preview: [6, 7, 1, 2, 3] })).toEqual(['ok', 'ok', 'on'])
+  })
+
+  it('once an order is picked the preview shows it and the confirm step lights up', () => {
     const w = mountChoosing({ canChoose: true, preview: [6, 7, 1, 2, 3] })
     expect(
       w
@@ -249,7 +261,7 @@ describe('SpeechCard — choosing the day order', () => {
         .map((n) => n.text()),
     ).toEqual(['6', '7', '1', '2', '3'])
     expect(w.find(tid('speech-order-skeleton')).exists()).toBe(false)
-    expect(w.findAll('.speech-steps i').map((i) => i.classes().join(''))).toEqual(['ok', 'on', ''])
+    expect(w.findAll('.speech-steps i').map((i) => i.classes().join(''))).toEqual(['ok', 'on'])
   })
 
   it('everyone else just waits for the sheriff, or for the host when there is none', () => {

@@ -139,8 +139,9 @@ class SpeechFlowIntegrationTest {
     private fun start(token: String, gameId: Int, seconds: Int = 75) =
         action(token, gameId, "SPEECH_START", payload = mapOf("durationSeconds" to seconds)).statusCode
 
-    private fun setOrder(token: String, gameId: Int, first: TestPlayer, direction: String) =
-        action(token, gameId, "DAY_SET_SPEECH_ORDER", first.userId, mapOf("direction" to direction)).statusCode
+    /** [first] speaks first under the option; [side] = LEFT (seat numbers going down) or RIGHT (going up). */
+    private fun setOrder(token: String, gameId: Int, first: TestPlayer, side: String) =
+        action(token, gameId, "DAY_SET_SPEECH_ORDER", first.userId, mapOf("side" to side)).statusCode
 
     /** Parks the game on day 2 after the reveal, nobody dead, [sheriff] holding the badge (or nobody). */
     private fun dayTwo(gameId: Int, sheriff: TestPlayer?) {
@@ -171,7 +172,7 @@ class SpeechFlowIntegrationTest {
         val seatOf = players.withIndex().associate { it.value.userId to it.index }
         // `out` is declared out while speaking. It must be a villager so the game goes on. Roles are
         // dealt at random, so seat 1 swaps roles with a villager instead of hoping one sits there.
-        val out = players[1]
+        val out = players[2]
         val outRole = gamePlayerRepository.findByGameIdAndUserId(gameId, out.userId).orElseThrow().role
         if (outRole != PlayerRole.VILLAGER) {
             val villager = gamePlayerRepository.findByGameId(gameId).first { it.role == PlayerRole.VILLAGER }
@@ -180,8 +181,9 @@ class SpeechFlowIntegrationTest {
             jdbcTemplate.update(setRole, PlayerRole.VILLAGER.name, gameId, out.userId)
         }
         val next = players[(seatOf[out.userId] ?: error("no seat")) + 1]
-        val sheriff = players.first { it != host && it != out && it != next }
-        val bystander = players.first { it != host && it != out && it != next && it != sheriff }
+        // The sheriff sits just before `out`: with nobody dead last night, 警右 starts at `out`.
+        val sheriff = players[1]
+        val bystander = players[4]
         dayTwo(gameId, sheriff)
 
         // Nothing can happen before the order is set.
@@ -189,11 +191,20 @@ class SpeechFlowIntegrationTest {
         assertThat(start(host.token, gameId)).isEqualTo(rejected)
         assertThat(speech(host.token, gameId)).containsEntry("status", "CHOOSING").containsEntry("chooserUserId", sheriff.userId)
 
-        // Only the sheriff (or the host) sets it; the sheriff cannot go first; it is final.
-        assertThat(setOrder(bystander.token, gameId, out, "ASC")).isEqualTo(rejected)
-        assertThat(setOrder(sheriff.token, gameId, sheriff, "ASC")).isEqualTo(rejected)
-        assertThat(setOrder(sheriff.token, gameId, out, "ASC")).isEqualTo(ok)
-        assertThat(setOrder(host.token, gameId, next, "DESC")).isEqualTo(rejected)
+        // A sheriff and no death last night: 警左 and 警右 are on offer, to everyone, and nothing else.
+        @Suppress("UNCHECKED_CAST")
+        val choice = (speech(bystander.token, gameId) ?: error("no speech state"))["orderChoice"] as Map<String, Any?>
+        assertThat(choice).containsEntry("kind", "SHERIFF").containsEntry("lastNightDead", emptyList<String>())
+        @Suppress("UNCHECKED_CAST")
+        assertThat((choice["options"] as List<Map<String, Any?>>).map { it["side"] to it["firstUserId"] })
+            .containsExactly("LEFT" to host.userId, "RIGHT" to out.userId)
+
+        // Only the sheriff (or the host) sets it; the sheriff cannot go first; no free pick; it is final.
+        assertThat(setOrder(bystander.token, gameId, out, "RIGHT")).isEqualTo(rejected)
+        assertThat(setOrder(sheriff.token, gameId, sheriff, "RIGHT")).isEqualTo(rejected)
+        assertThat(setOrder(sheriff.token, gameId, next, "RIGHT")).isEqualTo(rejected)
+        assertThat(setOrder(sheriff.token, gameId, out, "RIGHT")).isEqualTo(ok)
+        assertThat(setOrder(host.token, gameId, host, "LEFT")).isEqualTo(rejected)
 
         var s = speech(bystander.token, gameId) ?: error("no speech state")
         assertThat(s).containsEntry("stage", "DAY").containsEntry("status", "WAITING").containsEntry("currentSpeakerId", out.userId)
@@ -243,9 +254,9 @@ class SpeechFlowIntegrationTest {
         val host = players[0]
         dayTwo(gameId, sheriff = null)
 
-        // No sheriff: the host sets the order. Descending from seat 1 wraps round: 1, 0, 5, 4, 3, 2.
-        assertThat(setOrder(players[1].token, gameId, players[2], "DESC")).isEqualTo(rejected)
-        assertThat(setOrder(host.token, gameId, players[1], "DESC")).isEqualTo(ok)
+        // No sheriff and no death: the host picks who speaks first. Left from seat 1 wraps round: 1, 0, 5, 4, 3, 2.
+        assertThat(setOrder(players[1].token, gameId, players[2], "LEFT")).isEqualTo(rejected)
+        assertThat(setOrder(host.token, gameId, players[1], "LEFT")).isEqualTo(ok)
         assertThat(order(speech(host.token, gameId) ?: error("no speech state")).map { it["userId"] })
             .containsExactly(*listOf(1, 0, 5, 4, 3, 2).map { players[it].userId }.toTypedArray())
         hostEndsEverySpeech(host, gameId)
@@ -296,7 +307,7 @@ class SpeechFlowIntegrationTest {
         val (gameId, players) = startGame("SPO")
         val host = players[0]
         dayTwo(gameId, sheriff = null)
-        assertThat(setOrder(host.token, gameId, players[1], "ASC")).isEqualTo(ok)
+        assertThat(setOrder(host.token, gameId, players[1], "RIGHT")).isEqualTo(ok)
         hostEndsEverySpeech(host, gameId)
         assertThat(action(host.token, gameId, "DAY_ADVANCE").statusCode).isEqualTo(ok)
         // Seats 3 and 5 tie. They must be villagers so that one going out does not end the game.
@@ -335,7 +346,7 @@ class SpeechFlowIntegrationTest {
         val (gameId, players) = startGame("SPX")
         val host = players[0]
         dayTwo(gameId, sheriff = null)
-        assertThat(setOrder(host.token, gameId, players[1], "ASC")).isEqualTo(ok)
+        assertThat(setOrder(host.token, gameId, players[1], "RIGHT")).isEqualTo(ok)
         fun idx() = gameRepository.findById(gameId).orElseThrow().speechIdx
 
         // An expiry that names another run is dropped.
@@ -387,7 +398,7 @@ class SpeechFlowIntegrationTest {
         room.config = (room.config ?: GameConfig()).copy(perksAllowed = true)
         roomRepository.save(room)
         dayTwo(gameId, sheriff = null)
-        assertThat(setOrder(players[0].token, gameId, players[1], "ASC")).isEqualTo(ok)
+        assertThat(setOrder(players[0].token, gameId, players[1], "RIGHT")).isEqualTo(ok)
         return gameId to players
     }
 

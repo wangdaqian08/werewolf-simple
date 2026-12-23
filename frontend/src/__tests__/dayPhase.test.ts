@@ -9,7 +9,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import DayPhase from '@/components/DayPhase.vue'
 import ActionMenu from '@/components/ActionMenu.vue'
-import type { DayPhaseState, GamePlayer, GameSettings, SpeechState } from '@/types'
+import type { DayPhaseState, GamePlayer, GameSettings, OrderChoice, SpeechState } from '@/types'
 
 vi.mock('@/services/gameService', () => ({
   gameService: {
@@ -816,12 +816,35 @@ describe('DayPhase — speech order and the vote gate', () => {
     isAlive: n !== 4,
     isSheriff: n === 3,
   }))
-  const choosingState = (chooserUserId: string): SpeechState => ({
+  const opt = (side: 'LEFT' | 'RIGHT', seats: number[], anchor: number | null = null) => ({
+    side,
+    anchorUserId: anchor === null ? null : `u${anchor}`,
+    firstUserId: `u${seats[0]}`,
+    seats,
+  })
+  // What the backend offers. A sheriff and no death last night: 警左 / 警右 beside the sheriff (seat 3).
+  const SHERIFF_SIDES: OrderChoice = {
+    kind: 'SHERIFF',
+    lastNightDead: [],
+    options: [opt('LEFT', [2, 1, 6, 5, 3]), opt('RIGHT', [5, 6, 1, 2, 3])],
+  }
+  // Seat 5 died last night: 死左 / 死右 beside it. Seat 4 went out earlier and is only skipped.
+  const FIVE_DEAD = SIX.map((p) => (p.seatIndex === 5 ? { ...p, isAlive: false } : p))
+  const DEAD_SIDES: OrderChoice = {
+    kind: 'DEAD',
+    lastNightDead: ['u5'],
+    options: [opt('LEFT', [2, 1, 6, 3]), opt('RIGHT', [6, 1, 2, 3])],
+  }
+  const choosingState = (
+    chooserUserId: string,
+    orderChoice: OrderChoice = SHERIFF_SIDES,
+  ): SpeechState => ({
     stage: 'DAY',
     status: 'CHOOSING',
     order: [],
     currentIdx: 0,
     chooserUserId,
+    orderChoice,
   })
   const orderState = (status: SpeechState['status']): SpeechState => ({
     stage: 'DAY',
@@ -847,6 +870,13 @@ describe('DayPhase — speech order and the vote gate', () => {
       },
     })
   const tid = (id: string) => `[data-testid="${id}"]`
+  const hintOf = (w: ReturnType<typeof day>) => w.find(tid('speech-order-hint')).text()
+  const markOf = (w: ReturnType<typeof day>, seat: number) =>
+    w.find(tid(`seat-mark-${seat}`)).exists() ? w.find(tid(`seat-mark-${seat}`)).text() : null
+  const pickableSeats = (w: ReturnType<typeof day>) =>
+    w.findAll('.seat-pickable').map((s) => Number(s.attributes('data-seat')))
+  const pulsingSeats = (w: ReturnType<typeof day>) =>
+    w.findAll('.player-grid .seat-pulse').map((s) => Number(s.attributes('data-seat')))
 
   it('host: "開始投票" is disabled until every speech is done', () => {
     for (const speech of [choosingState('u3'), orderState('WAITING'), orderState('RUNNING')]) {
@@ -857,42 +887,175 @@ describe('DayPhase — speech order and the vote gate', () => {
     expect(done.find(tid('day-start-vote')).attributes('disabled')).toBeUndefined()
   })
 
-  it('sheriff: pick a seat, pick a direction, confirm — the pick goes up, the order is not built here', async () => {
-    const w = day({ speech: choosingState('u3') })
+  it('one death: 死左 or 死右 — the seat that speaks first and the footer button are one choice; the choice goes up, the order is not built here', async () => {
+    const w = day({ players: FIVE_DEAD, speech: choosingState('u3', DEAD_SIDES) })
+    expect(hintOf(w)).toBe('選 死左 或 死右')
     expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
-    expect(w.find(tid('day-order-asc')).attributes('disabled')).toBeDefined()
+    expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('死左2→1→6⋯')
+    expect(w.find(tid('day-order-right')).text().replace(/\s/g, '')).toBe('死右6→1→2⋯')
     expect(w.find(tid('speech-order-skeleton')).exists()).toBe(true)
+    // The seats that speak first carry the option's name; last night's dead and the sheriff are marked too.
+    expect([2, 6, 5, 3, 1].map((n) => markOf(w, n))).toEqual(['死左', '死右', '昨晚', '最後', null])
+    expect(pickableSeats(w)).toEqual([2, 6])
+    expect(pulsingSeats(w)).toEqual([2, 6])
 
-    await w.find(tid('day-slot-5')).trigger('click')
-    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('56123') // sheriff 3 last, dead 4 left out
-    expect(w.find(tid('day-order-asc')).text()).toContain('5→6⋯')
-    expect(w.find(tid('day-order-desc')).text()).toContain('5→2⋯')
+    await w.find(tid('day-slot-6')).trigger('click')
+    expect(w.find(tid('day-order-right')).attributes('aria-pressed')).toBe('true')
+    expect(w.find(tid('day-slot-6')).classes()).toContain('seat-picked')
+    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('6123')
+    expect(hintOf(w)).toBe('按確定')
+    expect(pulsingSeats(w)).toEqual([])
 
-    await w.find(tid('day-order-desc')).trigger('click')
-    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('52163')
+    await w.find(tid('day-order-left')).trigger('click')
+    expect(w.find(tid('day-slot-2')).classes()).toContain('seat-picked')
+    expect(w.find(tid('day-slot-6')).classes()).not.toContain('seat-picked')
+    expect(w.find(tid('day-order-right')).attributes('aria-pressed')).toBe('false')
+
     await w.find(tid('day-order-confirm')).trigger('click')
-    expect(w.emitted('set-speech-order')).toEqual([['u5', 'DESC']])
+    expect(w.emitted('set-speech-order')).toEqual([['u2', 'LEFT']])
   })
 
-  it('the picked seat goes out before the confirm: the pick is dropped', async () => {
+  it('a sheriff and no death: 警左 or 警右 — no other seat can be picked', async () => {
     const w = day({ speech: choosingState('u3') })
+    expect(hintOf(w)).toBe('選 警左 或 警右')
+    expect([2, 5, 3].map((n) => markOf(w, n))).toEqual(['警左', '警右', '最後'])
+    expect(pickableSeats(w)).toEqual([2, 5])
+
+    await w.find(tid('day-slot-6')).trigger('click') // not a first speaker: nothing is chosen
+    await w.find(tid('day-slot-3')).trigger('click') // the sheriff speaks last
+    expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
+
+    await w.find(tid('day-order-right')).trigger('click')
+    await w.find(tid('day-order-confirm')).trigger('click')
+    expect(w.emitted('set-speech-order')).toEqual([['u5', 'RIGHT']])
+  })
+
+  it("no sheriff, deaths apart: the host taps one of last night's dead, then 死左 or 死右 beside that one", async () => {
+    const players = SIX.map((p) => ({
+      ...p,
+      isSheriff: false,
+      isAlive: ![2, 4, 5].includes(p.seatIndex),
+    }))
+    const apart: OrderChoice = {
+      kind: 'PICK_DEAD',
+      lastNightDead: ['u2', 'u5'],
+      options: [
+        opt('LEFT', [1, 6, 3], 2),
+        opt('RIGHT', [3, 6, 1], 2),
+        opt('LEFT', [3, 1, 6], 5),
+        opt('RIGHT', [6, 1, 3], 5),
+      ],
+    }
+    const w = day({
+      myUserId: 'u1',
+      isHost: true,
+      players,
+      sheriffUserId: null,
+      speech: choosingState('u1', apart),
+    })
+    expect(hintOf(w)).toBe('點一位死者')
+    expect(pickableSeats(w)).toEqual([2, 5])
+    expect(pulsingSeats(w)).toEqual([2, 5])
+    expect(w.find(tid('day-order-left')).attributes('disabled')).toBeDefined()
+    expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('死左?→⋯')
+    expect(w.findAll('.speech-steps i')).toHaveLength(3) // tap a seat, pick a side, confirm
+
     await w.find(tid('day-slot-5')).trigger('click')
+    expect(hintOf(w)).toBe('選 死左 或 死右')
+    expect(w.find(tid('day-slot-5')).classes()).toContain('seat-picked')
+    expect([3, 6].map((n) => markOf(w, n))).toEqual(['死左', '死右'])
+    expect(pulsingSeats(w)).toEqual([3, 6])
+    await w.find(tid('day-order-right')).trigger('click')
+    expect(hintOf(w)).toBe('按確定')
+
+    // Another dead seat: the side picked for the first one is dropped.
+    await w.find(tid('day-slot-2')).trigger('click')
+    expect(hintOf(w)).toBe('選 死左 或 死右')
+    expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
+    await w.find(tid('day-slot-3')).trigger('click') // 死右 beside seat 2 starts at seat 3
+    await w.find(tid('day-order-confirm')).trigger('click')
+    expect(w.emitted('set-speech-order')).toEqual([['u3', 'RIGHT']])
+  })
+
+  it('no sheriff and no death: the host taps who speaks first, then the side', async () => {
+    const players = SIX.map((p) => ({ ...p, isSheriff: false }))
+    const living = [1, 2, 3, 5, 6]
+    const from = (n: number, side: 'LEFT' | 'RIGHT') => {
+      const seats = side === 'RIGHT' ? living : [...living].reverse()
+      const i = seats.indexOf(n)
+      return opt(side, [...seats.slice(i), ...seats.slice(0, i)], n)
+    }
+    const free: OrderChoice = {
+      kind: 'PICK_PLAYER',
+      lastNightDead: [],
+      options: living.flatMap((n) => [from(n, 'LEFT'), from(n, 'RIGHT')]),
+    }
+    const w = day({
+      myUserId: 'u1',
+      isHost: true,
+      players,
+      sheriffUserId: null,
+      speech: choosingState('u1', free),
+    })
+    expect(hintOf(w)).toBe('點誰先發言')
+    expect(pickableSeats(w)).toEqual(living)
+
+    await w.find(tid('day-slot-2')).trigger('click')
+    expect(hintOf(w)).toBe('選方向')
+    expect(w.find(tid('day-order-left')).attributes('aria-label')).toBe('往左')
+    expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('2→1→6⋯')
+    expect(w.find(tid('day-order-right')).text().replace(/\s/g, '')).toBe('2→3→5⋯')
+    expect(living.map((n) => markOf(w, n))).toEqual([null, null, null, null, null])
+
+    await w.find(tid('day-order-left')).trigger('click')
+    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('21653')
+    await w.find(tid('day-order-confirm')).trigger('click')
+    expect(w.emitted('set-speech-order')).toEqual([['u2', 'LEFT']])
+  })
+
+  it('the offer changes before the confirm (a shot at dawn): the pick is dropped', async () => {
+    const w = day({ players: FIVE_DEAD, speech: choosingState('u3', DEAD_SIDES) })
+    await w.find(tid('day-order-left')).trigger('click')
     expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeUndefined()
+
+    // The same offer arriving again (a state refetch) keeps the pick.
+    await w.setProps({ speech: choosingState('u3', structuredClone(DEAD_SIDES)) })
+    expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeUndefined()
+
     await w.setProps({
-      players: SIX.map((p) => (p.userId === 'u5' ? { ...p, isAlive: false } : p)),
+      players: FIVE_DEAD.map((p) => (p.seatIndex === 6 ? { ...p, isAlive: false } : p)),
+      speech: choosingState('u3', {
+        kind: 'SHERIFF',
+        lastNightDead: ['u5', 'u6'],
+        options: [opt('LEFT', [2, 1, 3]), opt('RIGHT', [1, 2, 3])],
+      }),
     })
     expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
+    expect(hintOf(w)).toBe('選 警左 或 警右')
     expect(w.find(tid('speech-order-skeleton')).exists()).toBe(true)
   })
 
-  it('the sheriff and the dead cannot be picked as the first speaker', async () => {
+  it('the confirm is shut while the choice is being sent', async () => {
     const w = day({ speech: choosingState('u3') })
-    expect(w.find(tid('day-slot-3')).classes()).not.toContain('seat-pickable')
-    expect(w.find(tid('day-slot-4')).classes()).not.toContain('seat-pickable')
-    expect(w.find(tid('day-slot-5')).classes()).toContain('seat-pickable')
-    await w.find(tid('day-slot-3')).trigger('click')
-    await w.find(tid('day-slot-4')).trigger('click')
-    expect(w.find(tid('speech-order-preview')).exists()).toBe(false)
+    await w.find(tid('day-order-left')).trigger('click')
+    await w.setProps({ actionPending: true })
+    expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
+    await w.find(tid('day-order-confirm')).trigger('click')
+    expect(w.emitted('set-speech-order')).toBeUndefined()
+  })
+
+  it('rebuilt while choosing (a sub-phase change): nothing is picked, and the host opens the picker again', async () => {
+    const props = { myUserId: 'u1', isHost: true, myRole: 'VILLAGER', isAlive: true }
+    const first = day({ ...props, speech: choosingState('u3') })
+    first.findComponent(ActionMenu).vm.$emit('set-speech-order')
+    await first.vm.$nextTick()
+    await first.find(tid('day-order-left')).trigger('click')
+    expect(first.find(tid('day-order-confirm')).attributes('disabled')).toBeUndefined()
+    first.unmount()
+
+    const rebuilt = day({ ...props, speech: choosingState('u3') })
+    expect(rebuilt.find(tid('day-order-confirm')).exists()).toBe(false)
+    expect(rebuilt.findComponent(ActionMenu).props('canSetSpeechOrder')).toBe(true)
   })
 
   it("a pending private shot comes first: the chooser's taps aim the shot, not the order", async () => {
@@ -909,11 +1072,13 @@ describe('DayPhase — speech order and the vote gate', () => {
     expect(w.find(tid('day-hunter-night-shoot')).attributes('disabled')).toBeUndefined()
   })
 
-  it('everyone else waits: no pickable seats, no direction buttons', () => {
-    const w = day({ myUserId: 'u5', speech: choosingState('u3') })
+  it("everyone else waits: no seat to tap, no side buttons — but last night's dead and the sheriff are marked", () => {
+    const w = day({ myUserId: 'u6', players: FIVE_DEAD, speech: choosingState('u3', DEAD_SIDES) })
     expect(w.findAll('.seat-pickable')).toHaveLength(0)
+    expect(pulsingSeats(w)).toEqual([])
     expect(w.find(tid('day-order-confirm')).exists()).toBe(false)
     expect(w.find(tid('speech-wait-chooser')).exists()).toBe(true)
+    expect([2, 6, 5, 3].map((n) => markOf(w, n))).toEqual([null, null, '昨晚', '最後'])
   })
 
   it('host: the action menu offers to set the order while the sheriff has not', async () => {
@@ -929,22 +1094,33 @@ describe('DayPhase — speech order and the vote gate', () => {
 
     w.findComponent(ActionMenu).vm.$emit('set-speech-order')
     await w.vm.$nextTick()
-    expect(w.findAll('.seat-pickable')).toHaveLength(4) // living seats 1, 2, 5, 6 — not the sheriff, not the dead
+    expect(pickableSeats(w)).toEqual([2, 5]) // the two first speakers on offer
     expect(w.findComponent(ActionMenu).props('canSetSpeechOrder')).toBe(false)
     expect(w.find(tid('day-start-vote')).exists()).toBe(false) // the footer holds the picker now
   })
 
-  it('with no sheriff the host is the chooser and nobody is moved last', async () => {
-    const noSheriff = SIX.map((p) => ({ ...p, isSheriff: false }))
-    const w = day({
-      myUserId: 'u1',
-      isHost: true,
-      players: noSheriff,
-      sheriffUserId: null,
-      speech: choosingState('u1'),
+  it("the speaker's seat has a gold frame; it breathes only while the countdown runs", async () => {
+    const idle = { remainingMs: 0, durationMs: 0, running: false, paused: false }
+    const w = day({ myUserId: 'u6', speech: orderState('WAITING'), timer: idle })
+    const seat = () => w.find(tid('day-slot-5')).classes()
+    expect(seat()).toContain('seat-speaker')
+    expect(pulsingSeats(w)).toEqual([]) // waiting for the start: no breath
+
+    await w.setProps({
+      speech: orderState('RUNNING'),
+      timer: { remainingMs: 60_000, durationMs: 75_000, running: true, paused: false },
     })
-    await w.find(tid('day-slot-2')).trigger('click')
-    expect(w.find(tid('speech-order-preview')).text().replace(/\s/g, '')).toBe('23561')
+    expect(pulsingSeats(w)).toEqual([5]) // the speaker or the host tapped 開始
+
+    await w.setProps({
+      speech: orderState('PAUSED'),
+      timer: { remainingMs: 40_000, durationMs: 75_000, running: false, paused: true },
+    })
+    expect(seat()).toContain('seat-speaker')
+    expect(pulsingSeats(w)).toEqual([]) // paused: the breath stops
+
+    await w.setProps({ speech: orderState('DONE'), timer: idle })
+    expect(w.findAll('.seat-speaker')).toHaveLength(0)
   })
 
   it('no sun arc and no corner timer are left on the day screen', () => {

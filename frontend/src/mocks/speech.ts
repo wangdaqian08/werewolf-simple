@@ -1,7 +1,15 @@
 // Mock-mode stand-in for the backend's SpeechService: the speech card state, the countdown
 // and the day order. Dev preview, mocked E2E and the /help screenshots use it. It follows
 // the real rules closely enough to show every screen; the backend stays the authority.
-import type { GameState, SpeechSeat, SpeechState, TimerState } from '@/types'
+import type {
+  GameState,
+  OrderChoice,
+  OrderOption,
+  OrderSide,
+  SpeechSeat,
+  SpeechState,
+  TimerState,
+} from '@/types'
 import { MOCK_LOGIN } from './data'
 
 type Preset = 'CHOOSING' | 'WAITING' | 'RUNNING' | 'DONE'
@@ -66,6 +74,57 @@ export function createMockSpeech(
     const s = get()
     const sheriff = s.players.find((p) => p.userId === s.sheriffUserId && p.isAlive)
     return sheriff?.userId ?? s.hostId ?? ''
+  }
+
+  /**
+   * The orders on offer, as the backend's dayOrderChoice (game/speech/DayOrder.kt) works them out.
+   * In the mock, last night's dead are the night result's dead (nobody shoots at dawn here).
+   */
+  function orderChoice(): OrderChoice {
+    const s = get()
+    const ring = [...s.players].sort((a, b) => a.seatIndex - b.seatIndex)
+    const living = ring.filter((p) => p.isAlive).map((p) => p.userId)
+    const killed = new Set(s.dayPhase?.nightResult?.killedPlayers?.map((k) => k.killedPlayerId))
+    const dead = ring.filter((p) => !p.isAlive && killed.has(p.userId)).map((p) => p.userId)
+    const sheriff = ring.find((p) => p.userId === s.sheriffUserId && p.isAlive)?.userId
+    const seatOf = (id: string) => ring.find((p) => p.userId === id)?.seatIndex ?? 0
+    const beside = (id: string, side: OrderSide) => {
+      const at = ring.findIndex((p) => p.userId === id)
+      for (let i = 1; i < ring.length; i++) {
+        const p = ring[(at + (side === 'RIGHT' ? i : -i) + ring.length * i) % ring.length]
+        if (p?.isAlive) return p.userId
+      }
+      return null
+    }
+    const option = (start: string, side: OrderSide, anchorUserId: string | null): OrderOption => {
+      const seats = side === 'RIGHT' ? living : [...living].reverse()
+      const i = seats.indexOf(start)
+      const round = [...seats.slice(i), ...seats.slice(0, i)]
+      const order = sheriff ? [...round.filter((id) => id !== sheriff), sheriff] : round
+      return { side, anchorUserId, firstUserId: order[0] ?? start, seats: order.map(seatOf) }
+    }
+    const sides: OrderSide[] = ['LEFT', 'RIGHT']
+    const besideOptions = (anchor: string, tap: boolean) =>
+      sides.flatMap((side) => {
+        const start = beside(anchor, side)
+        return start ? [option(start, side, tap ? anchor : null)] : []
+      })
+    const blocks = new Set(dead.map((d) => `${beside(d, 'LEFT')}|${beside(d, 'RIGHT')}`))
+    if (sheriff && dead.length !== 1)
+      return { kind: 'SHERIFF', lastNightDead: dead, options: besideOptions(sheriff, false) }
+    if (blocks.size === 1 && dead[0])
+      return { kind: 'DEAD', lastNightDead: dead, options: besideOptions(dead[0], false) }
+    if (blocks.size === 0)
+      return {
+        kind: 'PICK_PLAYER',
+        lastNightDead: dead,
+        options: living.flatMap((p) => sides.map((side) => option(p, side, p))),
+      }
+    return {
+      kind: 'PICK_DEAD',
+      lastNightDead: dead,
+      options: dead.flatMap((d) => besideOptions(d, true)),
+    }
   }
 
   function liveTimer(): TimerState {
@@ -143,6 +202,7 @@ export function createMockSpeech(
           order: [],
           currentIdx: 0,
           chooserUserId: chooser(),
+          orderChoice: orderChoice(),
         }
       } else if (c) {
         const done = c.idx >= c.order.length
@@ -175,16 +235,13 @@ export function createMockSpeech(
     handle(actionType: string, targetId?: string, payload?: Record<string, unknown>): boolean {
       switch (actionType) {
         case 'DAY_SET_SPEECH_ORDER': {
-          const s = get()
-          const alive = s.players.filter((p) => p.isAlive).sort((a, b) => a.seatIndex - b.seatIndex)
-          const ring = payload?.direction === 'DESC' ? [...alive].reverse() : alive
-          const i = Math.max(
-            0,
-            ring.findIndex((p) => p.userId === targetId),
+          // Like the backend: only an order that is on offer (the side and who speaks first) is set.
+          const chosen = orderChoice().options.find(
+            (o) => o.side === payload?.side && o.firstUserId === targetId,
           )
-          const runIds = [...ring.slice(i), ...ring.slice(0, i)].map((p) => p.userId)
-          const sheriff = alive.find((p) => p.userId === s.sheriffUserId)?.userId
-          dayOrder = sheriff ? [...runIds.filter((id) => id !== sheriff), sheriff] : runIds
+          if (!chosen) break
+          const bySeat = new Map(get().players.map((p) => [p.seatIndex, p.userId]))
+          dayOrder = chosen.seats.map((n) => bySeat.get(n) ?? '')
           idx = 0
           break
         }

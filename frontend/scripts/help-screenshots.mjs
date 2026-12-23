@@ -95,7 +95,8 @@ try {
   await page.locator('[data-testid=role-pick-WOLF].rp-sel').waitFor()
   await shoot('role-pick', panel)
 
-  // 4. Game phases, host view
+  // 4. Game phases, host view. The role-select toast must be gone first, or it shows on the game screens.
+  await expect(page.locator('.el-message')).toHaveCount(0)
   await debug('gameStart()')
   await inPhase('ROLE_REVEAL')
   await debug('roleSkip()')
@@ -110,8 +111,8 @@ try {
   await inPhase('DAY_DISCUSSION', 'RESULT_REVEALED')
   await page.locator('[data-testid=speech-card][data-status=CHOOSING]').waitFor()
   await shoot('phase-day-reveal')
-  // choosing the speech order: a seat is picked, the card previews the order
-  await page.locator('.seat-pickable').nth(2).click()
+  // choosing the speech order: a side is picked, the card previews the order
+  await page.getByTestId('day-order-right').click()
   await page.getByTestId('speech-order-preview').waitFor()
   await shoot('phase-speech-order')
   // while the order is being chosen a seat tap picks the first speaker, so confirm it first
