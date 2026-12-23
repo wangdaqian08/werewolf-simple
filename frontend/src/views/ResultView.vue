@@ -52,7 +52,9 @@
           <div class="reveal-meta">
             {{ String(player.seatIndex).padStart(2, '0') }} · {{ displayName(player) }}
           </div>
-          <div class="reveal-role serif" data-testid="role-reveal-name">{{ roleZh(player.role) }}</div>
+          <div class="reveal-role serif" data-testid="role-reveal-name">
+            {{ roleZh(player.role) }}
+          </div>
           <div
             v-if="player.mentorSeatIndex != null"
             class="reveal-mentor"
