@@ -30,6 +30,9 @@ import {
 import { finishDaySpeeches, finishPkSpeeches } from './helpers/speeches'
 
 let ctx: GameContext
+// The host's narration log ("Starting/Finished playback: x.mp3"): the game ends at night,
+// and the move to /result must not cut that night's last cue.
+const hostPlayback: string[] = []
 
 test.describe('Werewolf win — result screen shows all roles', () => {
   // One game per describe: a later test needs the earlier ones, so a retry must
@@ -50,6 +53,13 @@ test.describe('Werewolf win — result screen shows all roles', () => {
       guardSkipAllowed: true,
       hasSheriff: false,
       browserRoles: ['WEREWOLF', 'SEER', 'WITCH', 'GUARD', 'VILLAGER'] as RoleName[],
+      onPage: (label, page) => {
+        if (label !== 'HOST') return
+        page.on('console', (msg) => {
+          const m = msg.text().match(/\[AudioService\] (Starting|Finished) playback: (\S+\.mp3)/)
+          if (m) hostPlayback.push(`${m[1]} ${m[2]}`)
+        })
+      },
     })
   })
 
@@ -408,6 +418,17 @@ test.describe('Werewolf win — result screen shows all roles', () => {
 
     const hostPage = ctx.hostPage
     await expect(hostPage.locator('.result-wrap')).toBeVisible({ timeout: 10_000 })
+
+    // The night's last cue plays to its end on the result page (it was cut by stopAll).
+    const lastStarted = hostPlayback.filter((l) => l.startsWith('Starting')).at(-1)
+    expect(lastStarted, 'host played narration this game').toBeTruthy()
+    const cue = lastStarted!.replace('Starting ', '')
+    await expect
+      .poll(() => hostPlayback.lastIndexOf(`Finished ${cue}`) > hostPlayback.lastIndexOf(lastStarted!), {
+        message: `last cue ${cue} finished after the move to /result`,
+        timeout: 60_000,
+      })
+      .toBe(true)
 
     // Winner displayed
     await expect(hostPage.locator('.outcome-title')).toBeVisible({ timeout: 5_000 })
