@@ -311,7 +311,9 @@ describe('DayPhase — sheriff night-death badge handover', () => {
 
   it('dying sheriff sees the heir-prompt banner + pass/destroy buttons', () => {
     const wrapper = mountAs('sheriff')
-    expect(wrapper.find('[data-testid="day-badge-eliminated-banner"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="day-badge-eliminated-banner"]').text()).toContain(
+      '先點選繼承人，再按「移交警徽」',
+    )
     expect(wrapper.find('[data-testid="day-badge-wait-banner"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="day-badge-pass"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="day-badge-destroy"]').exists()).toBe(true)
@@ -323,6 +325,12 @@ describe('DayPhase — sheriff night-death badge handover', () => {
     expect(wrapper.find('[data-testid="day-badge-eliminated-banner"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="day-badge-pass"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="day-badge-destroy"]').exists()).toBe(false)
+  })
+
+  // In the handover a tap picks the heir (the dying sheriff) or does nothing (everybody else).
+  it('the handover does not show the hint that a tap on an avatar writes a note', () => {
+    expect(mountAs('sheriff').find('.notes-hint').text()).toBe('')
+    expect(mountAs('alice').find('.notes-hint').text()).toBe('')
   })
 
   it('pass button is disabled until the sheriff taps a live heir', async () => {
@@ -460,6 +468,12 @@ describe('DayPhase — private night-death shot', () => {
     }
     expect(shooter).toContain('開槍')
     expect(shooter).toContain('主持人')
+  })
+
+  // The shooter's tap picks the target; everybody else still opens their notes with a tap.
+  it('the shooter does not get the hint that a tap writes a note; other players keep it', () => {
+    expect(mountAs('hunter').find('.notes-hint').text()).toBe('')
+    expect(mountAs('alice').find('.notes-hint').text()).toBe('點其他玩家的頭像，記下他的發言重點')
   })
 
   it('other players see the ordinary revealed day - no hint that anyone may shoot', () => {

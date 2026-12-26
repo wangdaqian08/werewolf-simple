@@ -242,7 +242,7 @@ describe('VotingPhase - Badge Handover UI Bug', () => {
     expect(buttonLabels).not.toContain('銷燬')
   })
 
-  // The "你已出局 · Eliminated · 選擇警徽繼承人" banner is addressed to "you"
+  // The "你已出局 · 先點選繼承人，再按「移交警徽」" banner is addressed to "you"
   // and only the dying sheriff is in fact eliminated. It must not show to
   // alive viewers — they already see the footer hint "等待警長移交警徽".
   it('alive non-sheriff does NOT see "you are eliminated" banner during BADGE_HANDOVER', async () => {
@@ -313,7 +313,7 @@ describe('VotingPhase - Badge Handover UI Bug', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.html()).toContain('你已出局')
-    expect(wrapper.html()).toContain('選擇警徽繼承人')
+    expect(wrapper.html()).toContain('先點選繼承人，再按「移交警徽」')
   })
 
   it('hunter shoots sheriff: the dying sheriff (not the voted-out hunter) sees the pass-badge UI', async () => {
@@ -1170,6 +1170,29 @@ describe('VotingPhase — private shot of the voted-out shooter', () => {
     const wrapper = mountShot('p2', { subPhase: 'BADGE_HANDOVER' })
     expect(wrapper.find('[data-testid="voting-hunter-shoot"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="badge-handover-screen"]').exists()).toBe(false)
+  })
+
+  // The shot and the badge share one sub-phase (BADGE_HANDOVER), so nothing rebuilds the page between them.
+  it('after the shot the pass-badge button is off until an heir is picked', async () => {
+    const wrapper = mountShot('p2', { subPhase: 'BADGE_HANDOVER' })
+    await wrapper.find('.player-grid [data-seat="1"]').trigger('click') // the shot target
+    expect(
+      wrapper.find('[data-testid="voting-hunter-shoot"]').attributes('disabled'),
+    ).toBeUndefined()
+
+    // The shot lands: P1 is dead and my state no longer says canShoot.
+    await wrapper.setProps({
+      players: players.map((p) => (p.userId === 'p1' ? { ...p, isAlive: false } : p)),
+      votingPhase: { ...wrapper.props('votingPhase'), canShoot: false },
+      currentSheriffUserId: 'p2',
+    })
+    const pass = wrapper.find('[data-testid="badge-pass"]')
+    expect(pass.attributes('disabled')).toBeDefined()
+
+    await wrapper.find('.player-grid [data-seat="3"]').trigger('click')
+    expect(pass.attributes('disabled')).toBeUndefined()
+    await pass.trigger('click')
+    expect(wrapper.emitted('passBadge')?.[0]).toEqual(['p3'])
   })
 
   it('the shot header shows only the day', () => {

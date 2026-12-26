@@ -189,7 +189,7 @@ export default {
   },
   day: {
     charmDeath: '{beauty} (Wolf Beauty) is out; {victim} goes out with them, charmed',
-    chooseBadgeHeir: 'Choose badge heir',
+    chooseBadgeHeir: 'Tap an heir first, then press Pass Badge',
     destroyBadge: 'Destroy',
     eliminated: 'eliminated',
     eliminated2: 'Eliminated',
@@ -1188,7 +1188,7 @@ export default {
     badge: 'Badge',
     badgeDestroyed: 'Badge Destroyed',
     badgePassed: 'Badge passed to {name}',
-    chooseBadgeHeir: 'Choose badge heir',
+    chooseBadgeHeir: 'Tap an heir first, then press Pass Badge',
     eliminated: 'ELIMINATED',
     eliminated2: 'Eliminated',
     histOut: 'Eliminated · Seat {n} {name}',

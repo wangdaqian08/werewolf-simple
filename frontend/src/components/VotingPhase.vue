@@ -856,13 +856,11 @@ const allVotesIn = computed(
 // ── Selection — local UI state (server notified but not authoritative for display) ──
 const localSelected = ref<string | undefined>(props.votingPhase.selectedPlayerId)
 
-// Reset when a new sub-phase begins
-watch(
-  () => props.votingPhase.subPhase,
-  () => {
-    localSelected.value = undefined
-  },
-)
+// Reset when a new sub-phase begins, and when my shot ends: a voted-out sheriff shoots and
+// hands over the badge in one sub-phase, and the shot target is not the badge heir.
+watch([() => props.votingPhase.subPhase, () => !!props.votingPhase.canShoot], () => {
+  localSelected.value = undefined
+})
 
 // Sync local selection with vote state
 watch(
