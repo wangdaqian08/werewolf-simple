@@ -274,6 +274,24 @@ describe('SheriffElection — VOTING sub-phase interactions', () => {
     expect(rows[1]!.text()).toContain('7號')
   })
 
+  it('VOTING: each candidate row has the shared test id and its seat', () => {
+    // One element holds one data-testid: the e2e suites count the rows by the
+    // shared id and the review suite picks a row by data-seat.
+    const wrapper = mount(SheriffElection, {
+      props: {
+        election: makeElection({ subPhase: 'VOTING', canVote: true }),
+        ...DEFAULT_PROPS,
+        myUserId: 'u1',
+        players: [
+          { userId: 'u2', nickname: 'Alice', seatIndex: 4, isAlive: true, isSheriff: false },
+          { userId: 'u3', nickname: 'Bob', seatIndex: 7, isAlive: true, isSheriff: false },
+        ],
+      },
+    })
+    const rows = wrapper.findAll('[data-testid="sheriff-vote-row"]')
+    expect(rows.map((r) => r.attributes('data-seat'))).toEqual(['4', '7'])
+  })
+
   it('host sees Confirm Vote button when a candidate is selected', async () => {
     const wrapper = mount(SheriffElection, {
       props: {

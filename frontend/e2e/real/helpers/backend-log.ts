@@ -20,8 +20,9 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import type { TestInfo } from '@playwright/test'
+import { BACKEND_LOG } from './e2e-env'
 
-const DEFAULT_LOG_PATH = '/tmp/werewolf-e2e-backend.log'
+const DEFAULT_LOG_PATH = BACKEND_LOG
 const DEFAULT_TAIL_LINES = 500
 
 export async function attachBackendLogOnFailure(

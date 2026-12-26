@@ -2,7 +2,9 @@
   <div class="room-wrap">
     <!-- Back + language, one row inside the page column -->
     <div v-if="!showSetup" class="top-row">
-      <button class="back-btn" @click="handleLeave">{{ $t('room.leave') }}</button>
+      <button class="back-btn" data-testid="room-leave-btn" @click="handleLeave">
+        {{ $t('room.leave') }}
+      </button>
       <LanguageToggle inline />
     </div>
 
@@ -157,7 +159,7 @@
       >
         <div class="perk-panel-title">
           <span>{{ $t('account.perks') }}</span>
-          <span v-if="userStore.credits !== null" class="perk-balance"
+          <span v-if="userStore.credits !== null" class="perk-balance" data-testid="perk-balance"
             >◈ {{ userStore.credits }}</span
           >
         </div>
@@ -290,7 +292,12 @@
           >
             {{ $t('room.ready') }}
           </button>
-          <button v-else class="btn btn-outline" @click="handleReady(false)">
+          <button
+            v-else
+            class="btn btn-outline"
+            data-testid="undo-ready-btn"
+            @click="handleReady(false)"
+          >
             {{ $t('room.undoReady') }}
           </button>
         </template>

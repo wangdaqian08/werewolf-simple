@@ -245,6 +245,7 @@
             'vote-row-self': c.userId === myUserId,
           }"
           class="vote-row"
+          :data-seat="seatByUserId.get(c.userId)"
           @click="canSelectVote(c.userId) && (selectedId = c.userId)"
         >
           <Avatar

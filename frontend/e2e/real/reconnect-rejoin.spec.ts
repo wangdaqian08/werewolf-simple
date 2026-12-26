@@ -17,6 +17,7 @@ import { expect, test } from '@playwright/test'
 import { type GameContext, setupGame } from './helpers/multi-browser'
 import { type RoleName } from './helpers/shell-runner'
 import { attachCompositeOnFailure } from './helpers/composite-screenshot'
+import { BASE_URL } from './helpers/e2e-env'
 
 let ctx: GameContext
 
@@ -54,7 +55,7 @@ test.describe('Quick rejoin into an in-progress game — real-backend flow', () 
 
     // Simulate reopening the app: navigate back to the lobby. The session
     // (JWT) persists in localStorage, so the lobby's onMounted lookup runs.
-    await ctx.hostPage.goto('http://localhost:5174/')
+    await ctx.hostPage.goto(`${BASE_URL}/`)
 
     // The active-room lookup surfaces the Rejoin button with the room code.
     const rejoin = ctx.hostPage.getByTestId('rejoin-room-btn')

@@ -336,6 +336,7 @@
           'seat-speaker': player.userId === speakerId,
         }"
         :data-testid="`day-slot-${player.seatIndex}`"
+        :data-pickable="pickable(player) || undefined"
         mode="room"
         @click="onTap(player)"
       >
