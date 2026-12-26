@@ -308,8 +308,11 @@
 
     <!-- Private notes: tap another player to write, or open the overview -->
     <div v-if="canNote" class="notes-bar">
-      <!-- While the order is chosen a seat tap picks the first speaker, so the tap hint would lie. -->
-      <span class="notes-hint">{{ choosing ? '' : $t('notes.hint') }}</span>
+      <!-- A seat tap that does not write a note (it picks the first speaker, the shot target or
+           the badge heir; in the handover it does nothing for the others): the tap hint would lie. -->
+      <span class="notes-hint">{{
+        choosing || isHunterNightShoot || isBadgeHandover ? '' : $t('notes.hint')
+      }}</span>
       <button class="notes-all" data-testid="notes-all" @click="openNotes(null)">
         📒 {{ $t(hasInsight ? 'notes.overviewTitle' : 'notes.mine')
         }}{{ notedIds.length ? ` ${notedIds.length}` : '' }}

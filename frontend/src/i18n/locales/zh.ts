@@ -188,7 +188,7 @@ export default {
   },
   day: {
     charmDeath: '{beauty}（狼美人）出局，{victim}殉情出局',
-    chooseBadgeHeir: '選擇警徽繼承人',
+    chooseBadgeHeir: '先點選繼承人，再按「移交警徽」',
     destroyBadge: '銷燬',
     eliminated: '出局了',
     eliminated2: '你已出局',
@@ -1165,7 +1165,7 @@ export default {
     badge: '警徽',
     badgeDestroyed: '警徽已銷燬',
     badgePassed: '警徽已移交給 {name}',
-    chooseBadgeHeir: '選擇警徽繼承人',
+    chooseBadgeHeir: '先點選繼承人，再按「移交警徽」',
     eliminated: '出局',
     eliminated2: '你已出局',
     histOut: '出局 · 座位{n} {name}',

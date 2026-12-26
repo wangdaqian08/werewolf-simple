@@ -97,6 +97,8 @@ Rule: the avatar marks, the count and the overview button's name are what the no
 Links:
 
 - The language flag in `.day-header` sits next to the timer (`assets/game.css`). The same rule serves `DayPhase` and the three `VotingPhase` headers. The sheriff header is separate: measured at 417 px and 360 px, the flag there already sits next to the right group (19 px), and moving it made the wrapped row worse, so it is left as it is.
+- The hint `notes.hint` shows only when a tap on an avatar opens the notes. It is hidden while the speech order is chosen, in the badge handover and during my own shot: the same cases, in the same order, as `onTap`.
+- `.skip-btn` (`assets/game.css`) is one rule for six buttons: `voting-skip` (twice), `voting-hunter-pass` and `badge-destroy` in `VotingPhase.vue`; `day-hunter-night-pass` and `day-badge-destroy` in `DayPhase.vue`. The button is as wide as its label and at least 76 px, the width in the prototype `design/speech-countdown-prototype.html`. The mock can show only `voting-skip`. `/help` shows it in `phase-vote.webp` and `phase-declare-out.webp`.
 
 | Kind | Case | Required behaviour | Proof |
 |---|---|---|---|
@@ -108,6 +110,9 @@ Links:
 | wrong-caller | A watcher who is not a player | No notes button and no sheet | `FE/dayPhase.test.ts › a watcher who is not a player gets no notes` |
 | rule | The game has the paid part | The overview button is named 筆記與票型 | `FE/dayPhase.test.ts › the overview button is named 筆記與票型 when the game has the paid part` |
 | rule | Tap on an avatar | Another player opens my notes on them; my own does nothing | `FE/dayPhase.test.ts › tapping another player opens my notes on them; tapping myself does nothing` |
+| rule | The badge handover (`BADGE_HANDOVER`) | The line above the seats does not say 點其他玩家的頭像，記下他的發言重點 (`notes.hint`): there a tap picks the heir (the dying sheriff) or does nothing (everybody else) | `FE/dayPhase.test.ts › the handover does not show the hint that a tap on an avatar writes a note` |
+| rule | My own private shot | The shooter does not get that hint (a tap picks the target); every other player keeps it | `FE/dayPhase.test.ts › the shooter does not get the hint that a tap writes a note; other players keep it` |
+| rule | The narrow second button of a two-button footer (`.skip-btn`) at 390 px | 棄權, 放棄 and 銷燬 read on one line, and the row does not overflow | `frontend/e2e/footer-second-button.spec.ts › footer second button: 棄權 reads on one line at 390 px` |
 | rule | I have notes | Those players are marked and counted on the button | `FE/dayPhase.test.ts › marks the players I have notes on and counts them on the overview button` |
 | rule | The day and voting headers | The language flag is next to the timer, not in the middle | `frontend/e2e/day-header-flag.spec.ts › day header: the flag is next to the timer, not in the middle` |
 
@@ -412,6 +417,8 @@ Links:
 
 - Backend source of `canVote`: `GameService.kt` (day vote: alive, not a revealed idiot, not on the PK stage, not during PK speeches) and `SheriffService.buildState` (alive, not running, not a speech-quitter). The rejections it mirrors: `VotingPipeline.vote` and `SheriffService.vote` / `abstain`.
 - The same footer in other places: the host footer and the living-player footer in `VotingPhase`, the dead footer (投票已禁用), the PK-speech footer (no buttons), and the sheriff footer (候選人不參與投票 / 已放棄投票 / 投票已禁用). A seat tap is gated by the same `canVote` (`onVotingTap`, `SheriffElection` row tap).
+- The picked seat (`localSelected`) is one value for the vote, the shot and the badge heir. It is cleared by a new sub-phase, by my vote, and by the end of my shot (`canShoot` goes false). `DayPhase` keeps two values (`hunterSelectedId`, `badgeSelectedId`), so the night-death handover never had the shot target as heir. The backend rejects a dead heir (`VotingPipeline.handleBadge`: "Target not found or dead").
+- The heir banner is `vote.chooseBadgeHeir` on the voting page and `day.chooseBadgeHeir` on the day page: one sentence, both locales. No prototype, mock scenario or `/help` picture shows it (`phase-badge-handover.webp` is the host's view after the badge is destroyed).
 - Names: `vote.idiotNoVote`, `vote.youAreOnThe` (now the PK candidate's footer; the second copy under the PK banner is removed, as in `design/speech-countdown-prototype.html`), `vote.votingDisabled`, `sheriff.candidatesCanTVote`, `sheriff.voteForfeited`. Mock data mirrors the backend: `canVote` stays true after a vote (`mocks/index.ts`, `mocks/data.ts` `VOTING_VOTED`), and a mock PK candidate gets `canVote: false` in the re-vote (`mocks/speech.ts`).
 
 | Kind | Case | Required behaviour | Proof |
@@ -425,11 +432,14 @@ Links:
 | wrong-caller | A running sheriff candidate, a speech-quitter | 候選人不參與投票 / 已放棄投票 | `FE/sheriffElection.test.ts › VOTING: RUNNING candidate sees "候選人不參與投票" banner (not speech-quitter copy)` |
 | rule | A voter who is not on the PK stage, in the re-vote | Vote and abstain are there | `FE/votingPhase.test.ts › a voter who is not on the PK stage keeps vote and abstain` |
 | rule | I voted, then the state comes back | 撤銷 is there (the backend keeps `canVote` true after a vote) | `FE/votingPhase.test.ts › after my vote the footer offers unvote` |
+| wrong-caller | A voted-out sheriff shoots, then the badge screen opens: both are in the sub-phase `BADGE_HANDOVER`, so nothing rebuilds the page between them | 移交警徽 is off until an heir is picked; the seat picked for the shot (now dead) is not sent as the heir | `FE/votingPhase.test.ts › after the shot the pass-badge button is off until an heir is picked` |
+| rule | The dying sheriff's banner on the voting page | It says the order: 先點選繼承人，再按「移交警徽」 | `FE/votingPhase.test.ts › eliminated sheriff DOES see "you are eliminated · choose heir" banner during BADGE_HANDOVER` |
+| rule | The dying sheriff's banner on the day page (night death) | The same words as on the voting page | `FE/dayPhase.test.ts › dying sheriff sees the heir-prompt banner + pass/destroy buttons` |
 | fails | The state for the re-vote fails to load | The PK-speech screen stays: no vote button for anyone | `FE/votingPhase.test.ts › PK speeches: nobody has a vote, abstain or reveal button — only the card can be pressed` |
 | slow | A vote or abstain is on its way | Both buttons are off until it answers | `FE/votingPhase.test.ts › vote and abstain are off while an action is on its way` |
 | two-at-once | Double tap on 棄權 | One request: the buttons are off after the first tap | `FE/votingPhase.test.ts › vote and abstain are off while an action is on its way` |
 | order | State answers out of order | Not this unit's | N/A — the footer reads one state object that `GameView` replaces whole (`setState`); `canVote` and the sub-phase always come from the same answer |
-| teardown | Rebuilt on every sub-phase change (`GameView` keys it by sub-phase) | Not this unit's | N/A — the footer keeps no async work; the only local state is the picked seat, which a new sub-phase clears |
+| teardown | Rebuilt on every sub-phase change (`GameView` keys it by sub-phase) | Not this unit's | N/A — the footer keeps no async work; the only local state is the picked seat, which a new sub-phase clears (and the end of my shot, see the voted-out sheriff row) |
 
 ## Buy sheet — `frontend/src/components/BuyCreditsSheet.vue`
 
