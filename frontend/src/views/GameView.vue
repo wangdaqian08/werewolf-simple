@@ -41,20 +41,32 @@
         @hide="isRoleRevealed = false"
         @confirm="handleRoleConfirm"
       >
-        <p
-          v-if="gameStore.state.myRolePick"
-          class="role-pick-result"
-          data-testid="role-pick-result"
-        >
-          {{
-            $t(
-              gameStore.state.myRolePick.tookEffect
-                ? 'game.rolePickTookEffect'
-                : 'game.rolePickMissed',
-              { price: gameStore.state.myRolePick.price },
-            )
-          }}
-        </p>
+        <template v-if="gameStore.state.myRolePick" #banner>
+          <div
+            class="role-pick-result"
+            :class="gameStore.state.myRolePick.tookEffect ? 'hit' : 'miss'"
+            data-testid="role-pick-result"
+          >
+            <strong>{{
+              $t(
+                gameStore.state.myRolePick.tookEffect
+                  ? 'game.rolePickTookEffect'
+                  : 'game.rolePickMissed',
+              )
+            }}</strong>
+            {{
+              $t(
+                gameStore.state.myRolePick.tookEffect
+                  ? 'game.rolePickSpent'
+                  : 'game.rolePickRefunded',
+                {
+                  camp: $t(`rv.rolePickCamp.${gameStore.state.myRolePick.choice}`),
+                  price: gameStore.state.myRolePick.price,
+                },
+              )
+            }}
+          </div>
+        </template>
         <TaskLine v-if="gameStore.state.myTask" class="role-task" :task="gameStore.state.myTask" />
       </RoleRevealCard>
       <div v-else class="waiting-screen">
@@ -1519,11 +1531,30 @@ function normalizePhaseName(phase: string | undefined): string {
   text-align: center;
 }
 
+/* Band at the top of the role card: the negative margins cancel .role-card's padding. */
 .role-pick-result {
-  margin: 0.75rem 0 0;
+  align-self: stretch;
+  margin: -3.5rem -1.5rem 1.25rem;
+  padding: 0.625rem 1rem;
+  border-radius: calc(1rem - 1px) calc(1rem - 1px) 0 0;
   font-size: 0.8125rem;
-  text-align: center;
-  color: var(--gold);
+  line-height: 1.5;
+}
+
+.role-pick-result strong {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.role-pick-result.hit {
+  background: #e6efe7;
+  color: var(--green);
+}
+
+.role-pick-result.miss {
+  background: #f6ecd8;
+  color: #6f5018;
 }
 
 .waiting-icon {
