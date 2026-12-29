@@ -131,6 +131,8 @@ export async function sheriffSignupDom(t: Table, runSeats: number[]) {
     const btn = page.getByTestId(runSeats.includes(p.seatIndex) ? 'sheriff-run' : 'sheriff-pass')
     await btn.click({ timeout: 10_000 })
   }
+  // click() does not wait for the request: done means the server has closed the signup.
+  await waitState(t, (x) => x.sheriffElection?.subPhase !== 'SIGNUP', 'sheriff signup closed')
 }
 
 export async function sheriffSpeechesDom(t: Table, opts: { letExpire?: boolean } = {}) {

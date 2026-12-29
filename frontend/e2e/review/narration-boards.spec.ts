@@ -37,6 +37,7 @@ interface Board {
 }
 
 const BOARDS: Board[] = [
+  // std: the only board here with a dead witch on N2.
   { name: 'std', roles: ['WEREWOLF', 'SEER', 'WITCH', 'GUARD', 'VILLAGER'], players: 9, board: {}, n1Victim: 'WITCH', d1Out: 'WEREWOLF' },
   { name: 'gargoyle', roles: ['WEREWOLF', 'GARGOYLE', 'GRAVEKEEPER', 'SEER', 'WITCH', 'GUARD', 'VILLAGER'], players: 12, board: { gargoyle: true, gravekeeper: true }, n1Victim: 'GRAVEKEEPER', d1Out: 'GARGOYLE' },
   { name: 'beauty', roles: ['WEREWOLF', 'WOLF_BEAUTY', 'MIXED_BLOOD', 'SEER', 'WITCH', 'GUARD', 'VILLAGER'], players: 12, board: { wolfBeauty: true, mixedBlood: true }, n1Victim: 'SEER', d1Out: 'WOLF_BEAUTY' },

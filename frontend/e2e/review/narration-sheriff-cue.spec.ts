@@ -2,6 +2,8 @@
  * The day-1 morning cue on a sheriff board (release review suite).
  * N1 → SHERIFF_ELECTION carries rooster + day_time (delayed); SHERIFF_ELECTION → DAY_DISCUSSION
  * must not repeat it; D1 vote → N2 → DAY_DISCUSSION carries it again. Host playback is recorded.
+ * Not a duplicate of flow-5night-hardmode: that spec counts the broadcast; this one counts what the
+ * host page plays (the only playback check on a sheriff board).
  */
 import { expect, type Page, test } from '@playwright/test'
 import * as fs from 'fs'
