@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型 · 身份確認頁的點將卡結果</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font-sans,'Noto Sans SC',sans-serif);background:var(--background,#fff);color:var(--foreground,#171717);font-size:14px;line-height:1.6}
+/* prototype-only controls */
+.ctl{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin-bottom:12px}
+.ctl span{color:var(--muted-foreground,#666);white-space:nowrap}
+.ctl div{display:flex;flex-wrap:wrap;gap:6px}
+.ctl button{font:inherit;font-size:13px;border:1px solid var(--border,#ddd);background:var(--card,#fff);color:var(--card-foreground,#171717);border-radius:999px;padding:4px 12px;cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--primary,#171717);color:var(--primary-foreground,#fff);border-color:var(--primary,#171717)}
+.pair{display:flex;flex-wrap:wrap;gap:16px}
+figure{margin:0}
+figcaption{font-weight:600;margin-bottom:6px}
+table{border-collapse:collapse;width:100%;margin-top:16px;font-size:13px}
+th,td{border-bottom:1px solid var(--border,#ddd);text-align:left;padding:6px 8px;vertical-align:top}
+
+/* the game screen: fixed palette of the game, own names */
+.phone{--g-bg:#ede8df;--g-paper:#f5f0e8;--g-card:#fff;--g-border:#ccc2b0;--g-line:#ddd6c6;--g-text:#1a140c;--g-muted:#8a7a65;--g-red:#b5251a;--g-gold:#a07830;--g-green:#2d6a3f;
+  width:390px;zoom:.8;overflow-y:auto;border:1px solid var(--g-border);border-radius:18px;background:var(--g-bg);color:var(--g-text);font-family:'Noto Sans SC',sans-serif;color-scheme:light}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:20px;min-height:100%;padding:88px 24px 32px}
+.head{text-align:center;color:var(--g-muted);font-size:14px}
+.head small{display:block;font-size:10px;letter-spacing:.2em;margin-bottom:4px}
+.role{position:relative;background:var(--g-card);border:1px solid var(--g-line);border-radius:16px;padding:56px 24px 48px;width:100%;max-width:320px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 4px 16px #00000014;text-align:center;overflow:hidden}
+.emoji{font-size:80px;line-height:1;margin-bottom:20px}
+.name{font-family:'Noto Serif SC',serif;font-size:32px;font-weight:700;line-height:1.1}
+.tag{font-size:10px;letter-spacing:.2em;font-weight:600;margin-bottom:16px;color:var(--g-red)}
+.tag.v{color:var(--g-green)}
+.desc,.mates{font-size:13px;color:var(--g-muted);line-height:1.6;margin:0}
+.mates b{color:var(--g-red);font-weight:500}
+.glyph{font-family:'Noto Serif SC',serif;font-size:96px;font-weight:700;color:var(--g-muted);line-height:1;margin-bottom:24px}
+.mt{font-family:'Noto Serif SC',serif;font-size:20px;font-weight:600}
+.task{font-size:13px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.task i{font-style:normal;font-size:12px;color:var(--g-muted)}
+.task em{font-style:normal;color:var(--g-gold)}
+.b{width:100%;max-width:320px;min-height:48px;border:0;border-radius:8px;font:600 16px 'Noto Sans SC',sans-serif;cursor:pointer}
+.b.red{background:var(--g-red);color:#fff}.b.gold{background:var(--g-gold);color:#fff}
+.b.sec{background:var(--g-paper);color:var(--g-muted);border:1px solid var(--g-border);margin-top:-4px}
+.foot{font-size:9px;letter-spacing:.15em;color:var(--g-muted);opacity:.6;margin-top:auto}
+/* today */
+.old{margin:12px 0 0;font-size:13px;color:var(--g-gold)}
+/* new */
+.res{width:100%;max-width:320px;padding:10px 16px;text-align:center;font-size:13px;line-height:1.5}
+.res strong{display:block;font-size:16px;font-weight:700}
+.res.hit{background:#e6efe7;color:var(--g-green)}
+.res.miss{background:#f6ecd8;color:#6f5018}
+.role.has{padding-top:0}
+.role.has .res{width:calc(100% + 48px);max-width:none;margin:0 -24px 20px}
+</style>
+</head>
+<body>
+<div class="ctl" id="ctl"></div>
+<div class="pair">
+  <figure><figcaption>現在</figcaption><div class="phone" id="old"></div></figure>
+  <figure><figcaption>新設計</figcaption><div class="phone" id="new"></div></figure>
+</div>
+<table>
+  <tr><th>情況</th><th>本人看到</th><th>其他玩家看到</th></tr>
+  <tr><td>點將卡生效</td><td>綠色：✓ 點將卡生效 / 你點了「神」· 花費 25◈</td><td>什麼都沒有</td></tr>
+  <tr><td>點將卡未抽中</td><td>金色：點將卡未抽中 / 你點了「狼人」· 30◈ 已退回</td><td>什麼都沒有</td></tr>
+  <tr><td>選了「不使用」</td><td>不顯示這一塊</td><td>什麼都沒有</td></tr>
+  <tr><td>還沒翻牌，或按了「隱藏」</td><td>不顯示這一塊（避免旁人先看到陣營）</td><td>什麼都沒有</td></tr>
+</table>
+<script>
+const S = { sit: 'hit', h: 664, lang: 'zh' }
+const CTL = [
+  ['情況', 'sit', [['hit', '生效 · 神'], ['miss', '未抽中 · 狼人'], ['wolf', '生效 · 狼人（有隊友）'], ['long', '生效 · 機械狼（說明最長）'], ['none', '不使用'], ['hidden', '還沒翻牌'], ['other', '其他玩家的手機']]],
+  ['手機高度', 'h', [[664, '一般'], [553, '小屏']]],
+  ['語言', 'lang', [['zh', '中文'], ['en', 'English']]],
+]
+const R = {
+  seer: { e: '🔭', t: 'SEER', zh: ['預言家', '每晚可查驗一名玩家，得知其是否為狼人。'], en: ['Seer', 'Check one player each night to learn if they are a wolf.'], task: ['查驗到至少 2 隻狼人', 'Find at least 2 wolves', 10] },
+  villager: { e: '🌾', t: 'VILLAGER', v: 1, zh: ['村民', '通過討論和投票找出狼人，保護村莊。你沒有特殊技能。'], en: ['Villager', 'Find the wolves by talking and voting. You have no special skill.'], task: ['活到第 3 天天亮', 'Survive to dawn of day 3', 5] },
+  wolf: { e: '🐺', t: 'WEREWOLF', zh: ['狼人', '每晚與狼隊商議，襲擊一名村民。'], en: ['Werewolf', 'Attack one player each night with your team.'], mates: 1, task: ['狼人獲勝且自己存活', 'Wolves win and you survive', 20] },
+  mech: { e: '🤖', t: 'MECHANICAL WOLF', zh: ['機械狼', '你不知道其他狼人，他們也不知道你。任意一晚可學習一名玩家的身份（整局一次），獲得該身份的技能；其他狼人全部出局後才能獨自襲擊；不能自爆；機械狼也算狼人，好人需將其一併出局才能獲勝。'], en: ['Mechanical Wolf', 'You and the other wolves do not know each other. Once per game, learn one player’s role and gain its skill. You attack alone only after all other wolves are out. You cannot self-destruct.'], task: ['活到第 3 天天亮', 'Survive to dawn of day 3', 5] },
+}
+const SIT = {
+  hit: ['seer', { hit: 1, zh: '神', en: 'God', p: 25 }], miss: ['villager', { hit: 0, zh: '狼人', en: 'Werewolf', p: 30 }],
+  wolf: ['wolf', { hit: 1, zh: '狼人', en: 'Werewolf', p: 30 }], long: ['mech', { hit: 1, zh: '狼人', en: 'Werewolf', p: 30 }],
+  none: ['villager', null], hidden: ['seer', null], other: ['villager', null],
+}
+const T = {
+  zh: { my: '你的身份', as: '身份已分配', mt: '你的身份已分配', mh: '獨自查看，注意保密', mates: '你的隊友是：', task: '本局任務', pts: '戰績分', ok: '知道了', hide: '隱藏', reveal: '揭示我的身份',
+    oldHit: p => `點將卡生效，已花費 ${p}◈`, oldMiss: p => `點將卡未抽中，${p}◈ 已退回`,
+    hit: '✓ 點將卡生效', miss: '點將卡未抽中', hitSub: r => `你點了「${r.zh}」· 花費 ${r.p}◈`, missSub: r => `你點了「${r.zh}」· ${r.p}◈ 已退回` },
+  en: { my: 'Your role', as: 'Roles are dealt', mt: 'Your role is dealt', mh: 'Look alone, keep it secret', mates: 'Your team: ', task: 'Task', pts: 'pts', ok: 'Got it', hide: 'Hide', reveal: 'Reveal Role',
+    oldHit: p => `Role-pick card took effect: ${p}◈ spent`, oldMiss: p => `Role-pick card missed: ${p}◈ refunded`,
+    hit: '✓ Role-pick card took effect', miss: 'Role-pick card not drawn', hitSub: r => `You picked ${r.en} · ${r.p}◈ spent`, missSub: r => `You picked ${r.en} · ${r.p}◈ refunded` },
+}
+function screen(mode) {
+  const L = T[S.lang], [key, pick] = SIT[S.sit], r = R[key], [name, desc] = r[S.lang]
+  const head = s => `<div class="head"><small>${S.lang === 'zh' ? '遊戲開始 · ' : ''}GAME START</small>${s}</div>`
+  if (S.sit === 'hidden') return `<div class="wrap">${head(L.as)}<div class="role"><div class="glyph">?</div><div class="mt">${L.mt}</div><p class="desc">${L.mh}</p></div><button class="b gold">${L.reveal}</button><div class="foot">ROLE — ?</div></div>`
+  const box = pick ? `<div class="res ${pick.hit ? 'hit' : 'miss'}" data-res><strong>${pick.hit ? L.hit : L.miss}</strong>${pick.hit ? L.hitSub(pick) : L.missSub(pick)}</div>` : ''
+  const old = pick ? `<p class="old" data-res>${pick.hit ? L.oldHit(pick.p) : L.oldMiss(pick.p)}</p>` : ''
+  const top = mode === 'new' ? box : ''
+  return `<div class="wrap">${head(L.my)}<div class="role ${top ? 'has' : ''}">${top}<div class="emoji">${r.e}</div><div class="name">${name}</div><div class="tag ${r.v ? 'v' : ''}">${r.t}</div><p class="desc">${desc}</p>${r.mates ? `<p class="mates">${L.mates}<b>小紅 · 阿強 · 大偉</b></p>` : ''}</div>${mode === 'old' ? old : ''}<div class="task"><i>${L.task}</i><b>${r.task[S.lang === 'zh' ? 0 : 1]}</b><em>+${r.task[2]} ${L.pts}</em></div><button class="b red" data-ok>${L.ok}</button><button class="b sec">${L.hide}</button><div class="foot">ROLE — ${r.t} ${name}</div></div>`
+}
+function render() {
+  ctl.innerHTML = CTL.map(([l, k, o]) => `<span>${l}</span><div>${o.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${String(S[k]) === String(v)}">${t}</button>`).join('')}</div>`).join('')
+  for (const [id, mode] of [['old', 'old'], ['new', 'new']]) { const el = document.getElementById(id); el.style.height = S.h + 'px'; el.innerHTML = screen(mode); el.scrollTop = 0 }
+}
+ctl.onclick = e => { const b = e.target.closest('button'); if (b) { S[b.dataset.k] = b.dataset.v; render() } }
+render()
+</script>
+</body>
+</html>

@@ -4,8 +4,8 @@
  * The host buys the WOLF card (30 coins, frozen until game end when it takes
  * effect; a card that misses is refunded at the deal — second describe), five
  * bots choose NONE and ready up (join-room.sh), the host starts, and the dealer
- * honours the card: the host is a wolf and the role-reveal card says the
- * card took effect. A bot's own game state carries no role-pick data
+ * honours the card: the host is a wolf and the band at the top of the
+ * role-reveal card says the card took effect. A bot's own game state carries no role-pick data
  * (picks are private). Settlement at game end is covered by backend tests.
  *
  * A card that misses is refunded at the deal: the host buys VILLAGER, then
@@ -76,6 +76,16 @@ async function botsJoinAndHostStarts(page: Page, code: string): Promise<string> 
   return page.url().match(/\/game\/(\d+)/)![1]!
 }
 
+/** Flips the role card on a small phone: the band shows [text] and is on screen without a scroll. */
+async function flipAndExpectBand(page: Page, text: string) {
+  await page.setViewportSize({ width: 375, height: 553 })
+  await page.getByTestId('reveal-role-btn').click()
+  const band = page.getByTestId('role-pick-result')
+  await expect(band).toHaveText(text, { timeout: UI_TIMEOUT })
+  expect(await page.evaluate(() => window.scrollY), 'the page is not scrolled').toBe(0)
+  await expect(band).toBeInViewport({ ratio: 1 })
+}
+
 /** The page's own wallet balance. */
 async function balance(page: Page): Promise<number> {
   return page.evaluate(async () => {
@@ -116,15 +126,14 @@ test.describe('Role-pick card', () => {
     gameId = await botsJoinAndHostStarts(host, code)
   })
 
-  test('host is dealt a wolf and sees the took-effect line', async () => {
+  test('host is dealt a wolf and sees the took-effect band', async () => {
     expect(await waitForPhase(host, gameId, 'ROLE_REVEAL'), 'game is in ROLE_REVEAL').toBe(true)
 
     const state = await fetchGameState(host, gameId)
     expect(WOLF_ROLES, `host role ${state?.myRole}`).toContain(state?.myRole)
     expect(state?.myRolePick).toEqual({ choice: 'WOLF', tookEffect: true, price: 30 })
 
-    await host.getByTestId('reveal-role-btn').click()
-    await expect(host.getByTestId('role-pick-result')).toBeVisible({ timeout: UI_TIMEOUT })
+    await flipAndExpectBand(host, '✓ 點將卡生效 你點了「狼人」· 花費 30◈')
 
     // Privacy: a bot's own state carries its role but no role-pick data.
     const bot = readStateFile(code).bots[0]!
@@ -191,12 +200,6 @@ test.describe('Role-pick card that misses', () => {
     })
     expect(await balance(host), 'refunded at the deal, before the game ends').toBe(100)
 
-    await host.getByTestId('reveal-role-btn').click()
-    await expect(host.getByTestId('role-pick-result')).toHaveText(
-      `點將卡未抽中，${100 - afterBuy}◈ 已退回`,
-      {
-        timeout: UI_TIMEOUT,
-      },
-    )
+    await flipAndExpectBand(host, `點將卡未抽中 你點了「村民」· ${100 - afterBuy}◈ 已退回`)
   })
 })
