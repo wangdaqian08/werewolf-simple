@@ -137,7 +137,8 @@ test.describe('点将卡 / 投票倾向 — cancelled games and a second game in
       expect(p2).toEqual([['ROLE_PICK_GOD', 'REFUNDED']])
       expect(w3, 'all coins back').toBe(w2a + 25)
       // The night loop stops. Nobody acts, so silence alone proves nothing: the sweep must
-      // cancel the night job (its log line), and no audio follows the cancel.
+      // reach the night cancel path (its log line; logged before the job is looked up, so it
+      // does not prove a job was stopped), and no audio follows the cancel.
       const stopped = new RegExp(`\\[cancelNightPhase\\] Cancelling night phase for game ${g2}$`)
       await waitForBackendLog(logAt, (ls) => ls.some((l) => stopped.test(l.trimEnd())), `night job of game ${g2} cancelled`)
       const lines = readBackendLogSince(logAt).filter((l) => l.includes(`game=${g2}`))

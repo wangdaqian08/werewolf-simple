@@ -141,6 +141,7 @@ test.describe('投票倾向 in a real game', () => {
       const voted = act('SUBMIT_VOTE', voter.nick, { target: String(wolves[1]!.seat), room: ctx.roomCode })
       expect(voted, `${voter.nick} votes on day 2`).not.toMatch(/reject/i)
       const mid = await get(buyerPage, `/game/${ctx.gameId}/vote-insight`)
+      expect(mid.unlocked, `mid-vote view read (${JSON.stringify(mid)})`).toBe(true)
       const midVotes = Object.values(mid.votes ?? {}).flat() as any[]
       expect(midVotes.some((v) => v.dayNumber === 2), 'no day-2 vote while it runs').toBe(false)
       // Finish the game.
