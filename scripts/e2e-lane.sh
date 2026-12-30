@@ -41,13 +41,20 @@ usage() { sed -n '/^# Usage/,/^# Without/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,
 LANE="${1:-}"
 [[ "$LANE" =~ ^[1-9]$ ]] || usage
 
-# One run per lane, held until Playwright exits. A second start of the same lane stops
-# here; without it, it could pass the port check while the first run still builds.
+# One run per lane. A second start of the same lane stops here; without it, it could pass
+# the port check while the first run still builds. The lock is on an open file that this
+# script, then Playwright and its servers inherit (same PID through every exec), so it is
+# held until the last of them exits, whatever signal ends the run.
 if [ -z "${E2E_LANE_LOCKED:-}" ]; then
   export E2E_LANE_LOCKED=1
-  if command -v lockf >/dev/null; then exec lockf -t 0 "/tmp/wwlane$LANE.lock" bash "${BASH_SOURCE[0]}" "$@"
-  elif command -v flock >/dev/null; then exec flock -n -E 75 "/tmp/wwlane$LANE.lock" bash "${BASH_SOURCE[0]}" "$@"
-  fi
+  exec perl -e '
+    use Fcntl qw(:flock);
+    $^F = 255;  # keep the lock file open across exec (no close-on-exec)
+    my $path = shift;
+    open(my $fh, ">", $path) or die "e2e-lane: cannot open $path: $!\n";
+    flock($fh, LOCK_EX | LOCK_NB) or do { print STDERR "e2e-lane: lane busy (lock $path held)\n"; exit 75 };
+    exec @ARGV or die "e2e-lane: $!\n";
+  ' "/tmp/wwlane$LANE.lock" bash "${BASH_SOURCE[0]}" "$@"
 fi
 shift
 

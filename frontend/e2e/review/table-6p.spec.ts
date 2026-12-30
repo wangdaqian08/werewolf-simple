@@ -32,6 +32,14 @@ import {
   waitState,
 } from './helpers/table'
 
+const ROLE_ZH: Record<string, string> = {
+  WEREWOLF: '狼人',
+  SEER: '預言家',
+  WITCH: '女巫',
+  HUNTER: '獵人',
+  VILLAGER: '村民',
+}
+
 test.describe('6p table (HOST_DRAW)', () => {
   let ctx: GameContext
   let t: Table
@@ -114,12 +122,17 @@ test.describe('6p table (HOST_DRAW)', () => {
 
   test('play on until GAME_OVER, all through the DOM', async () => {
     let s: S = await st(t)
+    let daysVoted = 0
     for (let day = 2; day < 8 && s.phase !== 'GAME_OVER'; day++) {
-      // Night: wolves kill the first living non-wolf
+      // Night: the wolves kill a player whose death does not end the game (not the last
+      // villager or the last god) while one is left, so each day's DOM steps run.
       const wolves = new Set(seatsOf('WEREWOLF'))
-      const victim = alive(s)
+      const good = alive(s)
         .map((p) => p.seatIndex)
-        .find((x) => !wolves.has(x))!
+        .filter((x) => !wolves.has(x))
+      const isVill = (x: number) => roleAt(x) === 'VILLAGER'
+      const lastOfSide = (x: number) => good.filter((y) => isVill(y) === isVill(x)).length === 1
+      const victim = good.find((x) => !lastOfSide(x)) ?? good[0]!
       const hunterAliveBefore = alive(s).some((p) => p.seatIndex === seatsOf('HUNTER')[0])
       console.warn(`[table] night ${day}: kill seat ${victim} (${roleAt(victim)})`)
       await completeNight(ctx, { wolfKillSeat: victim, witch: { mode: 'pass' } })
@@ -165,6 +178,7 @@ test.describe('6p table (HOST_DRAW)', () => {
         alive(s).map((p) => [p.seatIndex, p.seatIndex === wolf.seatIndex ? null : wolf.seatIndex]),
       )
       s = await voteRoundDom(t, votes)
+      daysVoted++
       await inSync(t, `day ${day} tally`)
       if (s.phase === 'GAME_OVER') break
       if (s.votingPhase?.subPhase === 'BADGE_HANDOVER') {
@@ -180,6 +194,7 @@ test.describe('6p table (HOST_DRAW)', () => {
       await inSync(t, `night ${day + 1} start`)
     }
     expect(s.phase).toBe('GAME_OVER')
+    expect(daysVoted, 'at least one more day was played to its vote').toBeGreaterThan(0)
   })
 
   test('result page: right winner and every role on every page', async () => {
@@ -193,7 +208,10 @@ test.describe('6p table (HOST_DRAW)', () => {
       for (const p of s.players as S[]) {
         const card = page.getByTestId(`role-reveal-${p.seatIndex}`)
         await expect(card).toBeVisible()
-        await expect(card.getByTestId('role-reveal-name')).not.toBeEmpty()
+        // The dealt role (roles.sh), by its zh name (role.* in zh.ts); '?' = missing role.
+        await expect(card.getByTestId('role-reveal-name')).toHaveText(
+          ROLE_ZH[roleAt(p.seatIndex)] ?? `no name for ${roleAt(p.seatIndex)}`,
+        )
       }
     }
     console.warn(`[table] winner=${s.winner}`)

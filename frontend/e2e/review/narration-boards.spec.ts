@@ -153,10 +153,11 @@ for (const b of BOARDS) {
       const goodSeat = (alive: Set<number>) =>
         firstSeat(['VILLAGER'], alive) ?? [...alive].find((s) => !WOLF_SIDE.includes(roleOf.get(s) as RoleName))
 
-      // Pages of panel roles (not the host's): watched from before night 1.
+      // Pages of panel roles, the host's too when it holds one (its NightPhase is a player's):
+      // watched from before night 1.
       const watched = PANEL.flatMap(([role, prefix, subs]) => {
         const page = g.pages.get(role)
-        return page && page !== g.hostPage ? [{ role, prefix, subs, page }] : []
+        return page ? [{ role, prefix, subs, page }] : []
       })
       for (const w of watched) await watchPanels(w.page, w.prefix)
       const killed: number[] = []
@@ -259,11 +260,15 @@ for (const b of BOARDS) {
           const alive = roles.get(w.role)
           if (alive === undefined) continue // no turn for this role this night
           const shown = w.subs.filter((sub) => `${n}:${sub}` in seen)
-          const vis = shown.length ? Math.max(...shown.map((sub) => seen[`${n}:${sub}`]!)) : undefined
-          deadPanels.push(`N${n} ${w.role} ${alive ? 'ALIVE' : 'dead'} page in ${shown.join('+') || 'none of ' + w.subs.join('/')}: ${vis ?? '-'} visible ${w.prefix}* elements`)
-          if (vis === undefined) panelFails.push(`N${n} ${w.role}: page never showed ${w.subs.join(' or ')}`)
-          else if (alive && vis === 0) panelFails.push(`N${n} ${w.role} alive: no ${w.prefix}* panel`)
-          else if (!alive && vis > 0) panelFails.push(`N${n} ${w.role} dead: ${vis} ${w.prefix}* elements visible`)
+          const counts = shown.map((sub) => `${sub}=${seen[`${n}:${sub}`]}`)
+          deadPanels.push(`N${n} ${w.role} ${alive ? 'ALIVE' : 'dead'} ${w.prefix}* visible: ${counts.join(' ') || 'page never showed ' + w.subs.join('/')}`)
+          // Alive: every sub-phase the page rendered shows the panel. Dead: none does.
+          if (!shown.length) panelFails.push(`N${n} ${w.role}: page never showed ${w.subs.join(' or ')}`)
+          for (const sub of shown) {
+            const vis = seen[`${n}:${sub}`]!
+            if (alive && vis === 0) panelFails.push(`N${n} ${w.role} alive: no ${w.prefix}* panel in ${sub}`)
+            if (!alive && vis > 0) panelFails.push(`N${n} ${w.role} dead: ${vis} ${w.prefix}* elements in ${sub}`)
+          }
         }
       }
       const exp: string[] = []

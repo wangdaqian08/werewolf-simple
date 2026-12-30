@@ -82,10 +82,11 @@ export const pageAt = (t: Table, s: S, seat: number): Page => {
 /**
  * The stuck check: every page renders the backend's phase + sub-phase within 10 s.
  * On GAME_OVER every page must be on /result.
+ * The backend is read again on every poll: a sub-phase that ends by itself (NIGHT/WAITING)
+ * may be gone before the last page is checked; the page must then show the new one.
  */
 export async function inSync(t: Table, label: string, timeout = 10_000): Promise<S> {
-  const s = await st(t)
-  const want = `${s.phase}/${subOf(s)}`
+  let s = await st(t)
   for (const [uid, page] of t.pages) {
     if (s.phase === 'GAME_OVER') {
       await expect(page, `${label}: ${uid} on result`).toHaveURL(/\/result\//, { timeout })
@@ -95,13 +96,21 @@ export async function inSync(t: Table, label: string, timeout = 10_000): Promise
       .poll(
         async () => {
           const w = page.getByTestId('game-wrap').first()
-          if (!(await w.count())) return `no game-wrap (${page.url()})`
-          return `${await w.getAttribute('data-phase')}/${await w.getAttribute('data-phase-sub')}`
+          const shown = (await w.count())
+            ? `${await w.getAttribute('data-phase')}/${await w.getAttribute('data-phase-sub')}`
+            : `no game-wrap (${page.url()})`
+          s = await st(t)
+          const want = `${s.phase}/${subOf(s)}`
+          return shown === want || s.phase === 'GAME_OVER' ? 'in step' : `page ${shown}, backend ${want}`
         },
-        { timeout, message: `${label}: page of ${uid} shows backend ${want}` },
+        { timeout, message: `${label}: page of ${uid} shows the backend phase` },
       )
-      .toBe(want)
+      .toBe('in step')
+    if (s.phase === 'GAME_OVER') {
+      await expect(page, `${label}: ${uid} on result`).toHaveURL(/\/result\//, { timeout })
+    }
   }
+  const want = `${s.phase}/${subOf(s)}`
   t.log.push(`[sync] ${label} ${want} day=${s.dayNumber} alive=${alive(s).length}`)
   console.warn(`[table] ${label} → ${want} day=${s.dayNumber} alive=${alive(s).map((p) => p.seatIndex).join(',')}`)
   return s

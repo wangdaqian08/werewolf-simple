@@ -137,7 +137,9 @@ test.describe('table reload / reconnect mid-phase (6p, sheriff)', () => {
     }
     await inSync(t, 'sheriff voting')
     await reload(pageAt(t, s, seatsOf('HUNTER')[0]), 'voter at sheriff VOTING')
-    await sheriffVoteDom(t, seer)
+    // w2 (a wolf) gets the badge: voting the sheriff out on day 1 then still leaves a god
+    // and the villager, so night 2 can end in a day 2 (one villager on 6p: see night 2).
+    await sheriffVoteDom(t, w2)
     await reload(ctx.hostPage, 'host at sheriff RESULT')
     await ctx.hostPage.getByTestId('sheriff-end-result').click()
     await waitState(t, (x) => x.phase === 'DAY_DISCUSSION', 'day')
@@ -181,7 +183,7 @@ test.describe('table reload / reconnect mid-phase (6p, sheriff)', () => {
     const [w1, w2] = seatsOf('WEREWOLF')
     const hunter = seatsOf('HUNTER')[0]
     const witch = seatsOf('VILLAGER')[0] // the witch died on N1
-    // tie seer (sheriff) vs w2: hunter→seer, w1→w2; the rest abstain
+    // tie seer vs w2 (sheriff): hunter→seer, w1→w2; the rest abstain
     s = await voteRoundDom(t, { [hunter]: seer, [w1]: w2 })
     expect(s.votingPhase?.subPhase).toBe('PK_SPEECH')
     await inSync(t, 'pk')
@@ -192,37 +194,33 @@ test.describe('table reload / reconnect mid-phase (6p, sheriff)', () => {
     await runSpeechTurns(t, 'PK')
     await waitState(t, (x) => x.votingPhase?.subPhase === 'RE_VOTING', 're-vote')
     await inSync(t, 're-vote')
-    // witch votes the seer, then reloads; w1 + hunter vote seer too → seer (sheriff) out
+    // witch votes w2, then reloads; w1 + hunter vote w2 too → w2 (sheriff) out
     s = await st(t)
     const wp = pageAt(t, s, witch)
-    await wp.getByTestId(`seat-${seer}`).first().click()
+    await wp.getByTestId(`seat-${w2}`).first().click()
     await wp.getByTestId('voting-vote').click()
     await expect(wp.getByTestId('voting-unvote')).toBeVisible({ timeout: 10_000 })
     await reload(wp, 'voter after re-vote')
     await expect(wp.getByTestId('voting-unvote')).toBeVisible({ timeout: 10_000 })
     await reload(ctx.hostPage, 'host during re-vote')
-    s = await voteRoundDom(t, { [w1]: seer, [hunter]: seer })
+    s = await voteRoundDom(t, { [w1]: w2, [hunter]: w2 })
     expect(s.votingPhase?.subPhase).toBe('BADGE_HANDOVER')
     await inSync(t, 'badge handover (vote)')
-    const dying = t.pages.get(idAt(s, seer))!
+    const dying = t.pages.get(idAt(s, w2))!
     await reload(dying, 'voted-out sheriff at BADGE_HANDOVER')
     await dying.getByTestId(`seat-${hunter}`).first().click()
     await dying.getByTestId('badge-pass').click()
     s = await waitState(t, (x) => x.votingPhase?.subPhase !== 'BADGE_HANDOVER', 'badge passed')
     await inSync(t, 'after badge')
     expect(s.sheriffUserId).toBe(idAt(s, hunter))
-    void w2
   })
 
   test('night 2 with the host phone off over the day boundary', async () => {
     let s = await continueToNightDom(t)
     await inSync(t, 'night 2')
-    const wolves = new Set(seatsOf('WEREWOLF'))
-    const vill = new Set(seatsOf('VILLAGER'))
-    const seats = alive(s)
-      .map((p: S) => p.seatIndex)
-      .filter((x: number) => !wolves.has(x))
-    const victim = seats.find((x: number) => !vill.has(x)) ?? seats[0]
+    // Left: w1, seer, hunter (sheriff), the villager. Killing the seer leaves a god and the
+    // villager, so the game goes on to day 2 (killing the villager or the last god ends it).
+    const victim = seatsOf('SEER')[0]
     // The host's phone and one player's phone are off while the night ends.
     // Polls run on a third page meanwhile (completeNight polls through ctx.hostPage).
     const others = alive(s)
@@ -255,10 +253,9 @@ test.describe('table reload / reconnect mid-phase (6p, sheriff)', () => {
       })
     })
     s = await st(t)
-    if (s.phase === 'DAY_DISCUSSION') {
-      await reload(ctx.hostPage, 'host at day 2 RESULT_HIDDEN')
-      s = await revealDayDom(t)
-      await inSync(t, 'day 2 revealed')
-    }
+    expect(s.phase, 'night 2 ends in a day 2 (the game is not over)').toBe('DAY_DISCUSSION')
+    await reload(ctx.hostPage, 'host at day 2 RESULT_HIDDEN')
+    s = await revealDayDom(t)
+    await inSync(t, 'day 2 revealed')
   })
 })

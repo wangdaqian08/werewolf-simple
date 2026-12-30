@@ -60,8 +60,20 @@ test('sheriff board: morning cue once per dawn', async ({ browser }, testInfo) =
     fs.writeFileSync(`${STATE_DIR}/sheriff-${ctx.gameId}.json`, JSON.stringify(out, null, 2))
     fs.writeFileSync(`${STATE_DIR}/sheriff-${ctx.gameId}-hostconsole.log`, log.join('\n'))
     console.warn(`[narration] sheriff report ${JSON.stringify(out)}`)
-    expect.soft(out.rooster, 'rooster once per dawn (2 dawns)').toBe(2)
-    expect.soft(out.dayTime, 'day_time once per dawn (2 dawns)').toBe(2)
+    // Per dawn, not only in total: a cue missing at dawn 1 and repeated at sheriff → day 1 also
+    // totals 2. The host plays a queue that runs behind the test, so split the played sequence
+    // at each night's first cue (not at test marks): every night + dawn has the cue once.
+    const nights: string[][] = []
+    for (const f of starts) {
+      if (f === 'goes_dark_close_eyes.mp3') nights.push([])
+      nights.at(-1)?.push(f)
+    }
+    expect.soft(nights.length, 'host played 2 nights').toBe(2)
+    nights.forEach((cues, i) => {
+      for (const f of ['rooster_crowing.mp3', 'day_time.mp3']) {
+        expect.soft(cues.filter((x) => x === f).length, `${f} once after night ${i + 1}`).toBe(1)
+      }
+    })
   } finally {
     await cleanupRoomData(ctx.hostPage, ctx.roomCode).catch(() => {})
     await ctx.cleanup()

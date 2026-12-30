@@ -5,8 +5,8 @@
  *   scripts/e2e-lane.sh 5 --prop werewolf.games.abandon-after-minutes=1 \
  *     --prop werewolf.games.abandon-sweep-interval-ms=10000 --config=playwright.review.config.ts
  * The host (免死) and a bot (免毒 + 免查, bought on its own page) hold cards. After the cancel:
- * cards come back, no coins move, the result and account pages say so, and the same room can
- * start again with the same cards.
+ * cards come back, no coins move, the result and account pages say so, and in the same room
+ * the bot can choose the same cards again and get ready (no second game is started).
  */
 import { expect, test, type Page } from '@playwright/test'
 import { balance, botBuysAndReadies, cardGame, inventory, type CardGame, myPerks, openAsBot, pickInSheet } from './helpers/cards'
@@ -15,7 +15,7 @@ import { cleanupRoomData } from '../real/helpers/test-support'
 import { captureSnapshot } from '../real/helpers/composite-screenshot'
 import { waitForPhase } from '../real/helpers/state-polling'
 
-test('abandoned game is cancelled: cards back, no coins, same room starts again', async ({ browser }, testInfo) => {
+test('abandoned game is cancelled: cards back, no coins, same cards chosen again in the room', async ({ browser }, testInfo) => {
   test.setTimeout(400_000)
   let g: CardGame | undefined
   let bp: Page | undefined

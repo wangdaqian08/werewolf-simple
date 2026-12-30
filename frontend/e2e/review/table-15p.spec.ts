@@ -65,7 +65,10 @@ test.describe('15p table to the end', () => {
     const villLeft = aliveRoles.filter((r) => r === 'VILLAGER').length
     const godsLeft = aliveRoles.filter((r) => !['WEREWOLF', 'VILLAGER'].includes(r)).length
     if (wolvesLeft === 0) expect(s.winner).toBe('VILLAGER')
-    else expect(villLeft === 0 || godsLeft === 0, 'wolves win only by 屠邊').toBe(true)
+    else {
+      expect(s.winner, 'wolves left alive: the wolves won').toBe('WEREWOLF')
+      expect(villLeft === 0 || godsLeft === 0, 'wolves win only by 屠邊').toBe(true)
+    }
     await ctx.hostPage.waitForURL(/\/result\//, { timeout: 30_000 })
     await expect(ctx.hostPage.getByTestId('result-wrap')).toHaveAttribute('data-winner', s.winner)
     for (const p of s.players as any[]) await expect(ctx.hostPage.getByTestId(`role-reveal-${p.seatIndex}`)).toBeVisible()

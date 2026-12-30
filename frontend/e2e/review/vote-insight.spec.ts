@@ -126,6 +126,8 @@ test.describe('投票倾向 in a real game', () => {
       // The buyer votes through the page (a wolf), others by script; mid-vote, the view shows no day-2 vote.
       await buyerPage.getByTestId(`seat-${wolves[1]!.seat}`).first().click()
       await buyerPage.getByTestId('voting-vote').click({ timeout: 15_000 })
+      // click() does not wait for the request: read only once the vote is in (its 撤回 shows).
+      await expect(buyerPage.getByTestId('voting-unvote')).toBeVisible({ timeout: 10_000 })
       const mid = await get(buyerPage, `/game/${ctx.gameId}/vote-insight`)
       const midVotes = Object.values(mid.votes ?? {}).flat() as any[]
       expect(midVotes.some((v) => v.dayNumber === 2), 'no day-2 vote while it runs').toBe(false)
