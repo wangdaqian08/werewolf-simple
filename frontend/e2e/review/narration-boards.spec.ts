@@ -66,6 +66,28 @@ function capturePlayback(page: Page, out: PlayEvt[], all: string[]) {
   })
 }
 
+/**
+ * Records on the page, per night sub-phase ("day:sub"), the most visible `prefix*` elements.
+ * A MutationObserver sees every render, so a dead role's short sub-phase is never missed.
+ */
+async function watchPanels(page: Page, prefix: string): Promise<void> {
+  await page.evaluate((prefix) => {
+    const seen: Record<string, number> = {}
+    ;(window as unknown as { __panelSeen: Record<string, number> }).__panelSeen = seen
+    const check = () => {
+      const wrap = document.querySelector('[data-testid="game-wrap"]')
+      if (wrap?.getAttribute('data-phase') !== 'NIGHT') return
+      const key = `${wrap.getAttribute('data-day-number')}:${wrap.getAttribute('data-phase-sub')}`
+      const n = Array.from(document.querySelectorAll<HTMLElement>(`[data-testid^="${prefix}"]`)).filter(
+        (e) => !e.dataset.testid!.includes('history') && e.checkVisibility({ checkVisibilityCSS: true }),
+      ).length
+      seen[key] = Math.max(seen[key] ?? 0, n)
+    }
+    new MutationObserver(check).observe(document.body, { subtree: true, childList: true, attributes: true })
+    check()
+  }, prefix)
+}
+
 // The night sub-phase where a role's own panel would show, and its testid prefix.
 const PANEL: Record<string, [RoleName, string]> = {
   WITCH_ACT: ['WITCH', 'witch-'], SEER_PICK: ['SEER', 'seer-'], GUARD_PICK: ['GUARD', 'guard-'],
@@ -124,7 +146,12 @@ for (const b of BOARDS) {
       const goodSeat = (alive: Set<number>) =>
         firstSeat(['VILLAGER'], alive) ?? [...alive].find((s) => !WOLF_SIDE.includes(roleOf.get(s) as RoleName))
 
-      const deadPanels: string[] = []
+      // Pages of panel roles (not the host's): watched from before night 1.
+      const watched = Object.entries(PANEL).flatMap(([sub, [role, prefix]]) => {
+        const page = g.pages.get(role)
+        return page && page !== g.hostPage ? [{ sub, role, prefix, page }] : []
+      })
+      for (const w of watched) await watchPanels(w.page, w.prefix)
       const killed: number[] = []
       async function driveNight(night: number, killRole: RoleName | null, guardSeat: number | undefined): Promise<void> {
         const done = new Set<string>()
@@ -143,13 +170,6 @@ for (const b of BOARDS) {
           done.add(sub)
           const alive = await aliveSeats()
           const live = (r: RoleName) => holders(r).find((h) => alive.has(h.seat))
-          const panel = PANEL[sub]
-          const panelPage = panel ? g.pages.get(panel[0]) : undefined
-          if (panel && panelPage && panelPage !== g.hostPage) {
-            await panelPage.locator(`[data-testid="game-wrap"][data-phase-sub="${sub}"]`).first().waitFor({ timeout: 30_000 }).catch(() => {})
-            const vis = await panelPage.locator(`[data-testid^="${panel[1]}"]:not([data-testid*="history"]):visible`).count()
-            deadPanels.push(`N${night} ${sub} ${live(panel[0]) ? 'ALIVE' : 'dead'} ${panel[0]} page: ${vis} visible ${panel[1]}* elements`)
-          }
           const anyOther = (self: number) => [...alive].find((x) => x !== self && !WOLF_SIDE.includes(roleOf.get(x) as RoleName))
           let ok = true
           switch (sub) {
@@ -211,6 +231,33 @@ for (const b of BOARDS) {
       const deadLines = lines.filter((l) => new RegExp(`\\[nightRoleLoop\\] game=${gid}: role=\\w+ alive=`).test(l)).map((l) => l.replace(/^.*\[nightRoleLoop\] /, ''))
       const broadcastTs = lines.filter((l) => l.includes('[broadcastAudio]') && l.includes(`game=${gid} `)).map((l) => `${l.slice(11, 23)} ${l.match(/file=(\S+)/)?.[1]}`)
       const played = hostPlays.filter((e) => e.kind === 'S').map((e) => e.file)
+      // Per night (day number from [broadcastNightInit]): role → alive, from [nightRoleLoop].
+      // Starts at 1: night 1's init line can be the one line readBackendLogSince(logStart) drops
+      // (readBackendLogLineCount counts the empty string after the last newline).
+      const roleAlive = new Map<number, Map<string, boolean>>()
+      let day = 1
+      for (const l of lines) {
+        const init = l.match(new RegExp(`\\[broadcastNightInit\\] game=${gid} day=(\\d+)`))
+        if (init) day = Number(init[1])
+        const m = l.match(new RegExp(`\\[nightRoleLoop\\] game=${gid}: role=(\\w+) alive=(\\w+)`))
+        if (m) (roleAlive.get(day) ?? roleAlive.set(day, new Map()).get(day)!).set(m[1]!, m[2] === 'true')
+      }
+      // Every turn a watched role had: its page showed the sub-phase; panel shown if alive, hidden if dead.
+      const deadPanels: string[] = []
+      const panelFails: string[] = []
+      for (const w of watched) {
+        const seen = await w.page.evaluate(() => (window as unknown as { __panelSeen?: Record<string, number> }).__panelSeen)
+        if (!seen) { panelFails.push(`${w.role} page lost its recorder (reloaded?)`); continue }
+        for (const [n, roles] of roleAlive) {
+          const alive = roles.get(w.role)
+          if (alive === undefined) continue // no turn for this role this night
+          const vis = seen[`${n}:${w.sub}`]
+          deadPanels.push(`N${n} ${w.sub} ${alive ? 'ALIVE' : 'dead'} ${w.role} page: ${vis ?? 'never showed the sub-phase'} visible ${w.prefix}* elements`)
+          if (vis === undefined) panelFails.push(`N${n} ${w.role}: page never showed ${w.sub}`)
+          else if (alive && vis === 0) panelFails.push(`N${n} ${w.role} alive: no ${w.prefix}* panel`)
+          else if (!alive && vis > 0) panelFails.push(`N${n} ${w.role} dead: ${vis} ${w.prefix}* elements visible`)
+        }
+      }
       const exp: string[] = []
       for (let n = 1; n <= (n2 ? 2 : 1); n++) {
         exp.push('goes_dark_close_eyes.mp3', 'wolf_howl.mp3', ...nightRoleOrder(b.board, n))
@@ -246,7 +293,9 @@ for (const b of BOARDS) {
       if (n2) expect.soft(report.backendNights[1], 'N2 backend order').toBe(report.expectedNights[1])
       expect.soft(played, 'host played sequence').toEqual(exp)
       expect.soft(overlaps, 'no overlap').toEqual([])
-      expect.soft(deadPanels.filter((d) => d.includes(' dead ') && !d.includes(': 0 visible')), 'dead role panels hidden').toEqual([])
+      expect.soft(n2, 'night 2 ran: its dead-role checks are the point of this board').toBe(true)
+      expect.soft(deadPanels.some((d) => d.includes(' dead ')), 'at least one dead role was checked').toBe(true)
+      expect.soft(panelFails, 'role panels: shown when alive, hidden when dead').toEqual([])
       expect.soft(report.nonHostPlays, 'non-host silent').toEqual([])
     } finally {
       if (ctx) {

@@ -72,9 +72,15 @@ for (const MODE of ['speaker', 'sheriff'] as const) {
       const hp = t.pages.get(idAt(s, hunter))!
       await expect(hp.getByTestId('day-hunter-night-shoot')).toBeVisible({ timeout: 10_000 })
 
-      // the sheriff sets the order; the first speaker starts
+      // the sheriff sets the order; the first speaker starts.
+      // Shooting the last villager ends the game (屠邊) before the next speaker: never put them first.
+      const villagers = seatsOf('VILLAGER')
+      const notLast = villagers.length === 1 ? `:not([data-testid="day-slot-${villagers[0]}"])` : ''
       const sp = t.pages.get(s.sheriffUserId)!
-      await sp.locator('[data-testid^="day-slot-"][data-pickable]').first().click({ timeout: 10_000 })
+      await sp
+        .locator(`[data-testid^="day-slot-"][data-pickable]${notLast}`)
+        .first()
+        .click({ timeout: 10_000 })
       await sp.getByTestId('day-order-confirm').click()
       s = await waitState(t, (x) => x.speech?.status === 'WAITING', 'order set')
       const speaker = s.speech.currentSpeakerId as string
@@ -101,7 +107,9 @@ for (const MODE of ['speaker', 'sheriff'] as const) {
       console.warn(
         `[table] after shot: sub=${s.dayPhase?.subPhase} speech=${JSON.stringify(s.speech && { status: s.speech.status, cur: s.speech.currentSpeakerId && seatOf(s, s.speech.currentSpeakerId), order: s.speech.order?.map((o: S) => `${o.seatIndex}${o.out ? 'x' : ''}`) })} timer=${JSON.stringify(s.timer ?? s.hostTimer ?? null)}`,
       )
-      if (s.phase === 'GAME_OVER') return
+      expect(s.phase, 'the shot must not end the game: the speeches must go on').not.toBe(
+        'GAME_OVER',
+      )
 
       if (s.dayPhase?.subPhase === 'BADGE_HANDOVER') {
         const dying = t.pages.get(targetId)!

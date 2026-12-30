@@ -58,10 +58,14 @@ async function revealLine(browser: Browser, who: BotInfo, roomCode: string, game
   // Every holder gets a pick line on the card (took effect or refunded).
   const line = page.getByTestId('role-pick-result')
   await line.waitFor({ state: 'visible', timeout: 15_000 })
-  const text = (await line.innerText()).trim()
+  // The band is <strong>title</strong> + detail; compare as one line.
+  const text = (await line.innerText()).replace(/\s+/g, ' ').trim()
   await ctx.close()
   return text
 }
+
+// zh rv.rolePickCamp: the camp names the reveal band shows.
+const CAMP_ZH: Record<string, string> = { GOD: '神', VILLAGER: '村民', WOLF: '狼人', MIXED_BLOOD: '混血兒' }
 
 interface Holder {
   bot: BotInfo
@@ -112,7 +116,8 @@ async function checkDraw(
     const h = holders.find((x) => x.bot.nick === r.nick)!
     const line = await revealLine(browser, h.bot, ctx.roomCode, ctx.gameId, st.hostToken)
     console.log(`[rolepick-draw] reveal ${r.nick} took=${want}: ${line}`)
-    expect(line).toBe(want ? `點將卡生效，已花費 ${price}◈` : `點將卡未抽中，${price}◈ 已退回`)
+    const camp = CAMP_ZH[pick]
+    expect(line).toBe(want ? `✓ 點將卡生效 你點了「${camp}」· 花費 ${price}◈` : `點將卡未抽中 你點了「${camp}」· ${price}◈ 已退回`)
   }
   // Other players: no pick in their state.
   for (const b of ctx.allBots) {

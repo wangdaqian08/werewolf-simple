@@ -11,6 +11,7 @@ import { fetchGameState, waitForCondition } from '../real/helpers/state-polling'
 import { readBackendLogLineCount, readBackendLogSince } from '../real/helpers/backend-log'
 import { findNightOrderViolations } from '../real/helpers/audio-manifest'
 import { cleanupRoomData } from '../real/helpers/test-support'
+import { buyInRoom } from './helpers/cards'
 
 async function get(page: Page, path: string): Promise<any> {
   return page.evaluate(async (p) => {
@@ -41,8 +42,8 @@ test('点将卡 WOLF + 首夜免查 on the host, whole game', async ({ browser }
     hostPerkChoice: { night: null, check: true },
     afterGrant: async (p) => {
       before = (await get(p, '/wallet')).balance
-      await p.getByTestId('perk-buy-NIGHT1_CHECK_IMMUNITY').click()
-      await expect(p.getByTestId('perk-count-NIGHT1_CHECK_IMMUNITY')).toContainText('1', { timeout: 15_000 })
+      // Waits for the count to go up by one: the host may already own a 免查 from an earlier spec.
+      await buyInRoom(p, 'NIGHT1_CHECK_IMMUNITY')
     },
   })
   try {

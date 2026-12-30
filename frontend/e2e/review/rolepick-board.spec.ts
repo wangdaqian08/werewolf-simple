@@ -81,7 +81,7 @@ async function joinAs(browser: Browser, code: string, seat: number) {
 }
 async function panel(p: Page, label: string) {
   const cards = await p.locator('[data-testid^="role-pick-"].rp-card').evaluateAll((els) =>
-    els.map((e) => `${e.getAttribute('data-testid')}${e.classList.contains('rp-sel') ? '*' : ''}${(e as HTMLButtonElement).disabled ? '(off)' : ''}:${(e.querySelector('.rp-seats') as HTMLElement | null)?.innerText ?? ''}`),
+    els.map((e) => `${e.getAttribute('data-testid')}${e.getAttribute('aria-pressed') === 'true' ? '*' : ''}${(e as HTMLButtonElement).disabled ? '(off)' : ''}:${(e.querySelector('.rp-seats') as HTMLElement | null)?.innerText ?? ''}`),
   )
   const txt = async (id: string) => ((await p.getByTestId(id).count()) ? await p.getByTestId(id).innerText() : '')
   const frozen = await txt('role-pick-frozen')

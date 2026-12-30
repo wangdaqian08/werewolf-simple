@@ -108,7 +108,7 @@ test.describe('点将卡 / 投票倾向 — cancelled games and a second game in
       }
       // ── Game 2: host picks GOD; start; idle in night 1 until cancelled ──
       await host.getByTestId('role-pick-GOD').click()
-      await expect(host.getByTestId('role-pick-GOD')).toHaveClass(/rp-sel/, { timeout: 15_000 })
+      await expect(host.getByTestId('role-pick-GOD')).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
       const w2a = (await get(host, '/wallet')).balance
       const g2 = await startGameAsHost(host)
       expect(await waitForPhase(host, g2, 'ROLE_REVEAL')).toBe(true)

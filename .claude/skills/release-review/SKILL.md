@@ -37,7 +37,7 @@ What `frontend/e2e/review/` covers:
 
 | Specs | Owns |
 |---|---|
-| `table-6p`, `table-15p`, `table-reload`, `table-hunter-speech` | no-perk games from room to result: one page per player, every day action by DOM, both sheriff speech orders, speech expiry, PK, ties, reload / offline in each phase, hunter shot mid-speech; `inSync` = every page shows the backend phase |
+| `table-6p`, `table-15p`, `table-reload`, `table-hunter-speech` | no-perk games from room to result: one page per player, every day action by DOM, host-drawn sheriff speech order (table-6p; the others use the default RANDOM), speech expiry, PK, ties, reload / offline in each phase, hunter shot mid-speech; `inSync` = every page shows the backend phase |
 | `narration-boards`, `narration-sheriff-cue` | narration of N1 + N2 on five boards: backend order, host playback, no overlap, dead roles silent on screen, non-host silent; a JSON report per game in the lane dir |
 | `cards-night1`, `cards-over-games`, `cards-check`, `cards-room-taps`, `cards-cancel` | 首夜免死 / 免刀 / 免毒 / 免查: who survives, charged or returned, backpack, room taps, cancel, no leak to other pages |
 | `rolepick-game`, `rolepick-draw`, `rolepick-room-taps`, `rolepick-board`, `rolepick-plus-card`, `rolepick-cancel`, `vote-insight` | 点将卡 full games and draws, the room panel, 投票倾向 in a real game, cancel |

@@ -114,18 +114,18 @@ test.describe('点将卡 room taps', () => {
 
       // 3. Pick WOLF, switch to GOD, then NONE.
       await p2.getByTestId('role-pick-WOLF').click()
-      await expect(p2.getByTestId('role-pick-WOLF')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-WOLF')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       expect(await agree(p2, roomId, 'WOLF', 30, 'WOLF')).toBe(base - 30)
       await p2.getByTestId('role-pick-GOD').click()
-      await expect(p2.getByTestId('role-pick-GOD')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-GOD')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       expect(await agree(p2, roomId, 'GOD', 25, 'WOLF→GOD')).toBe(base - 25)
       await p2.getByTestId('role-pick-NONE').click()
-      await expect(p2.getByTestId('role-pick-NONE')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-NONE')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       expect(await agree(p2, roomId, 'NONE', 0, 'GOD→NONE')).toBe(base)
 
       // 4. VILLAGER, ready (panel locks), cancel ready (unlocks).
       await p2.getByTestId('role-pick-VILLAGER').click()
-      await expect(p2.getByTestId('role-pick-VILLAGER')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-VILLAGER')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       await p2.getByTestId('ready-btn').click()
       await expect(p2.getByTestId('role-pick-locked')).toBeVisible({ timeout: UI })
       await expect(p2.getByTestId('role-pick-WOLF')).toBeDisabled()
@@ -145,28 +145,28 @@ test.describe('点将卡 room taps', () => {
 
       // 6. Pick WOLF, reload: same state.
       await p2.getByTestId('role-pick-WOLF').click()
-      await expect(p2.getByTestId('role-pick-WOLF')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-WOLF')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       await p2.reload()
       await p2.getByTestId('role-pick-panel').waitFor({ state: 'visible', timeout: UI })
-      await expect(p2.getByTestId('role-pick-WOLF')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-WOLF')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       expect(await agree(p2, roomId, 'WOLF', 30, 'reloaded')).toBe(base - 30)
 
       // 7. Host kicks P2: refunded.
       await host.getByTestId('kick-player-2').click()
-      await p2.waitForURL(`${BASE_URL}/`, { timeout: UI }).catch(() => {})
-      console.log(`[rolepick-room] P2 url after kick: ${p2.url()}`)
+      // The kicked page goes back to the lobby by itself (RoomView PLAYER_KICKED).
+      await p2.waitForURL(`${BASE_URL}/`, { timeout: UI })
       const afterKick = (await get(p2, '/wallet')).balance
       expect(afterKick, 'kick refunds the card').toBe(base)
 
       // 8. Back in; bots fill the room; host NONE; P2 WOLF then GOD + ready; host starts at once.
       await join(p2)
       await p2.getByTestId('role-pick-WOLF').click()
-      await expect(p2.getByTestId('role-pick-WOLF')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-WOLF')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       rmSync(stateFilePath(code), { force: true })
       joinBots(code, 4, true)
       await host.getByTestId('role-pick-NONE').click()
       await p2.getByTestId('role-pick-GOD').click()
-      await expect(p2.getByTestId('role-pick-GOD')).toHaveClass(/rp-sel/, { timeout: UI })
+      await expect(p2.getByTestId('role-pick-GOD')).toHaveAttribute('aria-pressed', 'true', { timeout: UI })
       await p2.getByTestId('ready-btn').click()
       const gameId = await startGameAsHost(host)
       expect(await waitForPhase(p2, gameId, 'ROLE_REVEAL')).toBe(true)

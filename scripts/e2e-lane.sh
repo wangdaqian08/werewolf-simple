@@ -25,7 +25,8 @@
 #                  variable, Spring relaxed binding). Repeatable.
 # Without --config, playwright.real.config.ts is used.
 #
-# Safety: this script never kills a process. A taken port is an error — find
+# Safety: this script never kills a process. A lane that already runs is an error
+# (exit 75, lock /tmp/wwlaneN.lock). A taken port is an error — find
 # the owner with `lsof -nP -iTCP:<port> -sTCP:LISTEN` and stop only your own.
 # Playwright stops the backend and Vite it started when the run ends.
 # Do not run scripts/run-e2e-full-flow.sh next to a lane: it kills by pattern.
@@ -39,6 +40,15 @@ usage() { sed -n '/^# Usage/,/^# Without/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,
 
 LANE="${1:-}"
 [[ "$LANE" =~ ^[1-9]$ ]] || usage
+
+# One run per lane, held until Playwright exits. A second start of the same lane stops
+# here; without it, it could pass the port check while the first run still builds.
+if [ -z "${E2E_LANE_LOCKED:-}" ]; then
+  export E2E_LANE_LOCKED=1
+  if command -v lockf >/dev/null; then exec lockf -t 0 "/tmp/wwlane$LANE.lock" bash "${BASH_SOURCE[0]}" "$@"
+  elif command -v flock >/dev/null; then exec flock -n -E 75 "/tmp/wwlane$LANE.lock" bash "${BASH_SOURCE[0]}" "$@"
+  fi
+fi
 shift
 
 PROD_TIMINGS=0

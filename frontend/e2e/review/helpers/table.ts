@@ -188,7 +188,8 @@ export async function sheriffVoteDom(t: Table, forSeat: number | null) {
     }
     const rows = page.getByTestId('sheriff-vote-row')
     const row = rows.and(page.locator(`[data-seat="${forSeat}"]`))
-    await (await row.count() ? row : rows.first()).click()
+    await expect(row, `sheriff candidate row for seat ${forSeat}`).toHaveCount(1)
+    await row.click()
     await vote.click()
   }
   void s
