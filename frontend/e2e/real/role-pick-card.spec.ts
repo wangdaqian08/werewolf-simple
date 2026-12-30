@@ -10,7 +10,8 @@
  *
  * A card that misses is refunded at the deal: the host buys VILLAGER, then
  * sets a board with no villagers, so the card cannot take effect. The
- * role-reveal card says it was refunded and the wallet is whole again.
+ * role-reveal card says it was refunded because the board has no such role
+ * (not 未抽中: there was no draw) and the wallet is whole again.
  *
  * Run locally with:
  *   npx playwright test --config=playwright.real.config.ts role-pick-card
@@ -131,7 +132,12 @@ test.describe('Role-pick card', () => {
 
     const state = await fetchGameState(host, gameId)
     expect(WOLF_ROLES, `host role ${state?.myRole}`).toContain(state?.myRole)
-    expect(state?.myRolePick).toEqual({ choice: 'WOLF', tookEffect: true, price: 30 })
+    expect(state?.myRolePick).toEqual({
+      choice: 'WOLF',
+      tookEffect: true,
+      noSeats: false,
+      price: 30,
+    })
 
     await flipAndExpectBand(host, '✓ 點將卡生效 你點了「狼人」· 花費 30◈')
 
@@ -196,10 +202,11 @@ test.describe('Role-pick card that misses', () => {
     expect(state?.myRolePick).toEqual({
       choice: 'VILLAGER',
       tookEffect: false,
+      noSeats: true,
       price: 100 - afterBuy,
     })
     expect(await balance(host), 'refunded at the deal, before the game ends').toBe(100)
 
-    await flipAndExpectBand(host, `點將卡未抽中 你點了「村民」· ${100 - afterBuy}◈ 已退回`)
+    await flipAndExpectBand(host, `本局無此陣營 你點了「村民」· ${100 - afterBuy}◈ 已退回`)
   })
 })
