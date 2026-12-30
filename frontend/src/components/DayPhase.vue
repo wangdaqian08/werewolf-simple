@@ -461,11 +461,7 @@
             :disabled="!optionOf(side)"
             @click="pickedSide = side"
           >
-            <SpeechIcon :name="side === 'LEFT' ? 'left' : 'right'" />
-            <span class="order-opt">
-              <b v-if="sideLabel(side)">{{ sideLabel(side) }}</b>
-              <span>{{ startOf(side) }}</span>
-            </span>
+            <span class="order-opt">{{ startOf(side) }}</span>
           </button>
         </div>
         <div class="vote-actions order-confirm-row">
@@ -917,21 +913,8 @@ function onTap(player: GamePlayer) {
   font-family: 'Noto Serif SC', serif;
   font-variant-numeric: tabular-nums;
 }
-/* The label over how the sequence starts. The sequence must never leave its button. */
+/* How the sequence starts. It must never leave its button. */
 .order-opt {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.15;
-  min-width: 0;
-}
-.order-opt b {
-  font-family: 'Noto Sans SC', sans-serif;
-  font-size: 0.75rem;
-  font-weight: 700;
-  opacity: 0.75;
-}
-.order-opt span {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
