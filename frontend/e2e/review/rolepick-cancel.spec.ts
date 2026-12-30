@@ -13,7 +13,7 @@ import { act, readStateFile, type RoleName } from '../real/helpers/shell-runner'
 import { hostStartsNight } from '../real/helpers/night-driver'
 import { completeNight } from '../real/helpers/flow-drivers'
 import { fetchGameState, waitForCondition, waitForNightSubPhase, waitForPhase, waitForUiSubPhase } from '../real/helpers/state-polling'
-import { readBackendLogLineCount, readBackendLogSince } from '../real/helpers/backend-log'
+import { readBackendLogLineCount, readBackendLogSince, waitForBackendLog } from '../real/helpers/backend-log'
 import { cleanupRoomData } from '../real/helpers/test-support'
 import { API_BASE, stateFilePath } from '../real/helpers/e2e-env'
 
@@ -50,7 +50,7 @@ async function waitCancelled(page: Page, gameId: string) {
 test.describe('点将卡 / 投票倾向 — cancelled games and a second game in the room', () => {
   test.setTimeout(900_000)
 
-  test('cancel in role reveal, new game, cancel in night 1, new game with 投票倾向, cancel in day', async ({ browser }) => {
+  test('cancel in role reveal, new game, cancel in night 1 (the day cancel is the next test)', async ({ browser }) => {
     const ctx = await setupGame(browser, {
       totalPlayers: 6,
       hasSheriff: false,
@@ -136,7 +136,10 @@ test.describe('点将卡 / 投票倾向 — cancelled games and a second game in
       console.log(`[rolepick-cancel] after cancel2 wallet=${w3} perks=${JSON.stringify(p2)}`)
       expect(p2).toEqual([['ROLE_PICK_GOD', 'REFUNDED']])
       expect(w3, 'all coins back').toBe(w2a + 25)
-      // The night loop stops: no audio for game 2 after the cancel line.
+      // The night loop stops. Nobody acts, so silence alone proves nothing: the sweep must
+      // cancel the night job (its log line), and no audio follows the cancel.
+      const stopped = new RegExp(`\\[cancelNightPhase\\] Cancelling night phase for game ${g2}$`)
+      await waitForBackendLog(logAt, (ls) => ls.some((l) => stopped.test(l.trimEnd())), `night job of game ${g2} cancelled`)
       const lines = readBackendLogSince(logAt).filter((l) => l.includes(`game=${g2}`))
       const cancelIdx = lines.findIndex((l) => l.includes('[game-cancel]'))
       const after = lines.slice(cancelIdx + 1).filter((l) => l.includes('[broadcastAudio]'))

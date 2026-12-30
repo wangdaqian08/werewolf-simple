@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { setupGame } from '../real/helpers/multi-browser'
-import { type BotInfo, type RoleName } from '../real/helpers/shell-runner'
+import { act, type BotInfo, type RoleName } from '../real/helpers/shell-runner'
 import { completeDay, completeNight } from '../real/helpers/flow-drivers'
 import { hostStartsNight } from '../real/helpers/night-driver'
 import { finishDaySpeeches } from '../real/helpers/speeches'
@@ -128,6 +128,18 @@ test.describe('投票倾向 in a real game', () => {
       await buyerPage.getByTestId('voting-vote').click({ timeout: 15_000 })
       // click() does not wait for the request: read only once the vote is in (its 撤回 shows).
       await expect(buyerPage.getByTestId('voting-unvote')).toBeVisible({ timeout: 10_000 })
+      // Another player votes too: the buyer's own vote is never in its view, so only another
+      // player's vote can show a leak of the running round.
+      const live = (await fetchGameState(ctx.hostPage, ctx.gameId))?.players ?? []
+      const voter = ctx.allBots.find(
+        (b) =>
+          b.nick !== 'Host' &&
+          b.userId !== buyer.userId &&
+          b.userId !== wolves[1]!.userId &&
+          live.some((p: any) => p.userId === b.userId && p.isAlive),
+      )!
+      const voted = act('SUBMIT_VOTE', voter.nick, { target: String(wolves[1]!.seat), room: ctx.roomCode })
+      expect(voted, `${voter.nick} votes on day 2`).not.toMatch(/reject/i)
       const mid = await get(buyerPage, `/game/${ctx.gameId}/vote-insight`)
       const midVotes = Object.values(mid.votes ?? {}).flat() as any[]
       expect(midVotes.some((v) => v.dayNumber === 2), 'no day-2 vote while it runs').toBe(false)

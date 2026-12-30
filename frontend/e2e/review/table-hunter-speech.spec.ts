@@ -110,6 +110,11 @@ for (const MODE of ['speaker', 'sheriff'] as const) {
       expect(s.phase, 'the shot must not end the game: the speeches must go on').not.toBe(
         'GAME_OVER',
       )
+      // The sheriff speaks last, so only the sheriff case shoots the badge holder.
+      expect(
+        s.dayPhase?.subPhase === 'BADGE_HANDOVER',
+        'badge handover opens when the sheriff is shot',
+      ).toBe(MODE === 'sheriff')
 
       if (s.dayPhase?.subPhase === 'BADGE_HANDOVER') {
         const dying = t.pages.get(targetId)!

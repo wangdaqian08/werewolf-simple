@@ -144,22 +144,26 @@ export async function sheriffSignupDom(t: Table, runSeats: number[]) {
   await waitState(t, (x) => x.sheriffElection?.subPhase !== 'SIGNUP', 'sheriff signup closed')
 }
 
-export async function sheriffSpeechesDom(t: Table, opts: { letExpire?: boolean } = {}) {
+/** hostDraw: the room is HOST_DRAW, so the host must draw the order (no order set by itself). */
+export async function sheriffSpeechesDom(t: Table, opts: { letExpire?: boolean; hostDraw?: boolean } = {}) {
   let first = true
   for (let i = 0; i < 20; i++) {
     const s = await st(t)
     if (s.sheriffElection?.subPhase !== 'SPEECH') return
     const speaker = s.sheriffElection?.currentSpeakerId
+    if (i === 0 && opts.hostDraw) expect(speaker, 'HOST_DRAW: no speaker until the host draws').toBeFalsy()
     if (!speaker) {
       // HOST_DRAW: host spins and picks a direction
       const spin = t.ctx.hostPage.getByTestId('sheriff-order-spin')
+      if (opts.hostDraw) await expect(spin, 'HOST_DRAW: the host draw shows').toBeVisible({ timeout: 15_000 })
       // Gate: either the host draw shows, or the backend set the order itself (RANDOM).
-      await expect
-        .poll(async () => (await spin.isVisible()) || !!(await st(t)).sheriffElection?.currentSpeakerId, {
-          timeout: 15_000,
-          message: 'sheriff order: host draw shown or order set',
-        })
-        .toBe(true)
+      else
+        await expect
+          .poll(async () => (await spin.isVisible()) || !!(await st(t)).sheriffElection?.currentSpeakerId, {
+            timeout: 15_000,
+            message: 'sheriff order: host draw shown or order set',
+          })
+          .toBe(true)
       if (await spin.isVisible()) {
         await spin.click()
         await spin.click()

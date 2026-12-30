@@ -83,7 +83,7 @@ test.describe('6p table (HOST_DRAW)', () => {
     await sheriffSignupDom(t, [seer, wolf])
     await waitState(t, (x) => x.sheriffElection?.subPhase === 'SPEECH', 'sheriff SPEECH')
     await inSync(t, 'sheriff speech')
-    await sheriffSpeechesDom(t, { letExpire: true })
+    await sheriffSpeechesDom(t, { letExpire: true, hostDraw: true })
     await inSync(t, 'sheriff voting')
     await sheriffVoteDom(t, seer)
     const s = await inSync(t, 'sheriff result')

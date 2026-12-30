@@ -24,6 +24,7 @@ import {
   balance,
 } from './helpers/cards'
 import { cleanupRoomData } from '../real/helpers/test-support'
+import { fetchGameState } from '../real/helpers/state-polling'
 import { captureSnapshot } from '../real/helpers/composite-screenshot'
 import type { RoleName } from '../real/helpers/shell-runner'
 
@@ -159,8 +160,9 @@ test.describe('first-night cards', () => {
           expect.soft(ownedAfter[card] ?? 0, `${card} owned after the game`).toBe(want)
         }
         const bal = await balance(ctx.hostPage)
-        console.warn(`[cards] balance after buy=${balanceAfterBuy} after game=${bal}`)
-        expect.soft(bal, 'no card coins move at game end (only rewards may add)').toBeGreaterThanOrEqual(balanceAfterBuy)
+        const earned = ((await fetchGameState(ctx.hostPage, ctx.gameId)) as any)?.settlement?.myEarned ?? 0
+        console.warn(`[cards] balance after buy=${balanceAfterBuy} after game=${bal} reward=${earned}`)
+        expect.soft(bal, 'no card coins move at game end: only the game reward is added').toBe(balanceAfterBuy + earned)
         await ctx.assertNoBackendErrors(testInfo)
       } finally {
         if (g) {

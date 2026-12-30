@@ -67,6 +67,16 @@ async function revealLine(browser: Browser, who: BotInfo, roomCode: string, game
 // zh rv.rolePickCamp: the camp names the reveal band shows.
 const CAMP_ZH: Record<string, string> = { GOD: '神', VILLAGER: '村民', WOLF: '狼人', MIXED_BLOOD: '混血兒' }
 
+/**
+ * This game's 点将卡 rows: newer than the holder's coin grant (setupGame grants before the
+ * pick) and noted ROLE_PICK_*. The shared Host keeps rows from earlier specs.
+ */
+function pickRows(ledger: any[], nick: string): any[] {
+  const grant = ledger.findIndex((t) => t.type === 'ADMIN_GRANT')
+  expect(grant, `${nick}: this game's coin grant is in the last 20 rows`).toBeGreaterThanOrEqual(0)
+  return ledger.slice(0, grant).filter((t) => String(t.note).startsWith('ROLE_PICK_'))
+}
+
 interface Holder {
   bot: BotInfo
   token: string
@@ -104,8 +114,9 @@ async function checkDraw(
   expect(all.players.length).toBe(ctx.allBots.length + 1)
   // Ledger: every holder paid once; losers got exactly one refund at the deal.
   for (const r of results) {
-    const spends = r.ledger.filter((t: any) => t.type === 'PERK_SPEND' && t.amount === -price).length
-    const refunds = r.ledger.filter((t: any) => t.type === 'REFUND' && t.amount === price).length
+    const rows = pickRows(r.ledger, r.nick)
+    const spends = rows.filter((t: any) => t.type === 'PERK_SPEND' && t.amount === -price).length
+    const refunds = rows.filter((t: any) => t.type === 'REFUND' && t.amount === price).length
     expect(spends, `${r.nick} paid once`).toBe(1)
     expect(refunds, `${r.nick} refunds`).toBe(r.took ? 0 : 1)
   }
@@ -138,7 +149,7 @@ async function checkAfterEnd(ctx: GameContext, holders: Holder[], price: number,
     console.log(`[rolepick-end] ${h.bot.nick} took=${r.took} perks=${JSON.stringify(perks.map((p) => [p.perkCode, p.status]))} bal=${w.balance} dealBal=${r.balance} earned=${earned}`)
     expect(w.balance, `${h.bot.nick}: no second refund or charge at settlement`).toBe(r.balance + earned)
     expect(perks.filter((p) => p.perkCode.startsWith('ROLE_PICK')).map((p) => p.status)).toEqual([r.took ? 'CONSUMED' : 'REFUNDED'])
-    expect(w.recent.filter((t: any) => t.type === 'REFUND' && t.amount === price).length).toBe(r.took ? 0 : 1)
+    expect(pickRows(w.recent, h.bot.nick).filter((t: any) => t.type === 'REFUND' && t.amount === price).length).toBe(r.took ? 0 : 1)
   }
   expect(findNightOrderViolations(readBackendLogSince(logStart), ctx.gameId, nights, board)).toEqual([])
 }

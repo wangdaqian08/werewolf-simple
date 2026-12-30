@@ -42,9 +42,10 @@ LANE="${1:-}"
 [[ "$LANE" =~ ^[1-9]$ ]] || usage
 
 # One run per lane. A second start of the same lane stops here; without it, it could pass
-# the port check while the first run still builds. The lock is on an open file that this
-# script, then Playwright and its servers inherit (same PID through every exec), so it is
-# held until the last of them exits, whatever signal ends the run.
+# the port check while the first run still builds. The lock is on an open file held by the
+# run's main process (one PID through every exec: this script, then npm/Playwright). It is
+# freed when that process ends, by any signal. Servers that a killed run leaves behind do not
+# hold it; the port check below stops a new start while they listen.
 if [ -z "${E2E_LANE_LOCKED:-}" ]; then
   export E2E_LANE_LOCKED=1
   exec perl -e '
