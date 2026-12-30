@@ -17,13 +17,14 @@ import { expect, type Page, test } from '@playwright/test'
 import * as fs from 'fs'
 import { type GameContext, setupGame } from '../real/helpers/multi-browser'
 import { type BotInfo, readStateFile, type RoleName } from '../real/helpers/shell-runner'
+import { apiViaShell } from '../real/helpers/api-via-shell'
 import { completeDay } from '../real/helpers/flow-drivers'
 import { fetchGameState, waitForCondition, waitForPhaseIn } from '../real/helpers/state-polling'
 import { hostStartsNight } from '../real/helpers/night-driver'
 import { readBackendLogLineCount, readBackendLogSince } from '../real/helpers/backend-log'
 import { extractPerNightRoleAudio, type NightBoard, nightRoleOrder } from '../real/helpers/audio-manifest'
 import { cleanupRoomData } from '../real/helpers/test-support'
-import { API_BASE, STATE_DIR } from '../real/helpers/e2e-env'
+import { STATE_DIR } from '../real/helpers/e2e-env'
 
 interface Board {
   name: string
@@ -138,12 +139,18 @@ for (const b of BOARDS) {
       // Direct POST /api/game/action with the actor's own token: one call, its answer logged here.
       const actBy = async (action: string, who: BotInfo, opts: { target?: number; payload?: string } = {}): Promise<boolean> => {
         const targetUserId = opts.target === undefined ? undefined : seatUid.get(opts.target)
-        const res = await fetch(`${API_BASE}/game/action`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.nick === 'Host' ? hostToken : who.token}` },
-          body: JSON.stringify({ gameId: Number(g.gameId), actionType: action, targetUserId, payload: opts.payload ? JSON.parse(opts.payload) : undefined }),
+        const res = apiViaShell(who.nick === 'Host' ? hostToken : who.token, '/game/action', {
+          gameId: Number(g.gameId),
+          actionType: action,
+          targetUserId,
+          payload: opts.payload ? JSON.parse(opts.payload) : undefined,
         })
-        const body = await res.json().catch(() => ({}))
+        let body: any = {}
+        try {
+          body = res.json()
+        } catch {
+          // not JSON: logged as rejected below
+        }
         if (!body.success) console.warn(`[narration] ${action} by seat ${who.seat} rejected: ${JSON.stringify(body)}`)
         return !!body.success
       }

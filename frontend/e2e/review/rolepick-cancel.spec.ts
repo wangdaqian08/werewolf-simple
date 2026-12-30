@@ -10,12 +10,13 @@ import { writeFileSync } from 'fs'
 import { expect, test, type Page } from '@playwright/test'
 import { setupGame, startGameAsHost } from '../real/helpers/multi-browser'
 import { act, readStateFile, type RoleName } from '../real/helpers/shell-runner'
+import { apiViaShell } from '../real/helpers/api-via-shell'
 import { hostStartsNight } from '../real/helpers/night-driver'
 import { completeNight } from '../real/helpers/flow-drivers'
 import { fetchGameState, waitForCondition, waitForNightSubPhase, waitForPhase, waitForUiSubPhase } from '../real/helpers/state-polling'
 import { readBackendLogLineCount, readBackendLogSince, waitForBackendLog } from '../real/helpers/backend-log'
 import { cleanupRoomData } from '../real/helpers/test-support'
-import { API_BASE, stateFilePath } from '../real/helpers/e2e-env'
+import { stateFilePath } from '../real/helpers/e2e-env'
 
 
 async function get(page: Page, path: string): Promise<any> {
@@ -25,12 +26,8 @@ async function get(page: Page, path: string): Promise<any> {
   }, path)
 }
 async function botPost(token: string, path: string, body: unknown) {
-  const r = await fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  })
-  if (!r.ok) throw new Error(`${path} -> ${r.status} ${await r.text()}`)
+  const r = apiViaShell(token, path, body)
+  if (!r.ok) throw new Error(`${path} -> ${r.status} ${r.text}`)
 }
 
 async function waitCancelled(page: Page, gameId: string) {
@@ -62,7 +59,7 @@ test.describe('点将卡 / 投票倾向 — cancelled games and a second game in
     const host = ctx.hostPage
     const roomId = Number(readStateFile(ctx.roomCode).roomId)
     const bot0 = ctx.allBots[0]!
-    const botWallet = async () => (await (await fetch(`${API_BASE}/wallet`, { headers: { Authorization: `Bearer ${bot0.token}` } })).json()).balance
+    const botWallet = async () => apiViaShell(bot0.token, '/wallet').json().balance
     try {
       const w0 = (await get(host, '/wallet')).balance
       const b0 = await botWallet()

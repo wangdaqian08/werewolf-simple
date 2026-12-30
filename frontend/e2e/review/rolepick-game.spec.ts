@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setupGame, type GameContext } from '../real/helpers/multi-browser'
 import { type RoleName } from '../real/helpers/shell-runner'
+import { apiViaShell } from '../real/helpers/api-via-shell'
 import { completeDay, completeNight } from '../real/helpers/flow-drivers'
 import { driveMinimalNight1ViaDom, hostStartsNight } from '../real/helpers/night-driver'
 import { fetchGameState, waitForCondition } from '../real/helpers/state-polling'
@@ -12,7 +13,6 @@ import { readBackendLogLineCount, readBackendLogSince } from '../real/helpers/ba
 import { findNightOrderViolations, type NightBoard } from '../real/helpers/audio-manifest'
 import { recordPayloads, type PayloadLog } from '../real/helpers/role-leak'
 import { cleanupRoomData } from '../real/helpers/test-support'
-import { API_BASE } from '../real/helpers/e2e-env'
 
 const WOLF_ROLES = ['WEREWOLF', 'WHITE_WOLF_KING', 'BLACK_WOLF_KING', 'MECHANICAL_WOLF', 'GARGOYLE', 'WOLF_BEAUTY']
 const GOD_ROLES = ['SEER', 'WITCH', 'HUNTER', 'GUARD', 'IDIOT', 'MEDIUM', 'KNIGHT', 'GRAVEKEEPER']
@@ -32,7 +32,7 @@ export async function myPerks(page: Page, gameId?: string): Promise<any[]> {
   }, gameId)
 }
 export async function apiAs(token: string, path: string): Promise<any> {
-  const r = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } })
+  const r = apiViaShell(token, path)
   return r.ok ? r.json() : { __status: r.status }
 }
 

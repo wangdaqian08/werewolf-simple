@@ -7,18 +7,19 @@ import { readFileSync } from 'fs'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { setupGame, type GameContext } from '../real/helpers/multi-browser'
 import { getConsoleLogin, type BotInfo, type RoleName } from '../real/helpers/shell-runner'
+import { apiViaShell } from '../real/helpers/api-via-shell'
 import { completeDay, completeNight } from '../real/helpers/flow-drivers'
 import { hostStartsNight } from '../real/helpers/night-driver'
 import { fetchGameState, waitForCondition, waitForNightSubPhase } from '../real/helpers/state-polling'
 import { readBackendLogLineCount, readBackendLogSince } from '../real/helpers/backend-log'
 import { findNightOrderViolations, type NightBoard } from '../real/helpers/audio-manifest'
 import { cleanupRoomData } from '../real/helpers/test-support'
-import { API_BASE, BASE_URL, stateFilePath } from '../real/helpers/e2e-env'
+import { BASE_URL, stateFilePath } from '../real/helpers/e2e-env'
 
 const WOLF_ROLES = ['WEREWOLF', 'WHITE_WOLF_KING', 'BLACK_WOLF_KING', 'MECHANICAL_WOLF', 'GARGOYLE', 'WOLF_BEAUTY']
 
 async function api(token: string, path: string): Promise<any> {
-  const r = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } })
+  const r = apiViaShell(token, path)
   return r.ok ? r.json() : { __status: r.status }
 }
 

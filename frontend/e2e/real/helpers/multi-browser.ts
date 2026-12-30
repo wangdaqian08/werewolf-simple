@@ -31,7 +31,8 @@ import {
 import { attachErrorListeners, type BrowserError, resetBrowserErrors } from './error-sentinel'
 import { assertNoBackendErrorsSince, readBackendLogLineCount } from './backend-log'
 import { waitForCondition } from './state-polling'
-import { API_BASE, BASE_URL, stateFilePath } from './e2e-env'
+import { BASE_URL, stateFilePath } from './e2e-env'
+import { apiViaShell } from './api-via-shell'
 import { grantCredits } from './test-support'
 
 
@@ -476,12 +477,8 @@ export async function setupGame(
         ['/room/role-pick', { roomId, choice }],
         ['/room/ready', { ready: true, roomId }],
       ] as const) {
-        const r = await fetch(`${API_BASE}${p}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bot.token}` },
-          body: JSON.stringify(body),
-        })
-        if (!r.ok) throw new Error(`[setupGame] bot ${bot.nick} ${p} -> ${r.status} ${await r.text()}`)
+        const r = apiViaShell(bot.token, p, body)
+        if (!r.ok) throw new Error(`[setupGame] bot ${bot.nick} ${p} -> ${r.status} ${r.text}`)
       }
     }
     // The room view loads the balance on mount: reload so the panel shows the coins.
@@ -542,9 +539,8 @@ export async function setupGame(
   // 0 must render" timeout (reproduced locally on the post-#89 main).
   if (hostJwt && hostUserId) {
     const statePath = stateFilePath(roomCode)
-    const res = await fetch(`${API_BASE}/game/${gameId}/state`, {
-      headers: { Authorization: `Bearer ${hostJwt}` },
-    })
+    // Through curl, not Node fetch: act() above blocked the event loop (apiViaShell).
+    const res = apiViaShell(hostJwt, `/game/${gameId}/state`)
     if (!res.ok) {
       throw new Error(
           `[setupGame] /api/game/${gameId}/state returned ${res.status} after CONFIRM_ROLE — backend should have full player rows by now`,
@@ -552,7 +548,7 @@ export async function setupGame(
     }
     // GameStateDto.players[].seatIndex — NOT `seat`. (Verified by reading
     // the response: every entry has `seatIndex` populated post-CONFIRM_ROLE.)
-    const data = (await res.json()) as {
+    const data = res.json() as {
       players?: Array<{ userId: string; seatIndex?: number }>
     }
     const hostPlayer = data.players?.find((p) => p.userId === hostUserId)
