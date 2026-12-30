@@ -905,8 +905,10 @@ describe('DayPhase — speech order and the vote gate', () => {
     const w = day({ players: FIVE_DEAD, speech: choosingState('u3', DEAD_SIDES) })
     expect(hintOf(w)).toBe('選 死左 或 死右')
     expect(w.find(tid('day-order-confirm')).attributes('disabled')).toBeDefined()
-    expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('死左2→1→6⋯')
-    expect(w.find(tid('day-order-right')).text().replace(/\s/g, '')).toBe('死右6→1→2⋯')
+    expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('2→1→6⋯')
+    expect(w.find(tid('day-order-right')).text().replace(/\s/g, '')).toBe('6→1→2⋯')
+    expect(w.findAll('.order-dir svg')).toHaveLength(0) // only the sequence, no direction icon
+    expect(w.find(tid('day-order-left')).attributes('aria-label')).toBe('死左')
     expect(w.find(tid('speech-order-skeleton')).exists()).toBe(true)
     // The seats that speak first carry the option's name; last night's dead and the sheriff are marked too.
     expect([2, 6, 5, 3, 1].map((n) => markOf(w, n))).toEqual(['死左', '死右', '昨晚', '最後', null])
@@ -971,7 +973,7 @@ describe('DayPhase — speech order and the vote gate', () => {
     expect(pickableSeats(w)).toEqual([2, 5])
     expect(pulsingSeats(w)).toEqual([2, 5])
     expect(w.find(tid('day-order-left')).attributes('disabled')).toBeDefined()
-    expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('死左?→⋯')
+    expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('?→⋯')
     expect(w.findAll('.speech-steps i')).toHaveLength(3) // tap a seat, pick a side, confirm
 
     await w.find(tid('day-slot-5')).trigger('click')
@@ -1019,6 +1021,7 @@ describe('DayPhase — speech order and the vote gate', () => {
     expect(w.find(tid('day-order-left')).attributes('aria-label')).toBe('往左')
     expect(w.find(tid('day-order-left')).text().replace(/\s/g, '')).toBe('2→1→6⋯')
     expect(w.find(tid('day-order-right')).text().replace(/\s/g, '')).toBe('2→3→5⋯')
+    expect(w.findAll('.order-dir svg')).toHaveLength(0)
     expect(living.map((n) => markOf(w, n))).toEqual([null, null, null, null, null])
 
     await w.find(tid('day-order-left')).trigger('click')
