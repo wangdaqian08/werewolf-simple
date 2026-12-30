@@ -88,12 +88,19 @@ async function watchPanels(page: Page, prefix: string): Promise<void> {
   }, prefix)
 }
 
-// The night sub-phase where a role's own panel would show, and its testid prefix.
-const PANEL: Record<string, [RoleName, string]> = {
-  WITCH_ACT: ['WITCH', 'witch-'], SEER_PICK: ['SEER', 'seer-'], GUARD_PICK: ['GUARD', 'guard-'],
-  GRAVEKEEPER_RESULT: ['GRAVEKEEPER', 'gravekeeper-'], MEDIUM_PICK: ['MEDIUM', 'medium-'],
-  GARGOYLE_PICK: ['GARGOYLE', 'gargoyle-'], MECH_WOLF_PICK: ['MECHANICAL_WOLF', 'mech-'], WOLF_BEAUTY_PICK: ['WOLF_BEAUTY', 'wolf-beauty-'],
-}
+// A role's night sub-phases (where its own panel would show) and its testid prefix.
+// Both steps of a two-step role: the page re-fetches 100 ms after each change, so a
+// PICK that the bot ends at once may never render; the RESULT stays until the next role.
+const PANEL: [RoleName, string, string[]][] = [
+  ['WITCH', 'witch-', ['WITCH_ACT']],
+  ['SEER', 'seer-', ['SEER_PICK', 'SEER_RESULT']],
+  ['GUARD', 'guard-', ['GUARD_PICK']],
+  ['GRAVEKEEPER', 'gravekeeper-', ['GRAVEKEEPER_RESULT']],
+  ['MEDIUM', 'medium-', ['MEDIUM_PICK', 'MEDIUM_RESULT']],
+  ['GARGOYLE', 'gargoyle-', ['GARGOYLE_PICK', 'GARGOYLE_RESULT']],
+  ['MECHANICAL_WOLF', 'mech-', ['MECH_WOLF_PICK', 'MECH_WOLF_RESULT']],
+  ['WOLF_BEAUTY', 'wolf-beauty-', ['WOLF_BEAUTY_PICK']],
+]
 
 for (const b of BOARDS) {
   test(`narration board=${b.name}`, async ({ browser }, testInfo) => {
@@ -147,9 +154,9 @@ for (const b of BOARDS) {
         firstSeat(['VILLAGER'], alive) ?? [...alive].find((s) => !WOLF_SIDE.includes(roleOf.get(s) as RoleName))
 
       // Pages of panel roles (not the host's): watched from before night 1.
-      const watched = Object.entries(PANEL).flatMap(([sub, [role, prefix]]) => {
+      const watched = PANEL.flatMap(([role, prefix, subs]) => {
         const page = g.pages.get(role)
-        return page && page !== g.hostPage ? [{ sub, role, prefix, page }] : []
+        return page && page !== g.hostPage ? [{ role, prefix, subs, page }] : []
       })
       for (const w of watched) await watchPanels(w.page, w.prefix)
       const killed: number[] = []
@@ -242,7 +249,7 @@ for (const b of BOARDS) {
         const m = l.match(new RegExp(`\\[nightRoleLoop\\] game=${gid}: role=(\\w+) alive=(\\w+)`))
         if (m) (roleAlive.get(day) ?? roleAlive.set(day, new Map()).get(day)!).set(m[1]!, m[2] === 'true')
       }
-      // Every turn a watched role had: its page showed the sub-phase; panel shown if alive, hidden if dead.
+      // Every turn a watched role had: its page showed one of its sub-phases; panel shown if alive, hidden if dead.
       const deadPanels: string[] = []
       const panelFails: string[] = []
       for (const w of watched) {
@@ -251,9 +258,10 @@ for (const b of BOARDS) {
         for (const [n, roles] of roleAlive) {
           const alive = roles.get(w.role)
           if (alive === undefined) continue // no turn for this role this night
-          const vis = seen[`${n}:${w.sub}`]
-          deadPanels.push(`N${n} ${w.sub} ${alive ? 'ALIVE' : 'dead'} ${w.role} page: ${vis ?? 'never showed the sub-phase'} visible ${w.prefix}* elements`)
-          if (vis === undefined) panelFails.push(`N${n} ${w.role}: page never showed ${w.sub}`)
+          const shown = w.subs.filter((sub) => `${n}:${sub}` in seen)
+          const vis = shown.length ? Math.max(...shown.map((sub) => seen[`${n}:${sub}`]!)) : undefined
+          deadPanels.push(`N${n} ${w.role} ${alive ? 'ALIVE' : 'dead'} page in ${shown.join('+') || 'none of ' + w.subs.join('/')}: ${vis ?? '-'} visible ${w.prefix}* elements`)
+          if (vis === undefined) panelFails.push(`N${n} ${w.role}: page never showed ${w.subs.join(' or ')}`)
           else if (alive && vis === 0) panelFails.push(`N${n} ${w.role} alive: no ${w.prefix}* panel`)
           else if (!alive && vis > 0) panelFails.push(`N${n} ${w.role} dead: ${vis} ${w.prefix}* elements visible`)
         }

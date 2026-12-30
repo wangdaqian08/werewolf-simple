@@ -174,7 +174,7 @@ test.describe('点将卡 room taps', () => {
       const w = await get(p2, '/wallet')
       const perks = ((await get(p2, '/perks/my')) as any[]).filter((p) => p.perkCode.startsWith('ROLE_PICK'))
       console.log(`[rolepick-room] dealt P2 role=${s?.myRole} pick=${JSON.stringify(s?.myRolePick)} wallet=${w.balance} perks=${JSON.stringify(perks.map((p) => [p.perkCode, p.status, p.gameId]))}`)
-      expect(s?.myRolePick).toEqual({ choice: 'GOD', tookEffect: true, price: 25 })
+      expect(s?.myRolePick).toEqual({ choice: 'GOD', tookEffect: true, noSeats: false, price: 25 })
       expect(['SEER', 'WITCH', 'HUNTER', 'GUARD', 'IDIOT']).toContain(s?.myRole)
       expect(w.balance, 'charged 25 once').toBe(base - 25)
       expect(perks.filter((p) => p.status === 'ACTIVE' || p.status === 'CONSUMED').map((p) => p.perkCode)).toEqual(['ROLE_PICK_GOD'])

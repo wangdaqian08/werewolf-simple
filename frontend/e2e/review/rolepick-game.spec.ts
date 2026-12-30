@@ -105,7 +105,7 @@ async function checkDeal(run: Run, pick: string, price: number, camp: string[]) 
   const s = await fetchGameState(ctx.hostPage, ctx.gameId)
   console.log(`[rolepick-game] game=${ctx.gameId} pick=${pick} hostRole=${s?.myRole} rolePick=${JSON.stringify(s?.myRolePick)} roles=${JSON.stringify(Object.fromEntries(Object.entries(ctx.roleMap).map(([r, b]) => [r, (b ?? []).map((x) => x.seat)])))}`)
   expect(camp, `host role ${s?.myRole}`).toContain(s?.myRole)
-  expect(s?.myRolePick).toEqual({ choice: pick, tookEffect: true, price })
+  expect(s?.myRolePick).toEqual({ choice: pick, tookEffect: true, noSeats: false, price })
   expect((await wallet(ctx.hostPage)).balance, 'no refund for a card that took effect').toBe(run.b1)
   for (const bot of ctx.allBots) {
     const st = await apiAs(bot.token, `/game/${ctx.gameId}/state`)
