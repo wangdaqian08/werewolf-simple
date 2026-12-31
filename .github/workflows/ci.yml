@@ -350,39 +350,38 @@ jobs:
             grep: ''
           # Shards 13+: the review suite (whole games: cards, 点将卡, tables, narration).
           # The lane commands and what each spec owns: .claude/skills/release-review/SKILL.md.
+          # Balanced to 295-321 s of test time each (first CI run, 52962169446, 2026-12-31). Per spec (s):
+          # narration-boards 425 (75-96 per board), cards-night1 383 (15 x ~26), cards-over-games 230,
+          # rolepick-cancel 229, table-6p 184, cards-check 122, rolepick-game 96, table-15p 95,
+          # vote-insight 86, cards-cancel 81, sheriff-cue 76, the rest <= 47 each.
+          # A split spec is cut by "everything but ...", so a new title always lands on a shard.
           - id: 13
             config: playwright.review.config.ts
-            specs: e2e/review/narration-boards.spec.ts
-            grep: ''
+            specs: e2e/review/narration-boards.spec.ts e2e/review/rolepick-draw.spec.ts e2e/review/rolepick-room-taps.spec.ts
+            grep: '^(?!.*narration board=(mech|kings))'
           - id: 14
             config: playwright.review.config.ts
-            specs: e2e/review/narration-sheriff-cue.spec.ts e2e/review/rolepick-board.spec.ts e2e/review/rolepick-draw.spec.ts e2e/review/rolepick-plus-card.spec.ts e2e/review/rolepick-room-taps.spec.ts
-            grep: ''
+            specs: e2e/review/narration-boards.spec.ts e2e/review/narration-sheriff-cue.spec.ts e2e/review/table-hunter-speech.spec.ts e2e/review/table-reload.spec.ts
+            grep: '^(?!.*narration board=(?!mech|kings))'
           - id: 15
             config: playwright.review.config.ts
-            specs: e2e/review/rolepick-game.spec.ts e2e/review/cards-room-taps.spec.ts e2e/review/vote-insight.spec.ts
-            grep: ''
+            specs: e2e/review/cards-night1.spec.ts e2e/review/cards-room-taps.spec.ts e2e/review/rolepick-board.spec.ts e2e/review/rolepick-game.spec.ts e2e/review/rolepick-plus-card.spec.ts
+            grep: '^(?!.*first-night cards (?!S[1-4][a-d]? ))'
           - id: 16
             config: playwright.review.config.ts
-            specs: e2e/review/table-15p.spec.ts e2e/review/table-hunter-speech.spec.ts e2e/review/table-reload.spec.ts
-            grep: ''
-          # Shards 17 + 18 split cards-night1; 18 takes every title 17 does not match, so a
-          # new scenario always runs.
+            specs: e2e/review/cards-night1.spec.ts e2e/review/table-15p.spec.ts
+            grep: '^(?!.*first-night cards S[1-4][a-d]? )'
           - id: 17
             config: playwright.review.config.ts
-            specs: e2e/review/cards-night1.spec.ts
-            grep: 'first-night cards S[1-4][a-c]? '
+            specs: e2e/review/cards-check.spec.ts e2e/review/table-6p.spec.ts
+            grep: ''
           - id: 18
             config: playwright.review.config.ts
-            specs: e2e/review/cards-night1.spec.ts
-            grep: 'first-night cards (?!S[1-4][a-c]? )'
-          - id: 19
-            config: playwright.review.config.ts
-            specs: e2e/review/cards-check.spec.ts e2e/review/cards-over-games.spec.ts e2e/review/table-6p.spec.ts
+            specs: e2e/review/cards-over-games.spec.ts e2e/review/vote-insight.spec.ts
             grep: ''
-          # Shard 20: the cancelled-game specs, alone: their backend cancels an idle game after
-          # 1 minute (the review config runs only *-cancel specs when this limit is set).
-          - id: 20
+          # The cancelled-game specs, alone: their backend cancels an idle game after 1 minute (the
+          # review config runs only *-cancel specs when this limit is set).
+          - id: 19
             config: playwright.review.config.ts
             specs: e2e/review/cards-cancel.spec.ts e2e/review/rolepick-cancel.spec.ts
             grep: ''
