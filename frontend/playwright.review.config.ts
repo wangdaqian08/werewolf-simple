@@ -4,7 +4,7 @@ import real from './playwright.real.config'
 /**
  * The release review suite: long real-backend games (cards, 点将卡, 投票倾向,
  * full tables, narration per board). Same stack as playwright.real.config.ts;
- * not in the per-PR CI shards. Run it on a lane:
+ * CI runs it on every PR (ci.yml, E2E · Integration shards 13+). Locally, run it on a lane:
  *   scripts/e2e-lane.sh 5 --config=playwright.review.config.ts --reporter=line
  * See .claude/skills/release-review/SKILL.md.
  */

@@ -348,6 +348,45 @@ jobs:
           - id: 12
             specs: e2e/real/wolf-beauty-scenarios.spec.ts e2e/real/mixed-blood-flow.spec.ts
             grep: ''
+          # Shards 13+: the review suite (whole games: cards, 点将卡, tables, narration).
+          # The lane commands and what each spec owns: .claude/skills/release-review/SKILL.md.
+          - id: 13
+            config: playwright.review.config.ts
+            specs: e2e/review/narration-boards.spec.ts
+            grep: ''
+          - id: 14
+            config: playwright.review.config.ts
+            specs: e2e/review/narration-sheriff-cue.spec.ts e2e/review/rolepick-board.spec.ts e2e/review/rolepick-draw.spec.ts e2e/review/rolepick-plus-card.spec.ts e2e/review/rolepick-room-taps.spec.ts
+            grep: ''
+          - id: 15
+            config: playwright.review.config.ts
+            specs: e2e/review/rolepick-game.spec.ts e2e/review/cards-room-taps.spec.ts e2e/review/vote-insight.spec.ts
+            grep: ''
+          - id: 16
+            config: playwright.review.config.ts
+            specs: e2e/review/table-15p.spec.ts e2e/review/table-hunter-speech.spec.ts e2e/review/table-reload.spec.ts
+            grep: ''
+          # Shards 17 + 18 split cards-night1; 18 takes every title 17 does not match, so a
+          # new scenario always runs.
+          - id: 17
+            config: playwright.review.config.ts
+            specs: e2e/review/cards-night1.spec.ts
+            grep: 'first-night cards S[1-4][a-c]? '
+          - id: 18
+            config: playwright.review.config.ts
+            specs: e2e/review/cards-night1.spec.ts
+            grep: 'first-night cards (?!S[1-4][a-c]? )'
+          - id: 19
+            config: playwright.review.config.ts
+            specs: e2e/review/cards-check.spec.ts e2e/review/cards-over-games.spec.ts e2e/review/table-6p.spec.ts
+            grep: ''
+          # Shard 20: the cancelled-game specs, alone: their backend cancels an idle game after
+          # 1 minute (the review config runs only *-cancel specs when this limit is set).
+          - id: 20
+            config: playwright.review.config.ts
+            specs: e2e/review/cards-cancel.spec.ts e2e/review/rolepick-cancel.spec.ts
+            grep: ''
+            env: WEREWOLF_GAMES_ABANDON_AFTER_MINUTES=1 WEREWOLF_GAMES_ABANDON_SWEEP_INTERVAL_MS=10000
 
     steps:
       - uses: actions/checkout@v4
@@ -388,12 +427,15 @@ jobs:
         env:
           SPECS: ${{ matrix.shard.specs }}
           GREP: ${{ matrix.shard.grep }}
+          CONFIG: ${{ matrix.shard.config || 'playwright.real.config.ts' }}
+          # KEY=value pairs for this shard's backend; empty on most shards.
+          EXTRA_ENV: ${{ matrix.shard.env }}
           E2E_BACKEND_JAR: ${{ github.workspace }}/backend/build/app.jar
         run: |
           if [ -n "$GREP" ]; then
-            npx playwright test --config=playwright.real.config.ts $SPECS --grep="$GREP"
+            env $EXTRA_ENV npx playwright test --config="$CONFIG" $SPECS --grep="$GREP"
           else
-            npx playwright test --config=playwright.real.config.ts $SPECS
+            env $EXTRA_ENV npx playwright test --config="$CONFIG" $SPECS
           fi
         working-directory: frontend
 
@@ -401,7 +443,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blob-report-integration-${{ matrix.shard.id }}
+          # Review shards apart: merge-reports refuses blobs of two test directories.
+          name: blob-report-${{ matrix.shard.config && 'review' || 'integration' }}-${{ matrix.shard.id }}
           path: frontend/blob-report/
           retention-days: 1
 
@@ -426,19 +469,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Every real spec is in the shard matrix
+      - name: Every real and review spec is in the shard matrix
         # A spec missing from the matrix above silently never runs in CI
         # (hunter-night-death-flow and reconnect-rejoin sat unlisted for
         # months). LOCAL-ONLY specs opt out by name here.
         run: |
           missing=0
-          for f in e2e/real/*.spec.ts; do
+          for f in e2e/real/*.spec.ts e2e/review/*.spec.ts; do
             b=$(basename "$f")
             case "$b" in
               audio-autoplay-unlock.spec.ts|audio-autoplay-unlock-firefox.spec.ts) continue ;;
             esac
-            if ! grep -q "e2e/real/$b" ../.github/workflows/ci.yml; then
-              echo "::error::$b is not in the e2e-integration shard matrix (.github/workflows/ci.yml)"
+            if ! grep -q "$f" ../.github/workflows/ci.yml; then
+              echo "::error::$f is not in the e2e-integration shard matrix (.github/workflows/ci.yml)"
               missing=1
             fi
           done
