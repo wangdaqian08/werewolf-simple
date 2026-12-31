@@ -30,6 +30,9 @@ workers (one lane each); one person can also run the suite alone.
 - `playwright.review.config.ts` runs `frontend/e2e/review/`. It runs the `*-cancel` specs only
   when the short abandon limit is set, and leaves them out otherwise: an idle minute would
   cancel every other game.
+- CI runs the whole suite on every PR (`ci.yml`, `E2E · Integration` shards 13+), with the e2e
+  timings. A new spec must be added to that shard matrix. The lanes are for `--prod-timings`,
+  repeated runs and exploration.
 - Never run `scripts/run-e2e-full-flow.sh` next to a lane: it kills by pattern.
 - Never touch 5173 (the owner's dev server) or 5432 (the owner's database).
 
