@@ -1,10 +1,13 @@
 import {defineConfig} from '@playwright/test'
+import {API_BASE, BACKEND_LOG, BACKEND_PORT, BASE_URL, VITE_PORT} from './e2e/real/helpers/e2e-env'
 
 /**
  * Real-backend E2E config.
  *
  * Starts Spring Boot (e2e profile → H2 in-memory) + Vite (VITE_MOCK=false).
  * Run with: npx playwright test --config=playwright.real.config.ts
+ * Ports and the log path come from e2e/real/helpers/e2e-env.ts (defaults 8080 /
+ * 5174 / /tmp); scripts/e2e-lane.sh runs a second stack beside this one.
  */
 export default defineConfig({
   testDir: './e2e/real',
@@ -28,7 +31,7 @@ export default defineConfig({
   // runners. Local runs keep retries: 0 so flakes aren't hidden.
   retries: process.env.CI ? 1 : 0,
   use: {
-    baseURL: 'http://localhost:5174',
+    baseURL: BASE_URL,
     // The UI follows the browser language; the suites assert the Chinese UI.
     locale: 'zh-Hant',
     headless: true,
@@ -43,7 +46,7 @@ export default defineConfig({
     {
       // Spring Boot with H2 in-memory via e2e profile.
       //
-      // `tee` mirrors backend stdout to /tmp/werewolf-e2e-backend.log so the
+      // `tee` mirrors backend stdout to BACKEND_LOG (/tmp/werewolf-e2e-backend.log) so the
       // afterEach hook in helpers/composite-screenshot.ts can attach the
       // tail of the log to any failed test in the Playwright HTML report.
       // Without this, CI failures like "stuck on NIGHT/WEREWOLF_PICK"
@@ -54,16 +57,17 @@ export default defineConfig({
       // CI sets E2E_BACKEND_JAR to the jar the "Backend Jar" job built once,
       // so the shards skip compiling the backend; locally bootRun builds it.
       command: process.env.E2E_BACKEND_JAR
-        ? `bash -c 'cd ../backend && SPRING_PROFILES_ACTIVE=e2e java -jar "$E2E_BACKEND_JAR" 2>&1 | tee /tmp/werewolf-e2e-backend.log'`
-        : "bash -c 'cd ../backend && SPRING_PROFILES_ACTIVE=e2e ./gradlew bootRun -q --console=plain 2>&1 | tee /tmp/werewolf-e2e-backend.log'",
-      url: 'http://localhost:8080/api/health',
+        ? `bash -c 'cd ../backend && SERVER_PORT=${BACKEND_PORT} SPRING_PROFILES_ACTIVE=e2e java -jar "$E2E_BACKEND_JAR" 2>&1 | tee ${BACKEND_LOG}'`
+        : `bash -c 'cd ../backend && SERVER_PORT=${BACKEND_PORT} SPRING_PROFILES_ACTIVE=e2e ./gradlew bootRun -q --console=plain 2>&1 | tee ${BACKEND_LOG}'`,
+      url: `${API_BASE}/health`,
       timeout: 120_000,
       reuseExistingServer: true,
     },
     {
       // Vite dev server pointing at real backend (no mock)
-      command: 'npm run dev -- --port 5174',
-      url: 'http://localhost:5174',
+      // --strictPort: a taken port fails here instead of silently moving Vite.
+      command: `npm run dev -- --port ${VITE_PORT} --strictPort`,
+      url: BASE_URL,
       timeout: 30_000,
       reuseExistingServer: true,
       env: { VITE_MOCK: 'false' },

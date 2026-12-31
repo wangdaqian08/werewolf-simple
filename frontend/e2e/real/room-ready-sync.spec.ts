@@ -15,9 +15,10 @@
 import { expect, test } from '@playwright/test'
 import { type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { joinBots, readStateFile } from './helpers/shell-runner'
+import { API_BASE, BASE_URL } from './helpers/e2e-env'
 
-const BASE = 'http://localhost:5174'
-const API = 'http://localhost:8080/api'
+const BASE = BASE_URL
+const API = API_BASE
 const ci = !!process.env.CI
 
 async function createWaitingRoom(browser: Browser): Promise<{

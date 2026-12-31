@@ -316,6 +316,10 @@ coroutine, voting pipeline, audio service, or room/game REST contracts:
 # --keep-report                  to open the HTML report at the end
 ```
 
+It kills Vite and the backend by pattern, so it also stops every
+`scripts/e2e-lane.sh` run on the machine. To run specs next to other runs,
+use a lane: `scripts/e2e-lane.sh <1-9> <specs>`.
+
 Full documentation + regression-check reference:
 [`docs/e2e-evidence/README.md`](docs/e2e-evidence/README.md).
 

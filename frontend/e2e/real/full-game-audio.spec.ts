@@ -58,6 +58,7 @@ import {
 } from './helpers/state-polling'
 import { attachCompositeOnFailure } from './helpers/composite-screenshot'
 import { finishDaySpeeches } from './helpers/speeches'
+import { STATE_DIR } from './helpers/e2e-env'
 
 // ── Audio manifest ──────────────────────────────────────────────────────────
 
@@ -503,14 +504,14 @@ test.describe('Full 7p game audio — every transition fires every cue', () => {
       // run #8 — the truncated console.log slice didn't show enough to
       // classify the queue-stall vs missed-frame failure mode).
       await import('node:fs').then(({ writeFileSync }) => {
-        writeFileSync('/tmp/full-game-audio-events.txt', audioEvents.join('\n'))
-        writeFileSync('/tmp/full-game-stomp-frames.txt', stompFrames.join('\n'))
+        writeFileSync(`${STATE_DIR}/full-game-audio-events.txt`, audioEvents.join('\n'))
+        writeFileSync(`${STATE_DIR}/full-game-stomp-frames.txt`, stompFrames.join('\n'))
       })
       console.log(
-        `[DIAG] dumped audioEvents (${audioEvents.length} lines) → /tmp/full-game-audio-events.txt`,
+        `[DIAG] dumped audioEvents (${audioEvents.length} lines) → ${STATE_DIR}/full-game-audio-events.txt`,
       )
       console.log(
-        `[DIAG] dumped stompFrames (${stompFrames.length} lines) → /tmp/full-game-stomp-frames.txt`,
+        `[DIAG] dumped stompFrames (${stompFrames.length} lines) → ${STATE_DIR}/full-game-stomp-frames.txt`,
       )
 
       // Build expected counts for two complete nights:
@@ -532,13 +533,8 @@ test.describe('Full 7p game audio — every transition fires every cue', () => {
 
       // ── LAYER 1: backend [broadcastAudio] for ROLE audio ─────────────────
       // Read the WHOLE file from line 0, not from a snapshot offset.
-      // readBackendLogSince had an off-by-one: readFileSync().split('\n')
-      // returns N+1 elements when the file ends in '\n', so the logStartLine
-      // captured before start-night ended up one past the last actual line.
-      // slice(logStartLine) then excluded the FIRST broadcastNightInit by
-      // treating it as if it had been there at snapshot time. Each test
-      // launches its own game (game=1 in this fresh-truncated file) so
-      // grep-without-offset is unambiguous.
+      // Each test launches its own game (game=1 in this fresh-truncated file)
+      // so grep-without-offset is unambiguous.
       const missingIn = (lines: string[]): string[] => {
         const roleCounts = countBackendBroadcasts(lines)
         const nightInitCounts = countBackendNightInits(lines)

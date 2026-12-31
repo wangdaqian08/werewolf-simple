@@ -35,7 +35,7 @@
 set -euo pipefail
 
 BASE="${BACKEND_BASE:-http://localhost:8080/api}"
-CACHE_DIR="/tmp"
+CACHE_DIR="${E2E_STATE_DIR:-/tmp}"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RESET='\033[0m'
 
