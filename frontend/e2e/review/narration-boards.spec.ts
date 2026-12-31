@@ -247,10 +247,8 @@ for (const b of BOARDS) {
       const broadcastTs = lines.filter((l) => l.includes('[broadcastAudio]') && l.includes(`game=${gid} `)).map((l) => `${l.slice(11, 23)} ${l.match(/file=(\S+)/)?.[1]}`)
       const played = hostPlays.filter((e) => e.kind === 'S').map((e) => e.file)
       // Per night (day number from [broadcastNightInit]): role → alive, from [nightRoleLoop].
-      // Starts at 1: night 1's init line can be the one line readBackendLogSince(logStart) drops
-      // (readBackendLogLineCount counts the empty string after the last newline).
       const roleAlive = new Map<number, Map<string, boolean>>()
-      let day = 1
+      let day = 0
       for (const l of lines) {
         const init = l.match(new RegExp(`\\[broadcastNightInit\\] game=${gid} day=(\\d+)`))
         if (init) day = Number(init[1])

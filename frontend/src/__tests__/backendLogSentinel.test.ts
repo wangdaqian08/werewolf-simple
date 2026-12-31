@@ -7,7 +7,7 @@
  * the Playwright run.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -28,6 +28,9 @@ const SAMPLE_ERROR =
 const SAMPLE_FATAL = '2026-04-26 10:00:00.999 FATAL 12345 --- [    main] c.w.Boot: kernel panic'
 const SAMPLE_STACK_FRAME = '\tat com.werewolf.GameService.handleAction(GameService.kt:123)'
 const SAMPLE_CAUSED_BY = 'Caused by: java.lang.RuntimeException: nightmare'
+
+/** A log as the backend writes it: every line ends with a newline. */
+const log = (...lines: string[]) => lines.map((l) => `${l}\n`).join('')
 
 type TestInfoMock = { attach: ReturnType<typeof vi.fn> }
 const mkTestInfo = (): TestInfoMock => ({ attach: vi.fn().mockResolvedValue(undefined) })
@@ -91,19 +94,29 @@ describe('readBackendLogLineCount + readBackendLogSince', () => {
   })
 
   it('reads the line count of an existing log', () => {
-    writeFileSync(logPath, [...SAMPLE_OK_LINES, ''].join('\n'))
-    // Note: trailing newline → split('\n') yields an extra empty string.
-    expect(readBackendLogLineCount(logPath)).toBe(SAMPLE_OK_LINES.length + 1)
+    writeFileSync(logPath, log(...SAMPLE_OK_LINES))
+    expect(readBackendLogLineCount(logPath)).toBe(SAMPLE_OK_LINES.length)
   })
 
-  it('returns only lines added since startLine', () => {
-    writeFileSync(logPath, SAMPLE_OK_LINES.join('\n'))
+  it('returns every line added since startLine, the first one too, and no older line', () => {
+    writeFileSync(logPath, log(...SAMPLE_OK_LINES))
     const before = readBackendLogLineCount(logPath)
-    writeFileSync(logPath, [...SAMPLE_OK_LINES, SAMPLE_ERROR, SAMPLE_STACK_FRAME].join('\n'))
-    const tail = readBackendLogSince(before, logPath)
-    expect(tail).toContain(SAMPLE_ERROR)
-    // SAMPLE_OK_LINES already existed before, so they should NOT appear
-    expect(tail).not.toContain(SAMPLE_OK_LINES[0])
+    appendFileSync(logPath, log(SAMPLE_ERROR, SAMPLE_STACK_FRAME))
+    expect(readBackendLogSince(before, logPath)).toEqual([SAMPLE_ERROR, SAMPLE_STACK_FRAME, ''])
+  })
+
+  it('an empty log at the mark: every later line is returned', () => {
+    writeFileSync(logPath, '')
+    const before = readBackendLogLineCount(logPath)
+    appendFileSync(logPath, log(SAMPLE_ERROR))
+    expect(readBackendLogSince(before, logPath)).toEqual([SAMPLE_ERROR, ''])
+  })
+
+  it('a line half written at the mark is returned whole', () => {
+    writeFileSync(logPath, log(...SAMPLE_OK_LINES) + SAMPLE_ERROR.slice(0, 30))
+    const before = readBackendLogLineCount(logPath)
+    appendFileSync(logPath, log(SAMPLE_ERROR.slice(30)))
+    expect(readBackendLogSince(before, logPath)).toEqual([SAMPLE_ERROR, ''])
   })
 })
 
@@ -130,10 +143,10 @@ describe('assertNoBackendErrorsSince', () => {
 
   it('starts from the snapshot point — pre-existing errors do not fail the test', async () => {
     // First, the log already has an old error from a previous test.
-    writeFileSync(logPath, [SAMPLE_ERROR, SAMPLE_STACK_FRAME].join('\n'))
+    writeFileSync(logPath, log(SAMPLE_ERROR))
     const startLine = readBackendLogLineCount(logPath)
     // Then the current test logs only OK lines.
-    writeFileSync(logPath, [SAMPLE_ERROR, SAMPLE_STACK_FRAME, ...SAMPLE_OK_LINES].join('\n'))
+    appendFileSync(logPath, log(...SAMPLE_OK_LINES))
     const info = mkTestInfo()
     await expect(
       assertNoBackendErrorsSince(startLine, info as never, { logPath }),
@@ -141,12 +154,13 @@ describe('assertNoBackendErrorsSince', () => {
   })
 
   it('detects a NEW error after the snapshot even if older errors exist', async () => {
-    writeFileSync(logPath, [SAMPLE_ERROR].join('\n'))
+    writeFileSync(logPath, log(SAMPLE_ERROR))
     const startLine = readBackendLogLineCount(logPath)
-    writeFileSync(logPath, [SAMPLE_ERROR, SAMPLE_FATAL, SAMPLE_STACK_FRAME].join('\n'))
+    // The new error is the first line after the snapshot.
+    appendFileSync(logPath, log(SAMPLE_FATAL, SAMPLE_STACK_FRAME))
     const info = mkTestInfo()
-    await expect(
-      assertNoBackendErrorsSince(startLine, info as never, { logPath }),
-    ).rejects.toThrow()
+    await expect(assertNoBackendErrorsSince(startLine, info as never, { logPath })).rejects.toThrow(
+      '1 ERROR/FATAL line(s) during test — see backend-errors attachment. First: ' + SAMPLE_FATAL,
+    )
   })
 })

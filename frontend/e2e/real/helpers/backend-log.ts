@@ -80,12 +80,14 @@ const ERROR_LINE_PATTERNS: RegExp[] = [
 /**
  * Read the current line count of the backend log, or 0 if the file does
  * not exist (e.g. running unit tests, or the log not yet flushed). Use
- * this to mark the position at the start of a test.
+ * this to mark the position at the start of a test: readBackendLogSince(mark)
+ * returns every line written after it.
  */
 export function readBackendLogLineCount(logPath = DEFAULT_LOG_PATH): number {
   if (!existsSync(logPath)) return 0
   try {
-    return readFileSync(logPath, 'utf-8').split('\n').length
+    // -1: the part after the last newline ('' or a half-written line) is not a line yet.
+    return readFileSync(logPath, 'utf-8').split('\n').length - 1
   } catch {
     return 0
   }

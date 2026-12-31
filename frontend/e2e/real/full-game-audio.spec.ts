@@ -533,13 +533,8 @@ test.describe('Full 7p game audio — every transition fires every cue', () => {
 
       // ── LAYER 1: backend [broadcastAudio] for ROLE audio ─────────────────
       // Read the WHOLE file from line 0, not from a snapshot offset.
-      // readBackendLogSince had an off-by-one: readFileSync().split('\n')
-      // returns N+1 elements when the file ends in '\n', so the logStartLine
-      // captured before start-night ended up one past the last actual line.
-      // slice(logStartLine) then excluded the FIRST broadcastNightInit by
-      // treating it as if it had been there at snapshot time. Each test
-      // launches its own game (game=1 in this fresh-truncated file) so
-      // grep-without-offset is unambiguous.
+      // Each test launches its own game (game=1 in this fresh-truncated file)
+      // so grep-without-offset is unambiguous.
       const missingIn = (lines: string[]): string[] => {
         const roleCounts = countBackendBroadcasts(lines)
         const nightInitCounts = countBackendNightInits(lines)
